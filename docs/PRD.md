@@ -136,6 +136,9 @@ where it's deliberately headed next, not the original MVP guess.
   talking, saved as commitments only on "Lock it in". After 8pm, "plan my
   day" means tomorrow. One day at a time; nothing is written to Google
   Calendar
+- Finish, drop or delete commitments from chat (ADR-0043): "I finished the
+  report", "cancel my meeting with Sam", "delete the gym ones". Done and
+  dropped can be undone from the reply's receipt; a delete is permanent
 - Commitment kinds (ADR-0041): chat, the planner and the edit sheet mark
   each item as a todo, meeting, event, reminder, focus block or routine,
   with sensible defaults (a meeting's length, a focus block's guard) and a

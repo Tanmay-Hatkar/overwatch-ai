@@ -3,12 +3,16 @@
  * the reply (ADR-0033, Stitch "receipts" chat): an added or updated todo,
  * a new weekly goal, progress logged on one, or a day plan locked in
  * (ADR-0040). An added or updated item's receipt names and shows its kind
- * (ADR-0041): "Added a meeting: Sync with Sam".
+ * (ADR-0041): "Added a meeting: Sync with Sam". A commitment chat finished,
+ * dropped or deleted (ADR-0043) gets one too: "Done: Finish the report".
  *
  * Undo is offered only where the app can take the change back exactly:
  * deleting a todo chat just added (by its id), and for a locked-in day plan,
  * deleting the blocks it created and clearing the time it gave existing
- * todos (which had none before, so clearing due_at puts them back). An update to a todo can't be
+ * todos (which had none before, so clearing due_at puts them back), and for
+ * a commitment chat marked done or dropped, reopening it at the time it had
+ * (a recurring one marked done rolled forward, so its old time is put back
+ * too). A chat delete is permanent, so it has no Undo. An update to a todo can't be
  * reversed (the old values aren't returned), a new weekly goal may have
  * re-targeted an existing goal, and undoing a goal log removes the week's
  * latest log for that goal, which may not be the one chat wrote, so none of
@@ -27,12 +31,14 @@ import { kindMeta, kindNoun } from './kinds'
  * Returns:
  *   { kind, icon, title, detail, undo, progress } or null, where `undo` is
  *   { id } of the todo to delete, { ids, unschedule } for a day plan (todos
- *   to delete, todos to clear the time of), or null, and `progress` (for
+ *   to delete, todos to clear the time of), { reopen } for closed todos
+ *   ([{ id, due_at }] to set open again at that time), or null, and `progress` (for
  *   goals) is 0..1 with `done`/`target` for the ring.
  */
 export function receiptFor(result, now = new Date()) {
   const { intent, commitment, goal, locked_in: lockedIn } = result ?? {}
   if (intent === 'confirm_plan' && lockedIn) return planReceipt(lockedIn, now)
+  if (intent === 'close_commitment') return closeReceipt(result.closed, result.close_action, now)
   if (intent === 'add_commitment' && commitment) {
     return {
       kind: 'added',
@@ -93,6 +99,35 @@ export function planReceipt(lockedIn, now = new Date()) {
     title: `Locked in: ${saved.length} block${saved.length === 1 ? '' : 's'}`,
     detail: `${day}${clockTime(new Date(first.due_at))} – ${clockTime(end)}`,
     undo: { ids: created.map((c) => c.id), unschedule: scheduled.map((c) => c.id) },
+  }
+}
+
+// How a close receipt reads for each close_action (ADR-0043).
+const CLOSE_LABELS = {
+  done: { verb: 'Done', icon: 'checkmark-circle-outline' },
+  abandoned: { verb: 'Dropped', icon: 'close-circle-outline' },
+  deleted: { verb: 'Deleted', icon: 'trash-outline' },
+}
+
+/**
+ * The receipt for commitments chat finished, dropped or deleted: their
+ * names, the time of a single one, and an Undo that reopens done or dropped
+ * ones at the time they had. A delete has no Undo. Null when nothing closed.
+ *
+ * Args:
+ *   closed: the commitments as they were just before closing.
+ *   action: 'done' | 'abandoned' | 'deleted'.
+ *   now: the current time, for the time line.
+ */
+export function closeReceipt(closed, action, now = new Date()) {
+  const label = CLOSE_LABELS[action]
+  if (!closed?.length || !label) return null
+  return {
+    kind: 'closed',
+    icon: label.icon,
+    title: `${label.verb}: ${closed.map((c) => c.text).join(', ')}`,
+    detail: closed.length === 1 ? commitmentDetail(closed[0], now) : null,
+    undo: action === 'deleted' ? null : { reopen: closed.map((c) => ({ id: c.id, due_at: c.due_at ?? null })) },
   }
 }
 

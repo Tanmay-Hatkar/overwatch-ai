@@ -2,7 +2,7 @@
 chat_service.py — The conversational chat router.
 
 A single LLM call does TWO jobs:
-  1. Classify intent (add_commitment | query | general)
+  1. Classify intent (add_commitment | query | modify_commitment | close_commitment | ...)
   2. Generate a natural-language reply
 
 For add_commitment, the LLM also extracts text + due_at and we persist
@@ -12,6 +12,14 @@ For query, the LLM is given the user's open + overdue commitments and
 today's events as context. It answers from that data, never inventing.
 
 For general, the LLM just chats. No DB writes.
+
+For close_commitment (ADR-0043), the LLM names one or more open
+commitments by id plus a close_action: done / abandoned are status
+changes, deleted is a hard delete. Ids that aren't the user's open
+commitments are skipped; if none apply, the reply is replaced with an
+honest one, same as for goals. While a day plan awaits confirmation, a
+drop or delete aimed at one of its tasks (or at nothing on the list) is
+a change to the plan, so the turn is handled as plan_day instead.
 
 For plan_day (ADR-0040, ADR-0042), DayPlanService makes a second, dedicated
 LLM call that lays out one day (the rest of today, or the day the user
@@ -50,11 +58,13 @@ from app.models.chat import (
     ChatRequest,
     ChatResponse,
     ChatTurn,
+    CloseAction,
     CommitmentDraft,
     _ChatIntentResult,
 )
 from app.models.commitment import (
     CommitmentCreate,
+    CommitmentKind,
     CommitmentResponse,
     CommitmentStatus,
     CommitmentUpdate,
@@ -193,6 +203,11 @@ class ChatService:
         elif result.intent == "modify_commitment":
             commitment = self._modify_commitment(user_id, result, user_tz)
 
+        # Before the plan step: a drop aimed at the pending plan becomes plan_day.
+        closed: list[CommitmentResponse] | None = None
+        if result.intent == "close_commitment":
+            closed = self._apply_close_intent(user_id, request, result)
+
         goal: GoalResponse | None = None
         if result.intent in ("add_goal", "log_goal"):
             goal = self._apply_goal_intent(user_id, result, user_tz)
@@ -211,6 +226,8 @@ class ChatService:
             intent=result.intent,
             commitment=commitment,
             goal=goal,
+            closed=closed,
+            close_action=result.close_action if closed else None,
             plan=plan,
             locked_in=locked_in,
             clarify_kind=result.clarify_kind if result.intent == "clarify" else None,
@@ -450,20 +467,23 @@ class ChatService:
 
     @staticmethod
     def _format_editable_list(commitments: list[CommitmentResponse], user_tz: ZoneInfo) -> str:
-        """Every open commitment with its id, for modify_commitment to target.
-        Unlike _format_commitment_list (today/overdue only), this covers ALL
-        open commitments — an edit isn't limited to what's due soon."""
+        """Every open commitment with its id, for modify_commitment and
+        close_commitment to target. Unlike _format_commitment_list
+        (today/overdue only), this covers ALL open commitments — an edit
+        isn't limited to what's due soon. A kind other than todo is named
+        (ADR-0041), so "cancel my meeting with Sam" can find the meeting."""
         lines = []
         for c in commitments:
+            rec = f", recurrence={c.recurrence.value}" if c.recurrence.value != "none" else ""
+            kind = f", kind={c.kind.value}" if c.kind != CommitmentKind.TODO else ""
             if c.due_at:
                 dt_str = c.due_at.astimezone(user_tz).strftime("%Y-%m-%dT%H:%M:%S")
-                rec = f", recurrence={c.recurrence.value}" if c.recurrence.value != "none" else ""
                 lines.append(
-                    f'  - id={c.id} "{c.text}" due {dt_str}{ChatService._block_suffix(c)}{rec}'
+                    f'  - id={c.id} "{c.text}" due {dt_str}'
+                    f"{ChatService._block_suffix(c)}{rec}{kind}"
                 )
             else:
-                rec = f", recurrence={c.recurrence.value}" if c.recurrence.value != "none" else ""
-                lines.append(f'  - id={c.id} "{c.text}" (no due date){rec}')
+                lines.append(f'  - id={c.id} "{c.text}" (no due date){rec}{kind}')
         return "\n".join(lines)
 
     def _format_goals(self, user_id: UUID, user_tz: ZoneInfo) -> str:
@@ -858,6 +878,148 @@ class ChatService:
         if kind is not None and kind != existing.kind:
             changes["kind"] = kind
         return changes
+
+    # ------------------------------------------------------------------
+    # Close / delete (ADR-0043)
+    # ------------------------------------------------------------------
+
+    def _apply_close_intent(
+        self, user_id: UUID, request: ChatRequest, result: _ChatIntentResult
+    ) -> list[CommitmentResponse] | None:
+        """
+        Mark done, abandon, or hard-delete the commitments the LLM named.
+
+        While a day plan awaits confirmation, a drop or delete aimed at one
+        of its tasks (or at nothing on the open list, like a task the plan
+        made up) is a change to the plan, so the intent becomes plan_day and
+        nothing is closed. Otherwise, when nothing could be closed, the reply
+        is replaced with an honest one.
+
+        Args:
+            user_id: Owner; every target is scoped to them.
+            request: The chat request, for its pending plan.
+            result: Parsed LLM output with target id(s) and close_action.
+                Its intent and reply may be rewritten.
+
+        Returns:
+            Each commitment that was closed, as it was before the change,
+            or None when nothing was closed.
+        """
+        targets = self._close_targets(user_id, result)
+        if self._is_plan_adjustment(request.pending_plan, result.close_action, targets):
+            logger.info("close_commitment while a plan is pending; adjusting the plan instead")
+            result.intent, result.plan_date = "plan_day", None
+            return None
+        action = result.close_action
+        if action is None:
+            logger.warning("close_commitment intent had no close_action; skipping")
+        closed = [c for c in targets if action and self._apply_close(user_id, c.id, action)]
+        if not closed:
+            result.reply = self._close_fallback_reply()
+            return None
+        return closed
+
+    def _close_targets(self, user_id: UUID, result: _ChatIntentResult) -> list[CommitmentResponse]:
+        """
+        The user's open commitments among the LLM's target ids.
+
+        Args:
+            user_id: Owner; another user's id is never returned.
+            result: Parsed LLM output with the target id(s).
+
+        Returns:
+            The matching open commitments, in the order named; unknown,
+            closed, and other users' ids are skipped.
+        """
+        targets: list[CommitmentResponse] = []
+        for target_id in self._close_target_ids(result):
+            existing = self._service.get(user_id, target_id)
+            if existing is None or existing.status != CommitmentStatus.OPEN:
+                logger.warning("close_commitment target not found or not open: %s", target_id)
+                continue
+            targets.append(existing)
+        return targets
+
+    @staticmethod
+    def _is_plan_adjustment(
+        pending_plan: list[PlanBlock] | None,
+        action: CloseAction | None,
+        targets: list[CommitmentResponse],
+    ) -> bool:
+        """
+        True when a close_commitment turn is really a change to the pending plan.
+
+        "Drop the emails" while a plan is waiting means take it out of the
+        plan, not abandon the todo the plan was giving a time to. A finished
+        item ("I did the report") is still marked done, and a timed item the
+        plan only shows (a fixed block, like a meeting) is still closed.
+
+        Args:
+            pending_plan: The plan awaiting confirmation, if any.
+            action: The close action the LLM chose.
+            targets: The open commitments the LLM named.
+
+        Returns:
+            True if there is a pending plan, the action isn't 'done', and no
+            target applies or a target is one of the plan's task blocks.
+        """
+        if not pending_plan or action == "done":
+            return False
+        planned = {b.commitment_id for b in pending_plan if b.kind == "task" and b.commitment_id}
+        return not targets or any(c.id in planned for c in targets)
+
+    @staticmethod
+    def _close_target_ids(result: _ChatIntentResult) -> list[UUID]:
+        """
+        The LLM's target id(s) as distinct UUIDs, garbled ones dropped.
+
+        Accepts the list field or the single-id field (models sometimes
+        reuse modify_commitment's shape), capped at chat_max_close_targets.
+
+        Args:
+            result: Parsed LLM output.
+
+        Returns:
+            Up to chat_max_close_targets distinct ids, in the order named.
+        """
+        raw_ids = list(result.target_commitment_ids or [])
+        if result.target_commitment_id:
+            raw_ids.append(result.target_commitment_id)
+        ids: list[UUID] = []
+        for raw in raw_ids:
+            try:
+                parsed = UUID(raw)
+            except (ValueError, TypeError, AttributeError):
+                logger.warning("close_commitment returned a non-UUID id: %r", raw)
+                continue
+            if parsed not in ids:
+                ids.append(parsed)
+        if len(ids) > settings.chat_max_close_targets:
+            logger.warning("close_commitment named %d targets; capping", len(ids))
+        return ids[: settings.chat_max_close_targets]
+
+    def _apply_close(self, user_id: UUID, commitment_id: UUID, action: CloseAction) -> bool:
+        """
+        Apply one close action.
+
+        Args:
+            user_id: Owner of the commitment.
+            commitment_id: The open commitment to close.
+            action: done / abandoned (status change) or deleted (hard delete).
+
+        Returns:
+            True if the commitment changed.
+        """
+        if action == "deleted":
+            return self._service.delete(user_id, commitment_id)
+        status = CommitmentStatus.DONE if action == "done" else CommitmentStatus.ABANDONED
+        updated = self._service.update(user_id, commitment_id, CommitmentUpdate(status=status))
+        return updated is not None
+
+    @staticmethod
+    def _close_fallback_reply() -> str:
+        """Honest reply when a close/delete couldn't be applied."""
+        return "I couldn't find that on your open list — which one did you mean?"
 
     @staticmethod
     def _roll_past_year(resolved: datetime, now: datetime, user_tz: ZoneInfo) -> datetime:

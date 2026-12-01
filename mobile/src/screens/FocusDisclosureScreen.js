@@ -35,7 +35,8 @@ export const DISCLOSURE_POINTS = [
     icon: 'lock-closed-outline',
     title: 'What leaves your phone',
     body:
-      'Never the app’s name, and no record of the apps you use. Overwatch’s server only gets what ' +
+      'The list of apps you mark as distracting is saved to your Overwatch account. The apps you ' +
+      'actually open, and when, never leave your phone. Otherwise Overwatch’s server only gets what ' +
       'you chose on a reminder (went back, moved it, snoozed, or dismissed) and when.',
   },
   {

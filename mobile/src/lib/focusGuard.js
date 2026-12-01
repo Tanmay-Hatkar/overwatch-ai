@@ -92,6 +92,22 @@ export async function withdrawConsent() {
 // ---------------------------------------------------------------------------
 
 /**
+ * Forget the cached plan so the guard stops nudging, e.g. on sign-out.
+ * Consent stays: it belongs to the device, and the next sign-in syncs that
+ * account's plan.
+ *
+ * @returns {Promise<void>}
+ */
+export async function clearFocusPlan() {
+  if (!isFocusGuardSupported()) return
+  try {
+    await FocusGuard.clearPlan()
+  } catch {
+    // ignore
+  }
+}
+
+/**
  * GET /focus/today -> the plan the native evaluator reads: guarded blocks as
  * epoch-ms windows plus the user's android_package targets. Web domains are
  * for the browser extension and are left out.

@@ -42,6 +42,7 @@ import * as SecureStore from 'expo-secure-store'
 import FocusGuard from '../../modules/focus-guard'
 import { addFocusTarget, deleteFocusTarget, getFocusToday, postFocusEvent } from '../api'
 import {
+  clearFocusPlan,
   DISCLOSURE_VERSION,
   MOVE_FRESH_MS,
   __resetForTests,
@@ -150,6 +151,20 @@ describe('consent', () => {
     expect(await hasConsent()).toBe(false)
     expect(FocusGuard.setEnabled).toHaveBeenCalledWith(false)
     expect(FocusGuard.clearPlan).toHaveBeenCalled()
+  })
+})
+
+describe('clearFocusPlan', () => {
+  it('forgets the native plan but keeps consent and the guard switch', async () => {
+    await clearFocusPlan()
+    expect(FocusGuard.clearPlan).toHaveBeenCalledTimes(1)
+    expect(FocusGuard.setEnabled).not.toHaveBeenCalled()
+    expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled()
+  })
+
+  it('swallows a native failure', async () => {
+    FocusGuard.clearPlan.mockRejectedValueOnce(new Error('boom'))
+    await expect(clearFocusPlan()).resolves.toBeUndefined()
   })
 })
 

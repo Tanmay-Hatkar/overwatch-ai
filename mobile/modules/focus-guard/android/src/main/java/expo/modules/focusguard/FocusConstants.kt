@@ -1,0 +1,39 @@
+package expo.modules.focusguard
+
+/**
+ * Shared constants for the distraction guard (ADR-0030).
+ *
+ * Centralized so the module, the accessibility service, the nudge screen
+ * and the stores agree on names and timings without repeating literals.
+ * Action strings are namespaced to this module, not the consuming app's
+ * package, so the module has no compile-time coupling to an app id.
+ */
+object FocusConstants {
+
+    /** How long "5 min" keeps the nudge quiet. */
+    const val SNOOZE_MS: Long = 5 * 60 * 1000L
+
+    /** How long after "Go now" or a dismissal before the block can nudge again. */
+    const val REARM_MS: Long = 2 * 60 * 1000L
+
+    /** Quiet window after launching a nudge, so one burst of window events opens one screen. */
+    const val LAUNCH_DEBOUNCE_MS: Long = 10 * 1000L
+
+    /** Broadcast when the user answers a nudge, so a live JS bridge drains the queue at once. */
+    const val ACTION_NUDGE_ANSWERED = "expo.modules.focusguard.action.NUDGE_ANSWERED"
+
+    // Intent extras for the nudge screen and its answer broadcast.
+    const val EXTRA_BLOCK_ID = "blockId"
+    const val EXTRA_BLOCK_START = "blockStart"
+    const val EXTRA_BLOCK_END = "blockEnd"
+    const val EXTRA_TEXT = "text"
+    const val EXTRA_PHRASE = "reminderPhrase"
+    const val EXTRA_CAN_SNOOZE = "canSnooze"
+
+    // SharedPreferences (all private to the app).
+    const val PREFS_NAME = "overwatch_focus_guard"
+    const val PREFS_KEY_PLAN = "plan"
+    const val PREFS_KEY_ENABLED = "enabled"
+    const val PREFS_KEY_NUDGE_STATE = "nudgeState"
+    const val PREFS_KEY_OUTCOME_QUEUE = "outcomeQueue"
+}

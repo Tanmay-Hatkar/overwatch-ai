@@ -1,0 +1,163 @@
+package expo.modules.focusguard
+
+import android.content.Context
+import android.content.SharedPreferences
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * SharedPreferences-backed state for the distraction guard, private to the
+ * app. The accessibility service runs even when no JS runtime is alive, so
+ * everything it needs is persisted here:
+ *
+ *  - the guard switch (on only after the user consented in-app);
+ *  - the cached plan (today's guarded blocks + distracting packages);
+ *  - per-occurrence nudge memory (snooze used, quiet-until);
+ *  - a queue of answered nudges waiting for JS to post them.
+ *
+ * Nothing here records which app was open: the queue holds the block id,
+ * the outcome and when it was chosen — the same three fields the server
+ * accepts (ADR-0029).
+ *
+ * Single responsibility: persistence only. Every method is best-effort and
+ * never throws; methods are synchronized because the service (main thread)
+ * and the Expo module (background thread) share these prefs.
+ */
+object FocusGuardStore {
+
+    private fun prefs(context: Context): SharedPreferences =
+        context.getSharedPreferences(FocusConstants.PREFS_NAME, Context.MODE_PRIVATE)
+
+    // -- guard switch -------------------------------------------------------
+
+    @Synchronized
+    fun isEnabled(context: Context): Boolean =
+        try {
+            prefs(context).getBoolean(FocusConstants.PREFS_KEY_ENABLED, false)
+        } catch (e: Exception) {
+            false
+        }
+
+    @Synchronized
+    fun setEnabled(context: Context, enabled: Boolean) {
+        try {
+            prefs(context).edit().putBoolean(FocusConstants.PREFS_KEY_ENABLED, enabled).apply()
+        } catch (e: Exception) {
+            // best-effort
+        }
+    }
+
+    // -- plan ---------------------------------------------------------------
+
+    @Synchronized
+    fun readPlan(context: Context): FocusPlan =
+        try {
+            FocusPlanCodec.decode(prefs(context).getString(FocusConstants.PREFS_KEY_PLAN, null))
+        } catch (e: Exception) {
+            FocusPlan.EMPTY
+        }
+
+    /** Store [plan] and drop nudge memory for occurrences no longer in it. */
+    @Synchronized
+    fun writePlan(context: Context, plan: FocusPlan) {
+        try {
+            val keep = plan.blocks.map { it.key }.toSet()
+            val states = readStates(context).filterKeys { it in keep }
+            prefs(context).edit()
+                .putString(FocusConstants.PREFS_KEY_PLAN, FocusPlanCodec.encode(plan))
+                .putString(FocusConstants.PREFS_KEY_NUDGE_STATE, encodeStates(states))
+                .apply()
+        } catch (e: Exception) {
+            // best-effort: the previous plan stays in force
+        }
+    }
+
+    @Synchronized
+    fun clearPlan(context: Context) {
+        try {
+            prefs(context).edit()
+                .remove(FocusConstants.PREFS_KEY_PLAN)
+                .remove(FocusConstants.PREFS_KEY_NUDGE_STATE)
+                .apply()
+        } catch (e: Exception) {
+            // best-effort
+        }
+    }
+
+    // -- nudge memory ---------------------------------------------------------
+
+    @Synchronized
+    fun readState(context: Context, occurrenceKey: String): NudgeState? = readStates(context)[occurrenceKey]
+
+    @Synchronized
+    fun writeState(context: Context, occurrenceKey: String, state: NudgeState) {
+        try {
+            val states = readStates(context).toMutableMap()
+            states[occurrenceKey] = state
+            prefs(context).edit().putString(FocusConstants.PREFS_KEY_NUDGE_STATE, encodeStates(states)).apply()
+        } catch (e: Exception) {
+            // best-effort: worst case the nudge re-arms early
+        }
+    }
+
+    private fun readStates(context: Context): Map<String, NudgeState> =
+        try {
+            val obj = JSONObject(prefs(context).getString(FocusConstants.PREFS_KEY_NUDGE_STATE, "{}") ?: "{}")
+            obj.keys().asSequence().associateWith { key ->
+                val s = obj.getJSONObject(key)
+                NudgeState(
+                    snoozeUsed = s.optBoolean("snoozeUsed", false),
+                    quietUntilMillis = s.optLong("quietUntilMillis", 0L),
+                )
+            }
+        } catch (e: Exception) {
+            emptyMap()
+        }
+
+    private fun encodeStates(states: Map<String, NudgeState>): String {
+        val obj = JSONObject()
+        states.forEach { (key, s) ->
+            obj.put(key, JSONObject().put("snoozeUsed", s.snoozeUsed).put("quietUntilMillis", s.quietUntilMillis))
+        }
+        return obj.toString()
+    }
+
+    // -- answered-nudge queue -------------------------------------------------
+
+    /** Append one answered nudge for JS to post to POST /focus/events. */
+    @Synchronized
+    fun enqueueOutcome(context: Context, blockId: String, outcome: FocusOutcome, occurredAtMillis: Long) {
+        try {
+            val p = prefs(context)
+            val queue = JSONArray(p.getString(FocusConstants.PREFS_KEY_OUTCOME_QUEUE, "[]"))
+            queue.put(
+                JSONObject()
+                    .put("blockId", blockId)
+                    .put("outcome", outcome.wire)
+                    .put("occurredAt", occurredAtMillis),
+            )
+            p.edit().putString(FocusConstants.PREFS_KEY_OUTCOME_QUEUE, queue.toString()).apply()
+        } catch (e: Exception) {
+            // best-effort: a lost outcome only means one fewer data point
+        }
+    }
+
+    /** Read and clear the queue as plain maps (the Expo bridge turns them into JS objects). */
+    @Synchronized
+    fun drainOutcomes(context: Context): List<Map<String, Any>> =
+        try {
+            val p = prefs(context)
+            val queue = JSONArray(p.getString(FocusConstants.PREFS_KEY_OUTCOME_QUEUE, "[]") ?: "[]")
+            p.edit().remove(FocusConstants.PREFS_KEY_OUTCOME_QUEUE).apply()
+            (0 until queue.length()).map { i ->
+                val entry = queue.getJSONObject(i)
+                mapOf(
+                    "blockId" to entry.getString("blockId"),
+                    "outcome" to entry.getString("outcome"),
+                    "occurredAt" to entry.getLong("occurredAt").toDouble(),
+                )
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+}

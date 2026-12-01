@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ActivityIndicator,
   Alert,
@@ -24,6 +24,13 @@ import { pickNowNext, planToday, todaySections } from '../lib/today'
 import { useNow } from '../lib/useNow'
 import { syncCommitmentReminders } from '../lib/notifications'
 import { reconcileRingAlarms } from '../lib/ringAlarm'
+import {
+  clearMoveRequest,
+  hasConsent,
+  isFocusGuardSupported,
+  subscribeMoveRequests,
+  syncFocusPlan,
+} from '../lib/focusGuard'
 import TodoItem from '../components/TodoItem'
 import TimelineBlock, { NowLine } from '../components/TimelineBlock'
 import NowNextCard from '../components/NowNextCard'
@@ -55,6 +62,7 @@ export default function TodayScreen({ navigation }) {
   const [editing, setEditing] = useState(null) // commitment being edited, or null for "new"
   const [pendingDelete, setPendingDelete] = useState(null) // commitment awaiting delete confirmation
   const [signOutVisible, setSignOutVisible] = useState(false)
+  const [moveRequest, setMoveRequest] = useState(null) // block id from the nudge's "Move it"
 
   const load = useCallback(async () => {
     try {
@@ -64,6 +72,7 @@ export default function TodayScreen({ navigation }) {
       // in the list now -- best-effort, never blocks the UI on failure.
       syncCommitmentReminders(data)
       reconcileRingAlarms(data)
+      syncFocusPlan()
     } catch (err) {
       Alert.alert('Could not load todos', err.message || 'Try again.')
     } finally {
@@ -79,6 +88,32 @@ export default function TodayScreen({ navigation }) {
       load()
     }, [load]),
   )
+
+  // "Move it" on the distraction nudge (ADR-0030): come back to Today and
+  // open that block's edit sheet so the user can pick a new time.
+  useEffect(
+    () =>
+      subscribeMoveRequests((blockId) => {
+        setMoveRequest(blockId)
+        navigation.navigate('Today')
+      }),
+    [navigation],
+  )
+
+  useEffect(() => {
+    if (!moveRequest || loading) return
+    clearMoveRequest()
+    setMoveRequest(null)
+    const block = commitments.find((c) => c.id === moveRequest)
+    if (block) {
+      setEditing(block)
+      setModalVisible(true)
+    }
+  }, [moveRequest, loading, commitments])
+
+  async function openFocusGuard() {
+    navigation.navigate((await hasConsent()) ? 'FocusGuard' : 'FocusDisclosure')
+  }
 
   async function handleRefresh() {
     setRefreshing(true)
@@ -176,6 +211,9 @@ export default function TodayScreen({ navigation }) {
           </Text>
         </View>
         <View style={styles.headerActions}>
+          {isFocusGuardSupported() && (
+            <HeaderIcon icon="shield-checkmark-outline" label="Distraction guard" onPress={openFocusGuard} />
+          )}
           <HeaderIcon icon="partly-sunny-outline" label="Morning brief" onPress={() => navigation.navigate('Briefing')} />
           <HeaderIcon icon="repeat" label="Weekly goals" onPress={() => navigation.navigate('Goals')} />
           <HeaderIcon icon="moon-outline" label="Evening reflection" onPress={() => navigation.navigate('Reflection')} />

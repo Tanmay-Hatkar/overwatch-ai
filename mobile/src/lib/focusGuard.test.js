@@ -1,0 +1,282 @@
+/**
+ * focusGuard.test.js — the JS bridge to the native distraction guard
+ * (ADR-0030): consent, plan hand-over, distracting-app targets, and
+ * posting answered nudges as outcome-only events. The native module and
+ * the API client are mocked; Platform is forced to Android because
+ * jest-expo defaults to iOS and the guard is Android-only.
+ */
+import { describe, it, expect, jest, beforeEach } from '@jest/globals'
+
+jest.mock('react-native', () => ({
+  Platform: { OS: 'android' },
+}))
+
+jest.mock('expo-secure-store', () => ({
+  getItemAsync: jest.fn(() => Promise.resolve(null)),
+  setItemAsync: jest.fn(() => Promise.resolve()),
+  deleteItemAsync: jest.fn(() => Promise.resolve()),
+}))
+
+jest.mock('../../modules/focus-guard', () => ({
+  __esModule: true,
+  default: {
+    setPlan: jest.fn(() => Promise.resolve()),
+    clearPlan: jest.fn(() => Promise.resolve()),
+    setEnabled: jest.fn(() => Promise.resolve()),
+    isServiceEnabled: jest.fn(() => Promise.resolve(true)),
+    openAccessibilitySettings: jest.fn(() => Promise.resolve()),
+    listLaunchableApps: jest.fn(() => Promise.resolve([])),
+    drainAnsweredNudges: jest.fn(() => Promise.resolve([])),
+    addListener: jest.fn(() => ({ remove: jest.fn() })),
+  },
+}))
+
+jest.mock('../api', () => ({
+  getFocusToday: jest.fn(),
+  addFocusTarget: jest.fn(),
+  deleteFocusTarget: jest.fn(() => Promise.resolve(null)),
+  postFocusEvent: jest.fn(() => Promise.resolve({})),
+}))
+
+import * as SecureStore from 'expo-secure-store'
+import FocusGuard from '../../modules/focus-guard'
+import { addFocusTarget, deleteFocusTarget, getFocusToday, postFocusEvent } from '../api'
+import {
+  DISCLOSURE_VERSION,
+  MOVE_FRESH_MS,
+  __resetForTests,
+  flushAnsweredNudges,
+  grantConsent,
+  hasConsent,
+  initFocusGuard,
+  isFocusGuardSupported,
+  setAppDistracting,
+  subscribeMoveRequests,
+  syncFocusPlan,
+  toFocusEvent,
+  toNativePlan,
+  withdrawConsent,
+} from './focusGuard'
+
+const TODAY = {
+  day: '2026-11-30',
+  timezone: 'America/Toronto',
+  blocks: [
+    {
+      id: 'b1',
+      text: 'Interview prep',
+      reminder_phrase: "You said you'd start interview prep at 2:30",
+      start: '2026-11-30T19:30:00Z',
+      end: '2026-11-30T20:30:00Z',
+    },
+  ],
+  targets: [
+    { id: 't1', kind: 'android_package', value: 'com.instagram.android' },
+    { id: 't2', kind: 'web_domain', value: 'youtube.com' },
+  ],
+}
+
+/** In-memory SecureStore so consent and the outbox persist across calls. */
+function useMemoryStore(initial = {}) {
+  const store = { ...initial }
+  SecureStore.getItemAsync.mockImplementation((k) => Promise.resolve(store[k] ?? null))
+  SecureStore.setItemAsync.mockImplementation((k, v) => {
+    store[k] = v
+    return Promise.resolve()
+  })
+  SecureStore.deleteItemAsync.mockImplementation((k) => {
+    delete store[k]
+    return Promise.resolve()
+  })
+  return store
+}
+
+const CONSENTED = { 'ow.focusGuard.consent': DISCLOSURE_VERSION }
+
+beforeEach(() => {
+  jest.clearAllMocks()
+  __resetForTests()
+  useMemoryStore()
+})
+
+describe('toNativePlan', () => {
+  it('turns GET /focus/today into epoch-ms blocks and android packages only', () => {
+    expect(toNativePlan(TODAY)).toEqual({
+      blocks: [
+        {
+          id: 'b1',
+          text: 'Interview prep',
+          reminderPhrase: "You said you'd start interview prep at 2:30",
+          startMillis: Date.parse('2026-11-30T19:30:00Z'),
+          endMillis: Date.parse('2026-11-30T20:30:00Z'),
+        },
+      ],
+      packages: ['com.instagram.android'],
+    })
+  })
+
+  it('drops blocks with unusable times and tolerates an empty payload', () => {
+    const bad = { blocks: [{ id: 'x', text: 't', start: 'nope', end: '2026-11-30T20:30:00Z' }], targets: [] }
+    expect(toNativePlan(bad)).toEqual({ blocks: [], packages: [] })
+    expect(toNativePlan(null)).toEqual({ blocks: [], packages: [] })
+  })
+})
+
+describe('consent', () => {
+  it('is supported on Android with the native module present', () => {
+    expect(isFocusGuardSupported()).toBe(true)
+  })
+
+  it('has no consent until the disclosure is accepted', async () => {
+    expect(await hasConsent()).toBe(false)
+  })
+
+  it('grantConsent stores the disclosure version, switches the guard on, and syncs the plan', async () => {
+    getFocusToday.mockResolvedValue(TODAY)
+    await grantConsent()
+    expect(await hasConsent()).toBe(true)
+    expect(FocusGuard.setEnabled).toHaveBeenCalledWith(true)
+    expect(JSON.parse(FocusGuard.setPlan.mock.calls[0][0]).packages).toEqual(['com.instagram.android'])
+  })
+
+  it('consent to an older disclosure does not count', async () => {
+    useMemoryStore({ 'ow.focusGuard.consent': '0' })
+    expect(await hasConsent()).toBe(false)
+  })
+
+  it('withdrawConsent switches the guard off and forgets the plan', async () => {
+    useMemoryStore(CONSENTED)
+    await withdrawConsent()
+    expect(await hasConsent()).toBe(false)
+    expect(FocusGuard.setEnabled).toHaveBeenCalledWith(false)
+    expect(FocusGuard.clearPlan).toHaveBeenCalled()
+  })
+})
+
+describe('syncFocusPlan', () => {
+  it('does nothing without consent', async () => {
+    await syncFocusPlan()
+    expect(getFocusToday).not.toHaveBeenCalled()
+    expect(FocusGuard.setPlan).not.toHaveBeenCalled()
+  })
+
+  it('hands the converted plan to the native guard', async () => {
+    useMemoryStore(CONSENTED)
+    getFocusToday.mockResolvedValue(TODAY)
+    await syncFocusPlan()
+    expect(JSON.parse(FocusGuard.setPlan.mock.calls[0][0])).toEqual(toNativePlan(TODAY))
+  })
+
+  it('keeps the cached plan when the fetch fails', async () => {
+    useMemoryStore(CONSENTED)
+    getFocusToday.mockRejectedValue(new TypeError('Network request failed'))
+    await syncFocusPlan()
+    expect(FocusGuard.setPlan).not.toHaveBeenCalled()
+    expect(FocusGuard.clearPlan).not.toHaveBeenCalled()
+  })
+})
+
+describe('setAppDistracting', () => {
+  it('adds an android_package target', async () => {
+    const created = { id: 't9', kind: 'android_package', value: 'com.reddit.frontpage' }
+    addFocusTarget.mockResolvedValue(created)
+    const next = await setAppDistracting('com.reddit.frontpage', true, TODAY.targets)
+    expect(addFocusTarget).toHaveBeenCalledWith({ kind: 'android_package', value: 'com.reddit.frontpage' })
+    expect(next).toEqual([...TODAY.targets, created])
+  })
+
+  it('removes the matching target by id', async () => {
+    const next = await setAppDistracting('com.instagram.android', false, TODAY.targets)
+    expect(deleteFocusTarget).toHaveBeenCalledWith('t1')
+    expect(next).toEqual([TODAY.targets[1]])
+  })
+
+  it('is a no-op when already in the requested state', async () => {
+    const next = await setAppDistracting('com.instagram.android', true, TODAY.targets)
+    expect(addFocusTarget).not.toHaveBeenCalled()
+    expect(next).toBe(TODAY.targets)
+  })
+})
+
+describe('flushAnsweredNudges', () => {
+  const NOW = Date.parse('2026-11-30T19:40:00Z')
+  const answer = (outcome, occurredAt = NOW - 1000) => ({ blockId: 'b1', outcome, occurredAt })
+
+  it('posts exactly {block_id, outcome, occurred_at} — nothing about the app', async () => {
+    FocusGuard.drainAnsweredNudges.mockResolvedValueOnce([answer('went_back')])
+    await flushAnsweredNudges({ now: NOW })
+    expect(postFocusEvent).toHaveBeenCalledTimes(1)
+    const body = postFocusEvent.mock.calls[0][0]
+    expect(Object.keys(body).sort()).toEqual(['block_id', 'occurred_at', 'outcome'])
+    expect(body).toEqual(toFocusEvent(answer('went_back')))
+    expect(body.occurred_at).toBe(new Date(NOW - 1000).toISOString())
+  })
+
+  it('keeps an event for retry when offline, and posts it on the next flush', async () => {
+    const store = useMemoryStore()
+    FocusGuard.drainAnsweredNudges.mockResolvedValueOnce([answer('snoozed')])
+    postFocusEvent.mockRejectedValueOnce(new TypeError('Network request failed'))
+    await flushAnsweredNudges({ now: NOW })
+    expect(JSON.parse(store['ow.focusGuard.outbox'])).toHaveLength(1)
+
+    await flushAnsweredNudges({ now: NOW })
+    expect(postFocusEvent).toHaveBeenCalledTimes(2)
+    expect(postFocusEvent.mock.calls[1][0].outcome).toBe('snoozed')
+    expect(JSON.parse(store['ow.focusGuard.outbox'])).toEqual([])
+  })
+
+  it('drops an event the server rejects (e.g. the block was deleted)', async () => {
+    const store = useMemoryStore()
+    FocusGuard.drainAnsweredNudges.mockResolvedValueOnce([answer('dismissed')])
+    postFocusEvent.mockRejectedValueOnce(Object.assign(new Error('HTTP 404'), { status: 404 }))
+    await flushAnsweredNudges({ now: NOW })
+    expect(JSON.parse(store['ow.focusGuard.outbox'])).toEqual([])
+  })
+
+  it('serializes overlapping flushes so nothing posts twice', async () => {
+    FocusGuard.drainAnsweredNudges.mockResolvedValueOnce([answer('went_back')]).mockResolvedValue([])
+    await Promise.all([flushAnsweredNudges({ now: NOW }), flushAnsweredNudges({ now: NOW })])
+    expect(postFocusEvent).toHaveBeenCalledTimes(1)
+  })
+
+  it('a fresh "moved" answer asks Today to open the block', async () => {
+    const onMove = jest.fn()
+    subscribeMoveRequests(onMove)
+    FocusGuard.drainAnsweredNudges.mockResolvedValueOnce([answer('moved')])
+    await flushAnsweredNudges({ now: NOW })
+    expect(onMove).toHaveBeenCalledWith('b1')
+    expect(postFocusEvent.mock.calls[0][0].outcome).toBe('moved')
+  })
+
+  it('a stale "moved" answer is posted but does not open anything', async () => {
+    const onMove = jest.fn()
+    subscribeMoveRequests(onMove)
+    FocusGuard.drainAnsweredNudges.mockResolvedValueOnce([answer('moved', NOW - MOVE_FRESH_MS - 1)])
+    await flushAnsweredNudges({ now: NOW })
+    expect(onMove).not.toHaveBeenCalled()
+    expect(postFocusEvent).toHaveBeenCalledTimes(1)
+  })
+
+  it('a move requested before Today subscribed is delivered on subscribe', async () => {
+    FocusGuard.drainAnsweredNudges.mockResolvedValueOnce([answer('moved')])
+    await flushAnsweredNudges({ now: NOW })
+    const late = jest.fn()
+    subscribeMoveRequests(late)
+    expect(late).toHaveBeenCalledWith('b1')
+  })
+})
+
+describe('initFocusGuard', () => {
+  it('drains on start and again on every nudgeAnswered signal', async () => {
+    const unsubscribe = initFocusGuard()
+    expect(FocusGuard.addListener).toHaveBeenCalledWith('nudgeAnswered', expect.any(Function))
+    await flushAnsweredNudges()
+    expect(FocusGuard.drainAnsweredNudges).toHaveBeenCalledTimes(2)
+
+    FocusGuard.drainAnsweredNudges.mockResolvedValueOnce([{ blockId: 'b1', outcome: 'went_back', occurredAt: Date.now() }])
+    FocusGuard.addListener.mock.calls[0][1]()
+    await flushAnsweredNudges()
+    expect(postFocusEvent).toHaveBeenCalledWith(expect.objectContaining({ block_id: 'b1', outcome: 'went_back' }))
+    unsubscribe()
+  })
+})

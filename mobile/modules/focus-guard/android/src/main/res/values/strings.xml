@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shown in Android Settings > Accessibility (ADR-0030). -->
+    <string name="focus_guard_service_label">Overwatch distraction guard</string>
+    <string name="focus_guard_service_summary">Reminds you of your plan when a distracting app opens during a focus block.</string>
+    <string name="focus_guard_service_description">Overwatch reads only the name of the app in front of you, and only to compare it with the apps you marked as distracting. During a focus block you planned, opening one of them shows a reminder of what you said you would do. Overwatch never reads what is on screen or what you type, never taps or acts for you, and never sends the app name off your phone. You can turn this off at any time here or in Overwatch.</string>
+
+    <!-- Nudge screen. -->
+    <string name="focus_guard_label">Focus block</string>
+    <string name="focus_guard_fallback_phrase">You planned: %1$s</string>
+    <string name="focus_guard_until">Planned until %1$s</string>
+    <string name="focus_guard_go_now">Go now</string>
+    <string name="focus_guard_move">Move it</string>
+    <string name="focus_guard_snooze">5 min</string>
+</resources>

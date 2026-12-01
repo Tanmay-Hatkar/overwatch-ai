@@ -1,0 +1,152 @@
+import { useState } from 'react'
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { Ionicons } from '@react-native-vector-icons/ionicons'
+import ScreenHeader from '../components/ScreenHeader'
+import { grantConsent, isFocusGuardSupported } from '../lib/focusGuard'
+import { color, font, radius, spacing } from '../theme'
+
+/**
+ * The prominent disclosure for the distraction guard's use of the
+ * Accessibility Service API (ADR-0030, Google Play's accessibility and
+ * prominent-disclosure policies). It stands alone (not bundled with any
+ * other permission or the privacy policy), says what is read, how it is
+ * used and what is shared, and nothing is switched on until the user taps
+ * "Agree". "Not now" leaves everything off.
+ */
+export const DISCLOSURE_POINTS = [
+  {
+    icon: 'eye-outline',
+    title: 'What it reads',
+    body:
+      'Overwatch uses Android’s Accessibility Service to see the name of the app on your screen. ' +
+      'Only the app’s name, nothing else: it never reads what’s on screen, what you type, or your ' +
+      'notifications, and it never taps or does anything for you.',
+  },
+  {
+    icon: 'time-outline',
+    title: 'How it’s used',
+    body:
+      'On your phone, that name is compared with the apps you mark as distracting. If one opens ' +
+      'during a focus block you planned, Overwatch shows a reminder of what you said you’d do. ' +
+      'Outside your focus blocks nothing happens.',
+  },
+  {
+    icon: 'lock-closed-outline',
+    title: 'What leaves your phone',
+    body:
+      'Never the app’s name, and no record of the apps you use. Overwatch’s server only gets what ' +
+      'you chose on a reminder (went back, moved it, snoozed, or dismissed) and when.',
+  },
+  {
+    icon: 'power-outline',
+    title: 'You’re in control',
+    body:
+      'After you agree, you turn the service on yourself in Android Settings › Accessibility. ' +
+      'You can turn it off at any time there or in Overwatch.',
+  },
+]
+
+export default function FocusDisclosureScreen({ navigation }) {
+  const insets = useSafeAreaInsets()
+  const [saving, setSaving] = useState(false)
+  const supported = isFocusGuardSupported()
+
+  async function handleAgree() {
+    setSaving(true)
+    await grantConsent()
+    setSaving(false)
+    navigation.replace('FocusGuard')
+  }
+
+  return (
+    <View style={styles.container}>
+      <ScreenHeader title="Distraction guard" icon="shield-checkmark-outline" onBack={() => navigation.goBack()} />
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: spacing.xxl + insets.bottom }]}>
+        <Text style={styles.heading} accessibilityRole="header">
+          Before you turn it on
+        </Text>
+        <Text style={styles.lead}>
+          The distraction guard keeps your focus blocks on track by noticing when you open an app you find
+          distracting. Here is exactly what that needs.
+        </Text>
+
+        {DISCLOSURE_POINTS.map((p) => (
+          <View key={p.title} style={styles.point}>
+            <View style={styles.pointIcon}>
+              <Ionicons name={p.icon} size={18} color={color.accent} />
+            </View>
+            <View style={styles.pointText}>
+              <Text style={styles.pointTitle}>{p.title}</Text>
+              <Text style={styles.pointBody}>{p.body}</Text>
+            </View>
+          </View>
+        ))}
+
+        {supported ? (
+          <View style={styles.actions}>
+            <Pressable
+              style={({ pressed }) => [styles.btn, styles.agreeBtn, pressed && styles.pressed]}
+              onPress={handleAgree}
+              disabled={saving}
+              accessibilityRole="button"
+              accessibilityLabel="Agree and continue"
+            >
+              {saving ? (
+                <ActivityIndicator color={color.onAccent} />
+              ) : (
+                <Text style={styles.agreeText}>Agree and continue</Text>
+              )}
+            </Pressable>
+            <Pressable
+              style={({ pressed }) => [styles.btn, styles.declineBtn, pressed && styles.pressed]}
+              onPress={() => navigation.goBack()}
+              accessibilityRole="button"
+              accessibilityLabel="Not now"
+            >
+              <Text style={styles.declineText}>Not now</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <Text style={styles.unsupported}>The distraction guard is available on Android for now.</Text>
+        )}
+      </ScrollView>
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: color.background },
+  content: { padding: spacing.xl },
+  heading: { color: color.textPrimary, fontSize: font.xxl, fontWeight: '800', letterSpacing: -0.3 },
+  lead: { color: color.textSecondary, fontSize: font.lg, lineHeight: 22, marginTop: spacing.sm, marginBottom: spacing.lg },
+  point: {
+    flexDirection: 'row',
+    gap: spacing.md,
+    padding: spacing.lg,
+    marginBottom: spacing.sm,
+    backgroundColor: color.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: color.border,
+  },
+  pointIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: radius.pill,
+    backgroundColor: color.focusTint,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pointText: { flex: 1 },
+  pointTitle: { color: color.textPrimary, fontSize: font.lg, fontWeight: '700' },
+  pointBody: { color: color.textSecondary, fontSize: font.md, lineHeight: 20, marginTop: spacing.xs },
+  actions: { gap: spacing.sm, marginTop: spacing.xl },
+  btn: { paddingVertical: spacing.md + 2, borderRadius: radius.md, alignItems: 'center' },
+  pressed: { opacity: 0.75 },
+  agreeBtn: { backgroundColor: color.accent },
+  agreeText: { color: color.onAccent, fontSize: font.lg, fontWeight: '700' },
+  declineBtn: { backgroundColor: color.surface, borderWidth: 1, borderColor: color.border },
+  declineText: { color: color.textSecondary, fontSize: font.lg, fontWeight: '600' },
+  unsupported: { color: color.textMuted, fontSize: font.md, marginTop: spacing.xl, textAlign: 'center' },
+})

@@ -243,7 +243,17 @@ class CommitmentRepository:
         return datetime.fromisoformat(row["latest"])
 
     def delete(self, user_id: UUID, commitment_id: UUID) -> bool:
-        """Hard-delete a commitment by id, scoped to its owner."""
+        """
+        Hard-delete a commitment by id, scoped to its owner.
+
+        Its focus events (ADR-0028) go with it. They're deleted explicitly
+        because ON DELETE CASCADE only fires with PRAGMA foreign_keys on,
+        which test connections don't set.
+        """
+        self._conn.execute(
+            "DELETE FROM focus_events WHERE commitment_id = ? AND user_id = ?",
+            (str(commitment_id), str(user_id)),
+        )
         cursor = self._conn.execute(
             "DELETE FROM commitments WHERE id = ? AND user_id = ?",
             (str(commitment_id), str(user_id)),

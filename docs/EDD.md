@@ -136,7 +136,8 @@ focus rules. Nothing about which apps the user opens leaves the device.
 - `NudgePolicy.kt` — pure quiet windows (launch debounce, re-arm, one
   5-minute snooze, silence after *Move it*), keyed per block occurrence.
 - `FocusGuardStore` — the cached plan from `GET /focus/today` (set by
-  `mobile/src/lib/focusGuard.js`), consent flag, and the queue of
+  `mobile/src/lib/focusGuard.js`; cleared on sign-out, and a sync still
+  in flight at that moment is dropped), consent flag, and the queue of
   answered nudges. JS drains the queue and posts outcome-only
   `POST /focus/events`, with an offline outbox.
 - Screens: `FocusDisclosureScreen` (standalone prominent disclosure and

@@ -34,7 +34,7 @@ def parse_duration_minutes(raw: object, due_at: datetime | None) -> int | None:
         return None
     try:
         minutes = round(float(raw))
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, OverflowError):
         logger.warning("LLM returned invalid duration_minutes, dropping: %r", raw)
         return None
     if not 1 <= minutes <= MAX_DURATION_MINUTES:

@@ -91,7 +91,7 @@ export default function AddEditTodoModal({ visible, initial, knownSections, onSa
   }
 
   const durationMinutes = parseDurationInput(durationText)
-  const durationInvalid = durationText.trim() !== '' && durationMinutes === null
+  const durationInvalid = hasDueDate && durationText.trim() !== '' && durationMinutes === null
 
   function confirmNewSection() {
     const trimmed = newSectionText.trim()

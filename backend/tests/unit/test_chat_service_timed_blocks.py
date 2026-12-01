@@ -107,6 +107,19 @@ def test_malformed_duration_does_not_fail_the_turn(chat_service: ChatService) ->
     assert result.commitment.duration_minutes is None
 
 
+def test_infinite_duration_does_not_fail_the_turn(chat_service: ChatService) -> None:
+    """A JSON 1e999 (parsed as inf) is dropped instead of crashing the turn."""
+    fake = _llm("add_commitment", text="Prep", due_at=_future_at(14)).replace(
+        '"reply"', '"duration_minutes": 1e999, "reply"'
+    )
+    with patch(LLM_PATCH, return_value=fake):
+        result = chat_service.handle(UID, ChatRequest(message="prep at 2 forever"))
+
+    assert result.commitment is not None
+    assert result.commitment.text == "Prep"
+    assert result.commitment.duration_minutes is None
+
+
 def test_multi_add_gives_each_item_its_own_block_fields(
     chat_service: ChatService, service: CommitmentService
 ) -> None:
@@ -177,6 +190,29 @@ def test_modify_without_block_fields_leaves_them_alone(
 
     assert result.commitment is not None
     assert result.commitment.duration_minutes == 60
+    assert result.commitment.focus is True
+
+
+def test_modify_reschedule_keeps_the_block_guarded(
+    chat_service: ChatService, service: CommitmentService
+) -> None:
+    """'push interview prep to 3pm' moves the start; length and guard stay."""
+    c = service.create(
+        UID, CommitmentCreate(text="Interview prep", due_at=_future_utc(), duration_minutes=90, focus=True)
+    )
+    fake = _llm(
+        "modify_commitment",
+        target_commitment_id=str(c.id),
+        due_at=_future_at(15),
+        duration_minutes=None,
+        focus=None,
+    )
+    with patch(LLM_PATCH, return_value=fake):
+        result = chat_service.handle(UID, ChatRequest(message="push interview prep to 3pm"))
+
+    assert result.commitment is not None
+    assert result.commitment.due_at != c.due_at
+    assert result.commitment.duration_minutes == 90
     assert result.commitment.focus is True
 
 

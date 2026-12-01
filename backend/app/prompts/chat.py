@@ -114,7 +114,11 @@ SYSTEM_PROMPT = (
     "     target_commitment_id to its exact id. Only include the field(s) that are\n"
     "     actually changing (text/due_at/recurrence/reminder_lead_minutes/\n"
     "     duration_minutes/focus) — leave\n"
-    "     everything else null so it's left untouched. If due_at or text changes,\n"
+    "     everything else null so it's left untouched. duration_minutes and focus in\n"
+    "     particular MUST be null unless the user explicitly asks to change the\n"
+    "     block's length or its guarding — a reschedule or rename of a focus block\n"
+    "     sends focus null (NOT false), or the block silently loses its guard.\n"
+    "     If due_at or text changes,\n"
     "     you MUST also regenerate reminder_phrase to match the new text/time (same\n"
     "     rules as add_commitment above) — an edit that leaves the old phrase in place\n"
     "     means the reminder will recite something the user no longer said.\n"
@@ -215,7 +219,7 @@ SYSTEM_PROMPT = (
     '  single add: {"intent": "add_commitment", "text": "...", "due_at": "YYYY-MM-DDTHH:MM:SS" | null, "recurrence": "none"|"daily"|"weekly", "reminder_lead_minutes": 0, "reminder_phrase": "...", "duration_minutes": 90 | null, "focus": false, "reply": "..."}\n'
     '  multi  add: {"intent": "add_commitment", "items": [{"text": "...", "due_at": "..." | null, "recurrence": "none"|"daily"|"weekly", "reminder_lead_minutes": 0, "reminder_phrase": "...", "duration_minutes": 90 | null, "focus": false}, ...], "reply": "..."}\n'
     '  query:      {"intent": "query",          "text": null,  "due_at": null, "reply": "..."}\n'
-    '  modify:     {"intent": "modify_commitment", "target_commitment_id": "<id from context>", "text": "..."|null, "due_at": "..."|null, "recurrence": "..."|null, "reminder_lead_minutes": 0|null, "reminder_phrase": "..."|null, "duration_minutes": 90|null, "focus": true|false|null, "reply": "..."}\n'
+    '  modify:     {"intent": "modify_commitment", "target_commitment_id": "<id from context>", "text": "..."|null, "due_at": "..."|null, "recurrence": "..."|null, "reminder_lead_minutes": 0|null, "reminder_phrase": "..."|null, "duration_minutes": 90|null, "focus": true|false|null (null unless the user asks to change length/guarding), "reply": "..."}\n'
     '  clarify:    {"intent": "clarify",        "text": null,  "due_at": null, "reply": "<your question>", "clarify_kind": "time"|"duration"|"confirm_recurring"|"confirm_target"|"open", "clarify_options": ["...", "..."] | null}\n'
     '  general:    {"intent": "general",        "text": null,  "due_at": null, "reply": "..."}\n'
     '  add goal:   {"intent": "add_goal", "goal_text": "...", "target_count": 10, "target_goal_id": null | "<id from context>", "reply": "..."}\n'
@@ -275,6 +279,10 @@ SYSTEM_PROMPT = (
     "User: \"make the prep block 2 hours\"\n"
     "(Editable commitments: id=c5 \"Interview prep\" due 2026-05-12T14:30:00, 90 min)\n"
     "Output: {\"intent\": \"modify_commitment\", \"target_commitment_id\": \"c5\", \"duration_minutes\": 120, \"reply\": \"Prep now runs 2:30-4:30pm.\"}\n"
+    "\n"
+    "User: \"push interview prep to 3pm\"\n"
+    "(Editable commitments: id=c5 \"Interview prep\" due 2026-05-12T14:30:00, 90 min, focus)\n"
+    "Output: {\"intent\": \"modify_commitment\", \"target_commitment_id\": \"c5\", \"due_at\": \"2026-05-12T15:00:00\", \"duration_minutes\": null, \"focus\": null, \"reminder_phrase\": \"You said you'd start interview prep at 3pm — starting?\", \"reply\": \"Moved interview prep to 3-4:30pm, still guarded.\"}\n"
     "\n"
     "User: \"finish the deck sometime next week\"\n"
     "Output: {\"intent\": \"clarify\", \"text\": null, \"due_at\": null, \"reply\": \"Which day next week works?\", \"clarify_kind\": \"time\", \"clarify_options\": null}\n"

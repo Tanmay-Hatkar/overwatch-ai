@@ -79,4 +79,17 @@ describe('AddEditTodoModal (timed blocks)', () => {
 
     expect(onSave).not.toHaveBeenCalled()
   })
+
+  it('does not block Save on a leftover invalid length once the due date is off', async () => {
+    const onSave = jest.fn()
+    const screen = await renderModal({ initial: TIMED, onSave })
+
+    await fireEvent.changeText(screen.getByLabelText('Duration in minutes'), '5000')
+    await fireEvent(screen.getAllByRole('switch')[0], 'valueChange', false)
+    await fireEvent.press(screen.getByText('Save'))
+
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ due_at: null, duration_minutes: null, focus: false }),
+    )
+  })
 })

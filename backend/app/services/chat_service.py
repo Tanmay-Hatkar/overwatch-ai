@@ -43,6 +43,7 @@ from app.models.chat import (
     ChatRequest,
     ChatResponse,
     ChatTurn,
+    CommitmentDraft,
     _ChatIntentResult,
 )
 from app.models.commitment import (
@@ -63,6 +64,7 @@ from app.repositories.conversation_repository import ConversationRepository
 from app.services.calendar_service import CalendarService
 from app.services.commitment_service import CommitmentService
 from app.services.goal_service import GoalService
+from app.services.timed_block_fields import parse_duration_minutes, parse_focus
 from app.services.timezone_utils import resolve_timezone, to_user_date
 
 logger = logging.getLogger(__name__)
@@ -257,10 +259,23 @@ class ChatService:
         for c in commitments:
             if c.due_at:
                 time_str = c.due_at.astimezone(user_tz).strftime("%I:%M %p").lstrip("0")
-                lines.append(f"  - {c.text} (due {time_str})")
+                lines.append(f"  - {c.text} (due {time_str}{ChatService._block_suffix(c)})")
             else:
                 lines.append(f"  - {c.text}")
         return "\n".join(lines)
+
+    @staticmethod
+    def _block_suffix(commitment: CommitmentResponse) -> str:
+        """
+        ", 90 min, focus"-style suffix describing a commitment's timed block
+        (ADR-0027) for the prompt context; '' when it has neither field.
+        """
+        parts = []
+        if commitment.duration_minutes is not None:
+            parts.append(f"{commitment.duration_minutes} min")
+        if commitment.focus:
+            parts.append("focus")
+        return "".join(f", {p}" for p in parts)
 
     @staticmethod
     def _format_editable_list(commitments: list[CommitmentResponse], user_tz: ZoneInfo) -> str:
@@ -272,7 +287,7 @@ class ChatService:
             if c.due_at:
                 dt_str = c.due_at.astimezone(user_tz).strftime("%Y-%m-%dT%H:%M:%S")
                 rec = f", recurrence={c.recurrence.value}" if c.recurrence.value != "none" else ""
-                lines.append(f'  - id={c.id} "{c.text}" due {dt_str}{rec}')
+                lines.append(f'  - id={c.id} "{c.text}" due {dt_str}{ChatService._block_suffix(c)}{rec}')
             else:
                 rec = f", recurrence={c.recurrence.value}" if c.recurrence.value != "none" else ""
                 lines.append(f'  - id={c.id} "{c.text}" (no due date){rec}')
@@ -534,20 +549,19 @@ class ChatService:
 
         Returns the created records (may be empty if nothing was usable).
         """
-        # Normalize to a list of (text, due_str, recurrence, lead, phrase) drafts.
+        # Normalize the single-add shape into the same draft shape as items.
         if result.items:
-            drafts = [
-                (d.text, d.due_at, d.recurrence, d.reminder_lead_minutes, d.reminder_phrase)
-                for d in result.items
-            ]
+            drafts = result.items
         elif result.text:
             drafts = [
-                (
-                    result.text,
-                    result.due_at,
-                    result.recurrence,
-                    result.reminder_lead_minutes,
-                    result.reminder_phrase,
+                CommitmentDraft(
+                    text=result.text,
+                    due_at=result.due_at,
+                    recurrence=result.recurrence,
+                    reminder_lead_minutes=result.reminder_lead_minutes or 0,
+                    reminder_phrase=result.reminder_phrase,
+                    duration_minutes=result.duration_minutes,
+                    focus=result.focus,
                 )
             ]
         else:
@@ -555,23 +569,40 @@ class ChatService:
             return []
 
         created: list[CommitmentResponse] = []
-        for text_raw, due_raw, rec_raw, lead_raw, phrase_raw in drafts:
-            text = (text_raw or "").strip()
-            if not text:
-                continue
-            due_at = self._parse_due_at(due_raw, user_tz)
-            # A lead time only makes sense with a due time; clamp to 0..1440.
-            lead = max(0, min(1440, int(lead_raw or 0))) if due_at is not None else 0
-            phrase = (phrase_raw or "").strip() or None
-            payload = CommitmentCreate(
-                text=text,
-                due_at=due_at,
-                recurrence=self._parse_recurrence(rec_raw),
-                reminder_lead_minutes=lead,
-                reminder_phrase=phrase,
-            )
-            created.append(self._service.create(user_id, payload))
+        for draft in drafts:
+            payload = self._draft_to_create(draft, user_tz)
+            if payload is not None:
+                created.append(self._service.create(user_id, payload))
         return created
+
+    def _draft_to_create(
+        self, draft: CommitmentDraft, user_tz: ZoneInfo
+    ) -> CommitmentCreate | None:
+        """
+        Validate one LLM draft into a CommitmentCreate, or None if unusable.
+
+        Args:
+            draft: One extracted commitment (single add or an `items` entry).
+            user_tz: The user's timezone, for resolving the naive due_at.
+
+        Returns:
+            The create payload, or None when the draft has no text.
+        """
+        text = (draft.text or "").strip()
+        if not text:
+            return None
+        due_at = self._parse_due_at(draft.due_at, user_tz)
+        # A lead time only makes sense with a due time; clamp to 0..1440.
+        lead = max(0, min(1440, int(draft.reminder_lead_minutes or 0))) if due_at else 0
+        return CommitmentCreate(
+            text=text,
+            due_at=due_at,
+            recurrence=self._parse_recurrence(draft.recurrence),
+            reminder_lead_minutes=lead,
+            reminder_phrase=(draft.reminder_phrase or "").strip() or None,
+            duration_minutes=parse_duration_minutes(draft.duration_minutes, due_at),
+            focus=parse_focus(draft.focus),
+        )
 
     def _modify_commitment(
         self, user_id: UUID, result: _ChatIntentResult, user_tz: ZoneInfo
@@ -602,20 +633,51 @@ class ChatService:
         changes: dict = {}
         if result.text:
             changes["text"] = result.text.strip()
-        if result.due_at:
-            changes["due_at"] = self._parse_due_at(result.due_at, user_tz)
+        new_due = self._parse_due_at(result.due_at, user_tz)
+        if new_due is not None:
+            changes["due_at"] = new_due
         if result.recurrence:
             changes["recurrence"] = self._parse_recurrence(result.recurrence)
         if result.reminder_lead_minutes is not None and (result.due_at or existing.due_at):
             changes["reminder_lead_minutes"] = max(0, min(1440, int(result.reminder_lead_minutes)))
         if result.reminder_phrase:
             changes["reminder_phrase"] = result.reminder_phrase.strip()
+        changes.update(self._block_changes(result, existing, changes.get("due_at")))
 
         if not changes:
             logger.warning(f"modify_commitment for {target_id} had no fields to change; skipping")
             return existing
 
         return self._service.update(user_id, target_id, CommitmentUpdate(**changes))
+
+    @staticmethod
+    def _block_changes(
+        result: _ChatIntentResult,
+        existing: CommitmentResponse,
+        new_due_at: datetime | None,
+    ) -> dict:
+        """
+        The timed-block field changes (ADR-0027) a modify_commitment asks for.
+
+        A null duration_minutes/focus means "leave unchanged", so only the
+        fields the LLM actually set are returned. A new duration is checked
+        against the start the commitment will have after this edit.
+
+        Args:
+            result: The parsed LLM result.
+            existing: The commitment before the edit.
+            new_due_at: The due_at this same edit sets, if any.
+
+        Returns:
+            A dict of CommitmentUpdate fields to apply (possibly empty).
+        """
+        changes: dict = {}
+        duration = parse_duration_minutes(result.duration_minutes, new_due_at or existing.due_at)
+        if duration is not None:
+            changes["duration_minutes"] = duration
+        if result.focus is not None:
+            changes["focus"] = parse_focus(result.focus)
+        return changes
 
     @staticmethod
     def _parse_recurrence(value: str | None) -> Recurrence:

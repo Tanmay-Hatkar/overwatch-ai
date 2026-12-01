@@ -5,7 +5,8 @@ Pipeline:
   1. Build context (today's date, day name, 14-day date lookup table).
   2. Call the LLM with temperature=0 for deterministic JSON output.
   3. Strip markdown fences if present, parse JSON.
-  4. Validate the shape (text required, due_at optional).
+  4. Validate the shape (text required; due_at, duration_minutes, focus
+     optional — see timed_block_fields for the block fields).
   5. Hand off to CommitmentService to persist.
 
 If the LLM is unavailable or returns unparseable output, raises
@@ -23,6 +24,7 @@ from app.config import settings
 from app.models.commitment import CommitmentCreate, CommitmentResponse
 from app.prompts.commitment_parser import SYSTEM_PROMPT, USER_TEMPLATE
 from app.services.commitment_service import CommitmentService
+from app.services.timed_block_fields import parse_duration_minutes, parse_focus
 from app.services.timezone_utils import resolve_timezone
 
 logger = logging.getLogger(__name__)
@@ -87,8 +89,13 @@ class CommitmentParserService:
             due_at=due_at,
             reminder_phrase=reminder_phrase,
             reminder_lead_minutes=reminder_lead_minutes,
+            duration_minutes=parse_duration_minutes(parsed.get("duration_minutes"), due_at),
+            focus=parse_focus(parsed.get("focus")),
         )
-        logger.info(f"Parsed commitment: text={text!r}, due_at={due_at}")
+        logger.info(
+            f"Parsed commitment: text={text!r}, due_at={due_at}, "
+            f"duration_minutes={payload.duration_minutes}, focus={payload.focus}"
+        )
         return self._service.create(user_id, payload)
 
     # ------------------------------------------------------------------

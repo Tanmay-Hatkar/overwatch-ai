@@ -380,3 +380,72 @@ def test_clear_stale_check_resets_both_timestamps(
     ).fetchone()
     assert row["stale_check_sent_at"] is None
     assert row["stale_check_acknowledged_at"] is None
+
+
+# ---------------------------------------------------------------------------
+# Timed blocks (ADR-0027): duration_minutes + focus
+# ---------------------------------------------------------------------------
+
+
+def test_create_defaults_to_no_duration_and_unguarded(repo: CommitmentRepository) -> None:
+    """Without block fields a commitment has no length and isn't guarded."""
+    commitment = repo.create(UID, text="Call mom", due_at=None)
+
+    assert commitment.duration_minutes is None
+    assert commitment.focus is False
+
+
+def test_create_persists_duration_and_focus(repo: CommitmentRepository) -> None:
+    """A timed, guarded block round-trips through the database."""
+    due = datetime.now(UTC) + timedelta(hours=2)
+    created = repo.create(UID, text="Interview prep", due_at=due, duration_minutes=90, focus=True)
+
+    fetched = repo.get(UID, created.id)
+    assert fetched is not None
+    assert fetched.duration_minutes == 90
+    assert fetched.focus is True
+
+
+def test_update_changes_duration_and_focus(repo: CommitmentRepository) -> None:
+    """update() sets new block fields and leaves them alone when omitted."""
+    created = repo.create(UID, text="Write", due_at=None, duration_minutes=30)
+
+    updated = repo.update(UID, created.id, duration_minutes=120, focus=True)
+    assert updated is not None
+    assert updated.duration_minutes == 120
+    assert updated.focus is True
+
+    untouched = repo.update(UID, created.id, text="Write chapter 2")
+    assert untouched is not None
+    assert untouched.duration_minutes == 120
+    assert untouched.focus is True
+
+
+def test_update_can_turn_focus_off(repo: CommitmentRepository) -> None:
+    """focus=False is a real change, not "leave unchanged"."""
+    created = repo.create(UID, text="Deep work", due_at=None, focus=True)
+
+    updated = repo.update(UID, created.id, focus=False)
+
+    assert updated is not None
+    assert updated.focus is False
+
+
+def test_set_duration_minutes_clears_the_length(repo: CommitmentRepository) -> None:
+    """set_duration_minutes(None) removes the length entirely."""
+    created = repo.create(UID, text="Prep", due_at=None, duration_minutes=45)
+
+    cleared = repo.set_duration_minutes(UID, created.id, None)
+
+    assert cleared is not None
+    assert cleared.duration_minutes is None
+
+
+def test_set_duration_minutes_is_scoped_to_owner(repo: CommitmentRepository) -> None:
+    """Another user's commitment can't be changed (returns None, row untouched)."""
+    created = repo.create(UID, text="Prep", due_at=None, duration_minutes=45)
+
+    assert repo.set_duration_minutes(uuid4(), created.id, None) is None
+    fetched = repo.get(UID, created.id)
+    assert fetched is not None
+    assert fetched.duration_minutes == 45

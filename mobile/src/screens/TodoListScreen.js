@@ -140,13 +140,13 @@ export default function TodoListScreen({ navigation }) {
     setModalVisible(true)
   }
 
-  async function handleSave({ text, due_at, group_name }) {
+  async function handleSave(fields) {
     setModalVisible(false)
     try {
       if (editing) {
-        await updateCommitment(editing.id, { text, due_at, group_name })
+        await updateCommitment(editing.id, fields)
       } else {
-        await createCommitment({ text, due_at, group_name })
+        await createCommitment(fields)
       }
       await load()
     } catch (err) {

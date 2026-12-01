@@ -35,6 +35,8 @@ import {
   clearChatHistory,
   getMorningBriefing,
   getEveningReflection,
+  createCommitment,
+  updateCommitment,
 } from './api'
 
 function mockFetchOnce(body, { status = 200 } = {}) {
@@ -117,5 +119,46 @@ describe('api.js — briefings & reflections', () => {
     mockFetchOnce({ content: 'x' })
     await getEveningReflection({ timezone: 'UTC' })
     expect(global.fetch.mock.calls[0][0]).toBe('https://api.test/reflections/today?timezone=UTC')
+  })
+})
+
+describe('api.js — commitments (timed blocks, ADR-0027)', () => {
+  beforeEach(() => jest.clearAllMocks())
+
+  it('createCommitment sends duration_minutes and focus', async () => {
+    mockFetchOnce({ id: 'c1' }, { status: 201 })
+    await createCommitment({
+      text: 'Interview prep',
+      due_at: '2026-05-12T18:30:00.000Z',
+      duration_minutes: 90,
+      focus: true,
+    })
+    const [url, options] = global.fetch.mock.calls[0]
+    expect(url).toBe('https://api.test/commitments')
+    expect(options.method).toBe('POST')
+    expect(JSON.parse(options.body)).toEqual({
+      text: 'Interview prep',
+      due_at: '2026-05-12T18:30:00.000Z',
+      group_name: '',
+      duration_minutes: 90,
+      focus: true,
+    })
+  })
+
+  it('createCommitment defaults to no length and unguarded', async () => {
+    mockFetchOnce({ id: 'c2' }, { status: 201 })
+    await createCommitment({ text: 'Call mom' })
+    const body = JSON.parse(global.fetch.mock.calls[0][1].body)
+    expect(body.duration_minutes).toBeNull()
+    expect(body.focus).toBe(false)
+  })
+
+  it('updateCommitment PATCHes an explicit null duration so the server clears it', async () => {
+    mockFetchOnce({ id: 'c1' })
+    await updateCommitment('c1', { duration_minutes: null, focus: false })
+    const [url, options] = global.fetch.mock.calls[0]
+    expect(url).toBe('https://api.test/commitments/c1')
+    expect(options.method).toBe('PATCH')
+    expect(JSON.parse(options.body)).toEqual({ duration_minutes: null, focus: false })
   })
 })

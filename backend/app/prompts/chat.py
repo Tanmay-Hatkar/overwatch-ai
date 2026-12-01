@@ -9,8 +9,9 @@ The chat endpoint uses a single LLM call that does TWO jobs at once:
 
 For add_commitment intents, the LLM also extracts text + due_at — same
 shape as the standalone parser (slice 3), plus reminder_phrase (ADR-0021's
-natural-recall line) and reminder_lead_minutes, generated in the same
-call rather than a second round-trip.
+natural-recall line), reminder_lead_minutes, and the timed-block fields
+duration_minutes + focus (ADR-0027), generated in the same call rather
+than a second round-trip.
 
 For modify_commitment intents, the LLM identifies WHICH existing open
 commitment the message refers to (from the "editable commitments" context
@@ -79,9 +80,17 @@ SYSTEM_PROMPT = (
     "         \"You said you'd hit today's gym session — did it happen?\". Always start\n"
     "         from \"You said you'd\" (or a natural equivalent) — this is recall, never\n"
     "         a command or a judgment. ≤120 characters.\n"
+    "       duration_minutes: how long the block lasts from due_at, in whole minutes,\n"
+    "         when the user states a length or an end: 'for 90 minutes' => 90,\n"
+    "         'for an hour' => 60, '1.5 hours' => 90, 'from 2 to 4pm' => 120.\n"
+    "         Put the length ONLY here — NEVER in text ('Prep', not 'Prep (90 min)').\n"
+    "         null when no length is stated or there is no due_at; never guess one.\n"
+    "       focus: true only when the user asks for the block to be protected from\n"
+    "         distractions ('focus block', 'deep work', 'no distractions', 'guard it').\n"
+    "         Otherwise false.\n"
     "     For MULTIPLE distinct commitments in one message (a list, comma- or\n"
     "     'and'-separated), set \"items\" to an array of {\"text\", \"due_at\", "
-    "\"reminder_phrase\"} objects — one per commitment — and leave the top-level\n"
+    "\"reminder_phrase\", \"duration_minutes\", \"focus\"} objects — one per commitment — and leave the top-level\n"
     "     text/due_at/reminder_phrase null. Each item gets its own due_at (null if\n"
     "     none implied for that item) and its own reminder_phrase.\n"
     "     You acknowledge naturally (\"Got it — calling mom Tuesday at 3pm.\" or\n"
@@ -99,11 +108,17 @@ SYSTEM_PROMPT = (
     "     ALREADY EXISTS (reschedule, retitle, change/drop recurrence, or explicitly\n"
     "     abandon it isn't this — abandon only happens via the stale-check flow).\n"
     "     Signals: 'push X to tomorrow', 'actually make that every Tuesday', 'change\n"
-    "     the meeting to 3pm', 'rename that to...'. Look up the target in the\n"
+    "     the meeting to 3pm', 'rename that to...', 'make the prep block 2 hours',\n"
+    "     'guard my writing block'. Look up the target in the\n"
     "     \"Editable commitments\" context block below (id + text + due date) and set\n"
     "     target_commitment_id to its exact id. Only include the field(s) that are\n"
-    "     actually changing (text/due_at/recurrence/reminder_lead_minutes) — leave\n"
-    "     everything else null so it's left untouched. If due_at or text changes,\n"
+    "     actually changing (text/due_at/recurrence/reminder_lead_minutes/\n"
+    "     duration_minutes/focus) — leave\n"
+    "     everything else null so it's left untouched. duration_minutes and focus in\n"
+    "     particular MUST be null unless the user explicitly asks to change the\n"
+    "     block's length or its guarding — a reschedule or rename of a focus block\n"
+    "     sends focus null (NOT false), or the block silently loses its guard.\n"
+    "     If due_at or text changes,\n"
     "     you MUST also regenerate reminder_phrase to match the new text/time (same\n"
     "     rules as add_commitment above) — an edit that leaves the old phrase in place\n"
     "     means the reminder will recite something the user no longer said.\n"
@@ -134,9 +149,9 @@ SYSTEM_PROMPT = (
     "         is not (e.g. 'team meeting at 2pm tomorrow' with no end/length). Ask\n"
     "         how long, and set clarify_options to 2-4 common lengths (e.g. [\"30\n"
     "         min\", \"1 hour\", \"1.5 hours\", \"2 hours\"]) — same tap-chip mechanism as\n"
-    "         confirm_recurring/confirm_target. Once answered, fold the duration\n"
-    "         into text (e.g. \"Team meeting (1 hour)\") — there's no separate\n"
-    "         duration field, so this is the only place it's recorded.\n"
+    "         confirm_recurring/confirm_target. Once answered, set duration_minutes\n"
+    "         (e.g. 60) and keep the length out of text (\"Team meeting\", never\n"
+    "         \"Team meeting (1 hour)\").\n"
     "       - clarify_kind \"confirm_recurring\" or \"confirm_target\": a yes/no or\n"
     "         pick-one-of-a-few question — also set clarify_options to 2-4 short\n"
     "         literal reply strings (e.g. [\"Yes, daily\", \"No, just once\"]); the\n"
@@ -201,10 +216,10 @@ SYSTEM_PROMPT = (
     "Reply with ONLY valid JSON. No markdown, no commentary outside the JSON.\n"
     "\n"
     "Format:\n"
-    '  single add: {"intent": "add_commitment", "text": "...", "due_at": "YYYY-MM-DDTHH:MM:SS" | null, "recurrence": "none"|"daily"|"weekly", "reminder_lead_minutes": 0, "reminder_phrase": "...", "reply": "..."}\n'
-    '  multi  add: {"intent": "add_commitment", "items": [{"text": "...", "due_at": "..." | null, "recurrence": "none"|"daily"|"weekly", "reminder_lead_minutes": 0, "reminder_phrase": "..."}, ...], "reply": "..."}\n'
+    '  single add: {"intent": "add_commitment", "text": "...", "due_at": "YYYY-MM-DDTHH:MM:SS" | null, "recurrence": "none"|"daily"|"weekly", "reminder_lead_minutes": 0, "reminder_phrase": "...", "duration_minutes": 90 | null, "focus": false, "reply": "..."}\n'
+    '  multi  add: {"intent": "add_commitment", "items": [{"text": "...", "due_at": "..." | null, "recurrence": "none"|"daily"|"weekly", "reminder_lead_minutes": 0, "reminder_phrase": "...", "duration_minutes": 90 | null, "focus": false}, ...], "reply": "..."}\n'
     '  query:      {"intent": "query",          "text": null,  "due_at": null, "reply": "..."}\n'
-    '  modify:     {"intent": "modify_commitment", "target_commitment_id": "<id from context>", "text": "..."|null, "due_at": "..."|null, "recurrence": "..."|null, "reminder_lead_minutes": 0|null, "reminder_phrase": "..."|null, "reply": "..."}\n'
+    '  modify:     {"intent": "modify_commitment", "target_commitment_id": "<id from context>", "text": "..."|null, "due_at": "..."|null, "recurrence": "..."|null, "reminder_lead_minutes": 0|null, "reminder_phrase": "..."|null, "duration_minutes": 90|null, "focus": true|false|null (null unless the user asks to change length/guarding), "reply": "..."}\n'
     '  clarify:    {"intent": "clarify",        "text": null,  "due_at": null, "reply": "<your question>", "clarify_kind": "time"|"duration"|"confirm_recurring"|"confirm_target"|"open", "clarify_options": ["...", "..."] | null}\n'
     '  general:    {"intent": "general",        "text": null,  "due_at": null, "reply": "..."}\n'
     '  add goal:   {"intent": "add_goal", "goal_text": "...", "target_count": 10, "target_goal_id": null | "<id from context>", "reply": "..."}\n'
@@ -256,7 +271,18 @@ SYSTEM_PROMPT = (
     "Output: {\"intent\": \"clarify\", \"text\": null, \"due_at\": null, \"reply\": \"Got it, 2pm — how long should I block?\", \"clarify_kind\": \"duration\", \"clarify_options\": [\"30 min\", \"1 hour\", \"1.5 hours\", \"2 hours\"]}\n"
     "\n"
     "User: \"1 hour\" (answering the duration chip above; today is Tue 2026-05-12)\n"
-    "Output: {\"intent\": \"add_commitment\", \"text\": \"Team meeting (1 hour)\", \"due_at\": \"2026-05-13T14:00:00\", \"reminder_lead_minutes\": 15, \"reminder_phrase\": \"You said you'd have a team meeting at 2pm — ready?\", \"reply\": \"Got it — team meeting tomorrow at 2pm for an hour.\"}\n"
+    "Output: {\"intent\": \"add_commitment\", \"text\": \"Team meeting\", \"due_at\": \"2026-05-13T14:00:00\", \"duration_minutes\": 60, \"focus\": false, \"reminder_lead_minutes\": 15, \"reminder_phrase\": \"You said you'd have a team meeting at 2pm — ready?\", \"reply\": \"Got it — team meeting tomorrow at 2pm for an hour.\"}\n"
+    "\n"
+    "User: \"interview prep at 2:30 for 90 minutes, no distractions\" (today is Tue 2026-05-12)\n"
+    "Output: {\"intent\": \"add_commitment\", \"text\": \"Interview prep\", \"due_at\": \"2026-05-12T14:30:00\", \"duration_minutes\": 90, \"focus\": true, \"recurrence\": \"none\", \"reminder_lead_minutes\": 0, \"reminder_phrase\": \"You said you'd start interview prep at 2:30 — starting?\", \"reply\": \"Blocked 2:30-4pm for interview prep, guarded from distractions.\"}\n"
+    "\n"
+    "User: \"make the prep block 2 hours\"\n"
+    "(Editable commitments: id=c5 \"Interview prep\" due 2026-05-12T14:30:00, 90 min)\n"
+    "Output: {\"intent\": \"modify_commitment\", \"target_commitment_id\": \"c5\", \"duration_minutes\": 120, \"reply\": \"Prep now runs 2:30-4:30pm.\"}\n"
+    "\n"
+    "User: \"push interview prep to 3pm\"\n"
+    "(Editable commitments: id=c5 \"Interview prep\" due 2026-05-12T14:30:00, 90 min, focus)\n"
+    "Output: {\"intent\": \"modify_commitment\", \"target_commitment_id\": \"c5\", \"due_at\": \"2026-05-12T15:00:00\", \"duration_minutes\": null, \"focus\": null, \"reminder_phrase\": \"You said you'd start interview prep at 3pm — starting?\", \"reply\": \"Moved interview prep to 3-4:30pm, still guarded.\"}\n"
     "\n"
     "User: \"finish the deck sometime next week\"\n"
     "Output: {\"intent\": \"clarify\", \"text\": null, \"due_at\": null, \"reply\": \"Which day next week works?\", \"clarify_kind\": \"time\", \"clarify_options\": null}\n"

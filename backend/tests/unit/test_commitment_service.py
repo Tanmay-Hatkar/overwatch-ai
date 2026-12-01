@@ -214,3 +214,82 @@ def test_delete_returns_true_on_success(service: CommitmentService) -> None:
 def test_delete_returns_false_for_missing(service: CommitmentService) -> None:
     """delete() returns False when no commitment with that id exists."""
     assert service.delete(UID, uuid4()) is False
+
+
+# ---------------------------------------------------------------------------
+# Timed blocks (ADR-0027): duration_minutes + focus
+# ---------------------------------------------------------------------------
+
+
+def test_create_threads_duration_and_focus(service: CommitmentService) -> None:
+    """Block fields on the create payload reach the stored commitment."""
+    due = datetime.now(UTC) + timedelta(hours=3)
+    created = service.create(
+        UID, CommitmentCreate(text="Interview prep", due_at=due, duration_minutes=90, focus=True)
+    )
+
+    assert created.duration_minutes == 90
+    assert created.focus is True
+
+
+def test_update_omitting_duration_leaves_it_unchanged(service: CommitmentService) -> None:
+    """A PATCH that doesn't mention duration_minutes keeps the existing length."""
+    created = service.create(UID, CommitmentCreate(text="Prep", duration_minutes=60))
+
+    updated = service.update(UID, created.id, CommitmentUpdate(text="Prep slides"))
+
+    assert updated is not None
+    assert updated.duration_minutes == 60
+
+
+def test_update_with_explicit_null_duration_clears_it(service: CommitmentService) -> None:
+    """An explicit duration_minutes=None in the payload removes the length."""
+    created = service.create(UID, CommitmentCreate(text="Prep", duration_minutes=60))
+
+    updated = service.update(UID, created.id, CommitmentUpdate(duration_minutes=None))
+
+    assert updated is not None
+    assert updated.duration_minutes is None
+
+
+def test_update_sets_duration_and_focus(service: CommitmentService) -> None:
+    """A PATCH can lengthen the block and guard it in one call."""
+    created = service.create(UID, CommitmentCreate(text="Prep", duration_minutes=60))
+
+    updated = service.update(
+        UID, created.id, CommitmentUpdate(duration_minutes=120, focus=True)
+    )
+
+    assert updated is not None
+    assert updated.duration_minutes == 120
+    assert updated.focus is True
+
+
+def test_clearing_duration_on_missing_commitment_returns_none(
+    service: CommitmentService,
+) -> None:
+    """Clearing the length of a commitment that doesn't exist is a 404, not a crash."""
+    assert service.update(UID, uuid4(), CommitmentUpdate(duration_minutes=None)) is None
+
+
+def test_rolling_forward_a_recurring_block_keeps_its_length_and_guard(
+    service: CommitmentService,
+) -> None:
+    """The next occurrence of a recurring block is the same shape of block."""
+    due = datetime.now(UTC) - timedelta(hours=1)
+    created = service.create(
+        UID,
+        CommitmentCreate(
+            text="Morning writing",
+            due_at=due,
+            recurrence=Recurrence.DAILY,
+            duration_minutes=45,
+            focus=True,
+        ),
+    )
+
+    rolled = service.update(UID, created.id, CommitmentUpdate(status=CommitmentStatus.DONE))
+
+    assert rolled is not None
+    assert rolled.duration_minutes == 45
+    assert rolled.focus is True

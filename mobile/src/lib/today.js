@@ -101,6 +101,18 @@ function isOnDay(span, now, midnight) {
   return isSameDay(span.start, now) || (span.start < midnight && span.end > midnight)
 }
 
+const utcDate = (iso) => new Date(iso).toISOString().slice(0, 10)
+
+function localDate(now) {
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+}
+
+function isAllDayOn(event, now) {
+  const day = localDate(now)
+  return utcDate(event.start_at) <= day && day <= utcDate(event.end_at)
+}
+
 /**
  * Bucket commitments for the Today screen.
  *
@@ -113,10 +125,11 @@ function isOnDay(span, now, midnight) {
  * - `later`: open commitments on a future day, soonest first.
  * - `done`: done commitments not already shown on today's timeline.
  *
- * - `allDay`: today's all-day calendar events, as given.
+ * - `allDay`: all-day calendar events whose dates include today.
  *
- * Timed calendar `events` join `timeline` as `{ event, start, end, phase }`
- * entries (the server already picked today's, on this device's clock).
+ * Timed calendar `events` on today join `timeline` as `{ event, start, end,
+ * phase }` entries. Events are re-checked against `now` because the list
+ * may have been fetched on an earlier day.
  *
  * Commitments in any other status (e.g. abandoned) are left out.
  *
@@ -127,11 +140,15 @@ function isOnDay(span, now, midnight) {
  */
 export function planToday(commitments, now = new Date(), events = []) {
   const plan = { timeline: [], allDay: [], earlier: [], untimed: [], later: [], done: [] }
-  for (const e of events) {
-    if (e.all_day) plan.allDay.push(e)
-    else plan.timeline.push(toEventEntry(e, now))
-  }
   const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  for (const e of events) {
+    if (e.all_day) {
+      if (isAllDayOn(e, now)) plan.allDay.push(e)
+      continue
+    }
+    const entry = toEventEntry(e, now)
+    if (isOnDay(entry, now, midnight)) plan.timeline.push(entry)
+  }
   for (const c of commitments) {
     if (c.status !== 'open' && c.status !== 'done') continue
     const span = blockSpan(c)

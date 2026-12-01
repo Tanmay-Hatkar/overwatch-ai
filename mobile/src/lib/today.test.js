@@ -331,6 +331,18 @@ describe('planToday with calendar events', () => {
     expect(ids(plan.untimed)).toEqual(['stamps'])
   })
 
+  it('drops events from a day that has passed (list fetched before midnight)', () => {
+    const stale = [
+      ev('yesterday-call', at(21, 0, -1), at(21, 30, -1)),
+      ev('late-night', at(23, 0, -1), at(1, 0)),
+      { id: 'diwali', title: 'diwali', start_at: '2026-10-08T00:00:00Z', end_at: '2026-10-08T23:59:59Z', all_day: true },
+      { id: 'trip', title: 'trip', start_at: '2026-10-08T00:00:00Z', end_at: '2026-10-09T23:59:59Z', all_day: true },
+    ]
+    const plan = planToday([], NOW, stale)
+    expect(plan.timeline.map((e) => e.event.id)).toEqual(['late-night'])
+    expect(plan.allDay.map((e) => e.id)).toEqual(['trip'])
+  })
+
   it('never puts a calendar event on the Now/Next card', () => {
     // pickNowNext only sees commitments; a meeting in progress doesn't take over the card.
     expect(pickNowNext(commitments, NOW).commitment.id).toBe('gym')

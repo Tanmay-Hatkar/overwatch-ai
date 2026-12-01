@@ -1,7 +1,7 @@
 # Engineering Design Document — Overwatch
 
 **Status:** Living document (filled out as architecture decisions are made)
-**Last updated:** 2026-10-09
+**Last updated:** 2026-12-01
 
 This document captures HOW Overwatch is built — system architecture, data model, layered design, integration patterns, and major engineering decisions.
 
@@ -15,7 +15,8 @@ For individual decisions (WHEN and WHY each choice was made), see [`adr/`](adr/)
 ```
 Mobile app (React Native + Expo)  ↔  FastAPI backend  ↔  SQLite
    on-device: notifications,              ↓
-   ring alarm, widget              External services:
+   ring alarm, widget,             External services:
+   focus guard (ADR-0030)
                                    - LLM providers (OpenAI / Groq / Ollama)
                                    - Google Calendar API (read-only, dormant)
 ```
@@ -120,6 +121,29 @@ guarded block runs (`[start, end)`) and a target covers the observation.
 `FocusRepository` (SQL only) + `CommitmentRepository` → `FocusService`
 (cap, duplicate check, today's plan, event ownership) → `routes/focus.py`.
 
+### Android distraction guard (ADR-0030)
+
+`mobile/modules/focus-guard` (Kotlin Expo module) is the phone side of the
+focus rules. Nothing about which apps the user opens leaves the device.
+
+- `FocusGuardService` — an AccessibilityService subscribed only to
+  `TYPE_WINDOW_STATE_CHANGED`, `canRetrieveWindowContent=false`. It reads
+  only the foreground package name and its only action is opening
+  `NudgeActivity`.
+- `FocusRules.kt` — a pure port of `focus_rules.py` for `android_package`
+  targets: distracting iff the package is a target and now is inside a
+  guarded block `[start, end)`. JVM tests mirror the Python tables.
+- `NudgePolicy.kt` — pure quiet windows (launch debounce, re-arm, one
+  5-minute snooze, silence after *Move it*), keyed per block occurrence.
+- `FocusGuardStore` — the cached plan from `GET /focus/today` (set by
+  `mobile/src/lib/focusGuard.js`), consent flag, and the queue of
+  answered nudges. JS drains the queue and posts outcome-only
+  `POST /focus/events`, with an offline outbox.
+- Screens: `FocusDisclosureScreen` (standalone prominent disclosure and
+  affirmative consent, versioned) gates enabling the service;
+  `FocusGuardScreen` picks distracting apps (`POST/DELETE /focus/targets`
+  with `kind=android_package`).
+
 ## 4. API design
 
 _To be filled during slice 1 (Todos), then expanded per slice._
@@ -195,4 +219,8 @@ Targets:
 - ≥80% line coverage on backend
 - Unit tests at function / class level (mock all external dependencies)
 - Integration tests at route level (use an in-memory SQLite fixture)
+- Mobile: Jest + React Native Testing Library; the focus guard's pure
+  Kotlin (rules, nudge policy, plan codec) runs as JUnit on a plain JVM via
+  `mobile/modules/focus-guard/scripts/test-jvm.sh` (CI job *Focus guard
+  Kotlin tests*)
 - Manual end-to-end verification before marking a slice "done"

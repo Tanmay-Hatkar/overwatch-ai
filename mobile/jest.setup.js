@@ -7,7 +7,7 @@
  * (`export default {...}`), which doesn't line up with this project's named
  * imports (`import { useSafeAreaInsets } from '...'`) once run through our
  * Babel/CJS interop -- named lookups come back undefined. Every screen uses
- * this hook (TodoListScreen, ChatScreen, and more to come), so it's mocked
+ * this hook (TodayScreen, ChatScreen, and more to come), so it's mocked
  * once here globally rather than per test file.
  */
 jest.mock('react-native-safe-area-context', () => {

@@ -34,16 +34,20 @@ to bottom:
    and the block's length. If nothing is coming up, it falls back to ADR-0025's
    gentle "Still on?" for the most recent item that slipped by. Guarded blocks
    show a shield and "Guarded".
-2. **Today's plan**: a timeline of every commitment that starts today. Each row
-   shows the start time, the end time if the block has a length, and a rail dot
-   for its phase (past, in progress, or later). If no block is in progress, a
-   "now" line sits between past and upcoming blocks. Done blocks stay on the
-   timeline, dimmed, so the day reads as a whole.
+2. **Today's plan**: a timeline of every commitment that starts today, or that
+   started earlier and runs past midnight into today. Each row shows the start
+   time, the end time if the block has a length, and a rail dot for its phase
+   (past, in progress, or later). If no block is in progress, a "now" line sits
+   between past and upcoming blocks. Done blocks stay on the timeline, dimmed,
+   so the day reads as a whole.
 3. **Anytime today**: open todos with no time.
 4. **From earlier**: open items from previous days, in amber, never red
    (ADR-0025).
 5. **Coming up**: future days. **Done**: everything done that isn't on today's
    timeline.
+
+Only open and done commitments appear; abandoned ones (dropped in chat) stay
+hidden, as they were on the old list.
 
 Bucketing (`planToday`, `todaySections`, `nowMarkerIndex`) and Now/Next
 selection (`pickNowNext`) are pure functions in `mobile/src/lib/today.js` with

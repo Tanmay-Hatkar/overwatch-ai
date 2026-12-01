@@ -46,6 +46,8 @@ class CommitmentService:
             reminder_lead_minutes=payload.reminder_lead_minutes,
             reminder_phrase=payload.reminder_phrase,
             group_name=payload.group_name,
+            duration_minutes=payload.duration_minutes,
+            focus=payload.focus,
         )
 
     def get(self, user_id: UUID, commitment_id: UUID) -> CommitmentResponse | None:
@@ -101,7 +103,7 @@ class CommitmentService:
                 self._repo.clear_stale_check(user_id, commitment_id)
                 return rolled
 
-        return self._repo.update(
+        updated = self._repo.update(
             user_id,
             commitment_id,
             text=payload.text,
@@ -111,7 +113,22 @@ class CommitmentService:
             reminder_lead_minutes=payload.reminder_lead_minutes,
             reminder_phrase=payload.reminder_phrase,
             group_name=payload.group_name,
+            duration_minutes=payload.duration_minutes,
+            focus=payload.focus,
         )
+        if updated is not None and self._clears_duration(payload):
+            updated = self._repo.set_duration_minutes(user_id, commitment_id, None)
+        return updated
+
+    @staticmethod
+    def _clears_duration(payload: CommitmentUpdate) -> bool:
+        """
+        True when the client sent an explicit `"duration_minutes": null`.
+
+        PATCH treats an omitted field as "leave unchanged"; only a field the
+        client actually sent as null removes the block length (ADR-0027).
+        """
+        return "duration_minutes" in payload.model_fields_set and payload.duration_minutes is None
 
     @staticmethod
     def _next_occurrence(due_at: datetime, recurrence: Recurrence) -> datetime:

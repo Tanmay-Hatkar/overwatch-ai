@@ -103,7 +103,11 @@ def update_commitment(
     user: UserResponse = Depends(current_user),
     service: CommitmentService = Depends(_build_service),
 ) -> CommitmentResponse:
-    """Partially update a commitment (text, due_at, and/or status)."""
+    """
+    Partially update a commitment (text, due_at, status, duration, focus...).
+
+    An explicit `"duration_minutes": null` clears the block length (ADR-0027).
+    """
     commitment = service.update(user.id, commitment_id, payload)
     if commitment is None:
         raise HTTPException(

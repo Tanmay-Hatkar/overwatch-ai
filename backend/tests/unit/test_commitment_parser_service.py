@@ -346,3 +346,61 @@ def test_raises_when_text_is_not_a_string(parser: CommitmentParserService) -> No
     with patch(LLM_PATCH_TARGET, return_value=fake):
         with pytest.raises(CommitmentParseError, match="invalid"):
             parser.parse_and_create(UID, "test")
+
+
+# ---------------------------------------------------------------------------
+# Timed blocks (ADR-0027): duration_minutes + focus
+# ---------------------------------------------------------------------------
+
+
+def test_parses_duration_and_focus_as_structured_fields(
+    parser: CommitmentParserService,
+) -> None:
+    """The block length and guard land in their own fields, not in text."""
+    fake = json.dumps({
+        "text": "Interview prep",
+        "due_at": "2026-05-17T14:30:00",
+        "duration_minutes": 90,
+        "focus": True,
+    })
+    with patch(LLM_PATCH_TARGET, return_value=fake):
+        result = parser.parse_and_create(UID, "prep at 2:30 for 90 minutes, no distractions")
+
+    assert result.text == "Interview prep"
+    assert result.duration_minutes == 90
+    assert result.focus is True
+
+
+def test_missing_block_fields_default_to_no_length_unguarded(
+    parser: CommitmentParserService,
+) -> None:
+    """Older-shape output (no duration/focus keys) still parses."""
+    fake = json.dumps({"text": "Call mom", "due_at": "2026-05-17T15:00:00"})
+    with patch(LLM_PATCH_TARGET, return_value=fake):
+        result = parser.parse_and_create(UID, "call mom at 3pm")
+
+    assert result.duration_minutes is None
+    assert result.focus is False
+
+
+def test_duration_dropped_when_no_due_at(parser: CommitmentParserService) -> None:
+    """A length with no start isn't a block, so it's dropped."""
+    fake = json.dumps({"text": "Read", "due_at": None, "duration_minutes": 30})
+    with patch(LLM_PATCH_TARGET, return_value=fake):
+        result = parser.parse_and_create(UID, "read for 30 minutes sometime")
+
+    assert result.duration_minutes is None
+
+
+def test_invalid_duration_is_dropped_not_fatal(parser: CommitmentParserService) -> None:
+    """A malformed length doesn't fail the capture."""
+    fake = json.dumps({
+        "text": "Prep",
+        "due_at": "2026-05-17T14:30:00",
+        "duration_minutes": "a while",
+    })
+    with patch(LLM_PATCH_TARGET, return_value=fake):
+        result = parser.parse_and_create(UID, "prep at 2:30 for a while")
+
+    assert result.text == "Prep"
+    assert result.duration_minutes is None

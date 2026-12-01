@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import DateTimePicker from '@react-native-community/datetimepicker'
 import { color, font, radius, spacing } from '../theme'
 import { colorForSection } from '../lib/sectionColor'
+import { DURATION_PRESETS, formatDuration, parseDurationInput } from '../lib/duration'
 
 /**
  * Structured create/edit form for a single commitment.
@@ -23,7 +24,14 @@ import { colorForSection } from '../lib/sectionColor'
  * capture on purpose — NL/voice input is explicitly out of scope for this
  * pass (that's the talkback-system follow-up), so this is the only way to
  * create a commitment for now. Mirrors CommitmentCreate/CommitmentUpdate's
- * shape (text, due_at, group_name) from backend/app/models/commitment.py.
+ * shape (text, due_at, group_name, duration_minutes, focus) from
+ * backend/app/models/commitment.py.
+ *
+ * Timed blocks (ADR-0027): once a due time is set, the item can get a
+ * length (minutes field + quick-pick chips) and a "Guard this block" toggle
+ * (focus). Both need a start, so they're hidden — and saved as
+ * null/false — while the due date is off. On edit, saving with an empty
+ * length sends an explicit null, which clears it server-side.
  *
  * Section (group_name) is user-defined and secondary — pick a previously
  * used one or type a new one inline. Not a fixed enum: reusing
@@ -42,6 +50,8 @@ export default function AddEditTodoModal({ visible, initial, knownSections, onSa
   const [hasDueDate, setHasDueDate] = useState(false)
   const [dueAt, setDueAt] = useState(new Date())
   const [pickerMode, setPickerMode] = useState(null) // 'date' | 'time' | null
+  const [durationText, setDurationText] = useState('')
+  const [focus, setFocus] = useState(false)
   const [section, setSection] = useState('')
   const [addingSection, setAddingSection] = useState(false)
   const [newSectionText, setNewSectionText] = useState('')
@@ -54,11 +64,15 @@ export default function AddEditTodoModal({ visible, initial, knownSections, onSa
       setHasDueDate(!!initial.due_at)
       setDueAt(initial.due_at ? new Date(initial.due_at) : new Date())
       setSection(initial.group_name || '')
+      setDurationText(initial.duration_minutes ? String(initial.duration_minutes) : '')
+      setFocus(!!initial.focus)
     } else {
       setText('')
       setHasDueDate(false)
       setDueAt(new Date())
       setSection('')
+      setDurationText('')
+      setFocus(false)
     }
     setAddingSection(false)
     setNewSectionText('')
@@ -71,8 +85,13 @@ export default function AddEditTodoModal({ visible, initial, knownSections, onSa
       text: trimmed,
       due_at: hasDueDate ? dueAt.toISOString() : null,
       group_name: section,
+      duration_minutes: hasDueDate ? parseDurationInput(durationText) : null,
+      focus: hasDueDate && focus,
     })
   }
+
+  const durationMinutes = parseDurationInput(durationText)
+  const durationInvalid = durationText.trim() !== '' && durationMinutes === null
 
   function confirmNewSection() {
     const trimmed = newSectionText.trim()
@@ -142,6 +161,58 @@ export default function AddEditTodoModal({ visible, initial, knownSections, onSa
                       {dueAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
                     </Text>
                   </Pressable>
+                </View>
+              )}
+
+              {hasDueDate && (
+                <View>
+                  <View style={styles.dueRow}>
+                    <Text style={styles.dueLabel}>Duration</Text>
+                    <View style={styles.durationInputWrap}>
+                      <TextInput
+                        value={durationText}
+                        onChangeText={setDurationText}
+                        placeholder="—"
+                        placeholderTextColor={color.textMuted}
+                        keyboardType="number-pad"
+                        maxLength={4}
+                        style={[styles.durationInput, durationInvalid && styles.durationInputInvalid]}
+                        accessibilityLabel="Duration in minutes"
+                      />
+                      <Text style={styles.durationUnit}>min</Text>
+                    </View>
+                  </View>
+                  <View style={styles.durationChips}>
+                    {DURATION_PRESETS.map((minutes) => {
+                      const active = durationMinutes === minutes
+                      return (
+                        <Pressable
+                          key={minutes}
+                          style={[styles.sectionChip, active && styles.sectionChipActive]}
+                          onPress={() => setDurationText(active ? '' : String(minutes))}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Duration ${formatDuration(minutes)}`}
+                        >
+                          <Text style={[styles.sectionChipText, active && styles.sectionChipTextActive]}>
+                            {formatDuration(minutes)}
+                          </Text>
+                        </Pressable>
+                      )
+                    })}
+                  </View>
+                  {durationInvalid && (
+                    <Text style={styles.hint}>Use whole minutes, up to 1440 (a day).</Text>
+                  )}
+                  <View style={styles.dueRow}>
+                    <Text style={styles.dueLabel}>Guard this block</Text>
+                    <Switch
+                      value={focus}
+                      onValueChange={setFocus}
+                      trackColor={{ true: color.accentMuted, false: color.border }}
+                      thumbColor={focus ? color.accent : '#9a9aa2'}
+                      accessibilityLabel="Guard this block"
+                    />
+                  </View>
                 </View>
               )}
 
@@ -224,11 +295,11 @@ export default function AddEditTodoModal({ visible, initial, knownSections, onSa
                   style={({ pressed }) => [
                     styles.actionBtn,
                     styles.saveBtn,
-                    !text.trim() && styles.saveBtnDisabled,
+                    (!text.trim() || durationInvalid) && styles.saveBtnDisabled,
                     pressed && text.trim() && styles.pressed,
                   ]}
                   onPress={handleSave}
-                  disabled={!text.trim()}
+                  disabled={!text.trim() || durationInvalid}
                 >
                   <Text style={styles.saveText}>Save</Text>
                 </Pressable>
@@ -304,6 +375,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   dueBtnText: { color: color.textPrimary, fontSize: font.sm + 1 },
+  durationInputWrap: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  durationInput: {
+    color: color.textPrimary,
+    fontSize: font.md,
+    backgroundColor: color.surface,
+    borderWidth: 1,
+    borderColor: color.border,
+    borderRadius: radius.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    minWidth: 64,
+    textAlign: 'right',
+  },
+  durationInputInvalid: { borderColor: color.danger },
+  durationUnit: { color: color.textSecondary, fontSize: font.sm },
+  durationChips: { flexDirection: 'row', flexWrap: 'wrap', marginTop: spacing.sm },
+  hint: { color: color.danger, fontSize: font.sm, marginTop: spacing.xs },
   sectionLabel: { marginTop: spacing.lg + 2, marginBottom: spacing.sm },
   sectionRow: { flexGrow: 0 },
   sectionChip: {

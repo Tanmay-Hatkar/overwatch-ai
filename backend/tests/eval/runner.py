@@ -36,7 +36,7 @@ import yaml
 from app.agents.orchestrator import call_llm
 from app.config import settings
 from app.migrations import run_migrations
-from app.models.chat import ChatRequest
+from app.models.chat import ChatRequest, ChatTurn
 from app.providers.mock_calendar_provider import MockCalendarProvider
 from app.repositories.commitment_repository import CommitmentRepository
 from app.services.calendar_service import CalendarService
@@ -119,8 +119,9 @@ def _run_chat_pipeline(case: dict[str, Any]) -> tuple[Any, str | None]:
     fixed_now = _parse_fixed_now(case)
     try:
         with patch("app.services.chat_service.datetime", _frozen_datetime(fixed_now)):
+            history = [ChatTurn(**turn) for turn in case.get("history", [])]
             request = ChatRequest(
-                message=case["message"], history=[], timezone=case.get("timezone")
+                message=case["message"], history=history, timezone=case.get("timezone")
             )
             result = chat_service.handle(uuid4(), request)
         return result, None
@@ -243,6 +244,38 @@ def _score_commitment_fields(
     return ok
 
 
+def _score_block_fields(checks: list[str], expect: dict[str, Any], commitment: Any) -> bool:
+    """Score the timed-block fields (ADR-0027): duration_minutes / focus."""
+    ok = True
+    duration = commitment.duration_minutes if commitment else None
+    focus = commitment.focus if commitment else None
+
+    if "duration_minutes" in expect:
+        if duration == expect["duration_minutes"]:
+            checks.append(f"PASS duration_minutes ({duration})")
+        else:
+            checks.append(
+                f"FAIL duration_minutes: expected {expect['duration_minutes']}, got {duration}"
+            )
+            ok = False
+
+    if expect.get("duration_null"):
+        if duration is None:
+            checks.append("PASS duration_null")
+        else:
+            checks.append(f"FAIL duration_null: expected None, got {duration}")
+            ok = False
+
+    if "focus" in expect:
+        if focus == expect["focus"]:
+            checks.append(f"PASS focus ({focus})")
+        else:
+            checks.append(f"FAIL focus: expected {expect['focus']}, got {focus}")
+            ok = False
+
+    return ok
+
+
 def run_case(case: dict[str, Any]) -> CaseResult:
     pipeline: Literal["parse", "chat"] = case["pipeline"]
     checks: list[str] = []
@@ -257,6 +290,7 @@ def run_case(case: dict[str, Any]) -> CaseResult:
         ok = _score_commitment_fields(
             checks, case["expect"], text, due_at, tz, commitment.reminder_lead_minutes
         )
+        ok = _score_block_fields(checks, case["expect"], commitment) and ok
         if "reminder_phrase_judge" in case["expect"]:
             passed, reason = judge_reminder_phrase(
                 case["expect"]["reminder_phrase_judge"], case["message"], commitment.reminder_phrase
@@ -283,6 +317,7 @@ def run_case(case: dict[str, Any]) -> CaseResult:
         text = commitment.text if commitment else None
         due_at = commitment.due_at if commitment else None
         ok = _score_commitment_fields(checks, expect, text, due_at, tz) and ok
+        ok = _score_block_fields(checks, expect, commitment) and ok
 
         if "recurrence" in expect:
             got = commitment.recurrence.value if commitment else None

@@ -7,7 +7,7 @@ look up today's plan), and returns a natural-language reply plus optional
 structured action metadata so the UI can update.
 """
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -129,6 +129,11 @@ class CommitmentDraft(BaseModel):
     reminder_lead_minutes: int = 0
     # Natural-recall check-in line (ADR-0021), generated in the same call.
     reminder_phrase: str | None = None
+    # Timed-block fields (ADR-0027). Typed Any on purpose: these are raw LLM
+    # values, validated leniently by timed_block_fields so one malformed
+    # length can't fail the whole turn.
+    duration_minutes: Any = None
+    focus: Any = None
 
 
 # Internal-only schema for what the LLM returns when classifying
@@ -147,6 +152,11 @@ class _ChatIntentResult(BaseModel):
     # set. For modify_commitment, only set (regenerated) when text/due_at
     # changed — see chat.py's prompt rules.
     reminder_phrase: str | None = None
+    # Timed-block fields (ADR-0027): block length from due_at and whether it
+    # is guarded. Raw LLM values (Any), parsed by timed_block_fields. For
+    # modify_commitment, None means "leave unchanged".
+    duration_minutes: Any = None
+    focus: Any = None
     # For MULTIPLE commitments in one message, the LLM fills items instead.
     # When present (non-empty), it takes precedence over text/due_at.
     items: list[CommitmentDraft] | None = None

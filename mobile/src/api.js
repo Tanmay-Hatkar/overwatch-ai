@@ -70,12 +70,24 @@ export async function listCommitments(statusFilter = null) {
   return apiFetch(`/commitments${params}`)
 }
 
-export async function createCommitment({ text, due_at = null, group_name = '' }) {
+// duration_minutes / focus make a commitment a timed block (ADR-0027):
+// how long it runs from due_at (null = no length) and whether it's guarded
+// against distractions.
+export async function createCommitment({
+  text,
+  due_at = null,
+  group_name = '',
+  duration_minutes = null,
+  focus = false,
+}) {
   return apiFetch('/commitments', {
     method: 'POST',
-    body: JSON.stringify({ text, due_at, group_name }),
+    body: JSON.stringify({ text, due_at, group_name, duration_minutes, focus }),
   })
 }
+
+// Partial update. Note an explicit `duration_minutes: null` CLEARS the
+// length on the server; leave the key out to keep it unchanged.
 
 export async function updateCommitment(id, changes) {
   return apiFetch(`/commitments/${id}`, {

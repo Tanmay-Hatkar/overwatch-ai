@@ -58,6 +58,22 @@ Other entities likely:
 - `ExternalEvent` (cached Google Calendar events)
 - `Reflection` (evening review records)
 
+### Commitment timed blocks (ADR-0027)
+
+A commitment with a `due_at` can also be a **timed block**:
+
+- `duration_minutes` — how long the block runs from `due_at`, whole minutes
+  in 1..1440. `NULL` = no length (a plain reminder or todo). Needs a start:
+  the chat and parser pipelines drop a length that has no `due_at`.
+- `focus` — whether the block is guarded against distractions while it
+  runs. Defaults to false; only an explicit ask turns it on.
+
+`PATCH /commitments/{id}` treats an omitted `duration_minutes` as "leave
+unchanged" and an explicit `null` as "clear it" (`CommitmentService` checks
+`model_fields_set`; `CommitmentRepository.set_duration_minutes` does the
+clear). The chat and parser prompts emit both as structured JSON fields, and
+`services/timed_block_fields.py` validates them without failing the capture.
+
 ### Goal (weekly rate goal, ADR-0026)
 
 The PRD §4.4 shape of a commitment: "do X, N times, this week".

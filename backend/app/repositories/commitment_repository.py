@@ -43,6 +43,8 @@ class CommitmentRepository:
         reminder_lead_minutes: int = 0,
         reminder_phrase: str | None = None,
         group_name: str = "",
+        duration_minutes: int | None = None,
+        focus: bool = False,
     ) -> CommitmentResponse:
         """
         Insert a new commitment owned by user_id.
@@ -56,6 +58,8 @@ class CommitmentRepository:
             reminder_phrase: Optional natural check-in phrasing for reminder
                 delivery (None = not generated; callers fall back to a template).
             group_name: Optional user-defined section label. '' = ungrouped.
+            duration_minutes: Block length from due_at (None = no length).
+            focus: Whether the block is guarded against distractions.
 
         Returns:
             The newly created commitment.
@@ -69,11 +73,13 @@ class CommitmentRepository:
             """
             INSERT INTO commitments
                 (id, user_id, text, due_at, status, recurrence, reminder_lead_minutes,
-                 reminder_phrase, group_name, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 reminder_phrase, group_name, duration_minutes, focus,
+                 created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (new_id, str(user_id), text, due_at_str, status, recurrence,
-             reminder_lead_minutes, reminder_phrase, group_name, now, now),
+             reminder_lead_minutes, reminder_phrase, group_name, duration_minutes,
+             int(focus), now, now),
         )
         self._conn.commit()
 
@@ -127,12 +133,14 @@ class CommitmentRepository:
         reminder_lead_minutes: int | None = None,
         reminder_phrase: str | None = None,
         group_name: str | None = None,
+        duration_minutes: int | None = None,
+        focus: bool | None = None,
     ) -> CommitmentResponse | None:
         """
         Partial update of a commitment, scoped to its owner.
 
-        Only non-None fields are changed. To explicitly clear a due date,
-        pass clear_due_at via the service (see CommitmentUpdate handling).
+        Only non-None fields are changed. To explicitly clear a due date or
+        a duration, use set_due_at() / set_duration_minutes().
 
         Returns:
             The updated commitment, or None if no such commitment for this user.
@@ -156,6 +164,10 @@ class CommitmentRepository:
             updates["reminder_phrase"] = reminder_phrase
         if group_name is not None:
             updates["group_name"] = group_name
+        if duration_minutes is not None:
+            updates["duration_minutes"] = duration_minutes
+        if focus is not None:
+            updates["focus"] = int(focus)
 
         if not updates:
             return existing
@@ -188,6 +200,34 @@ class CommitmentRepository:
         self._conn.execute(
             "UPDATE commitments SET due_at = ?, updated_at = ? WHERE id = ? AND user_id = ?",
             (due_str, now, str(commitment_id), str(user_id)),
+        )
+        self._conn.commit()
+        return self.get(user_id, commitment_id)
+
+    def set_duration_minutes(
+        self, user_id: UUID, commitment_id: UUID, duration_minutes: int | None
+    ) -> CommitmentResponse | None:
+        """
+        Set or CLEAR the block length explicitly (None clears it).
+
+        Separate from update() for the same reason as set_due_at(): update()
+        treats None as "leave unchanged".
+
+        Args:
+            user_id: Owner of the commitment.
+            commitment_id: The commitment to change.
+            duration_minutes: New length in minutes, or None to clear it.
+
+        Returns:
+            The updated commitment, or None if no such commitment for this user.
+        """
+        if self.get(user_id, commitment_id) is None:
+            return None
+        now = datetime.now(UTC).isoformat()
+        self._conn.execute(
+            "UPDATE commitments SET duration_minutes = ?, updated_at = ? "
+            "WHERE id = ? AND user_id = ?",
+            (duration_minutes, now, str(commitment_id), str(user_id)),
         )
         self._conn.commit()
         return self.get(user_id, commitment_id)
@@ -337,6 +377,8 @@ class CommitmentRepository:
             row["stale_check_sent_at"] if "stale_check_sent_at" in keys else None
         )
         group_name = row["group_name"] if "group_name" in keys else ""
+        duration_minutes = row["duration_minutes"] if "duration_minutes" in keys else None
+        focus = bool(row["focus"]) if "focus" in keys else False
         return CommitmentResponse(
             id=UUID(row["id"]),
             text=row["text"],
@@ -350,6 +392,8 @@ class CommitmentRepository:
             reminder_lead_minutes=lead if lead is not None else 0,
             reminder_phrase=reminder_phrase,
             group_name=group_name or "",
+            duration_minutes=duration_minutes,
+            focus=focus,
             stale_check_sent_at=(
                 datetime.fromisoformat(stale_check_sent_at)
                 if stale_check_sent_at is not None

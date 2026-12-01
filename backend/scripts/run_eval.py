@@ -50,8 +50,7 @@ def main() -> int:
         print(f"  {cat:28s} {stats['passed']}/{stats['total']}")
 
     print(f"\n{'-' * 70}")
-    print(f"TOTAL: {summary['total_passed']}/{summary['total']} "
-          f"({summary['pass_rate']:.0%})")
+    print(f"TOTAL: {summary['total_passed']}/{summary['total']} ({summary['pass_rate']:.0%})")
     print(f"{'-' * 70}\n")
 
     return 0 if summary["pass_rate"] == 1.0 else 1

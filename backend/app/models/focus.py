@@ -24,7 +24,9 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 # Bare host name: dot-separated labels of letters, digits and inner hyphens,
 # at least two labels ("youtube.com"). No scheme, port, path, or query, so
 # a URL can never be stored as a target.
-_DOMAIN_RE = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
+_DOMAIN_RE = re.compile(
+    r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"
+)
 
 # Android application id: two or more dot-separated segments, each starting
 # with a letter ("com.instagram.android").

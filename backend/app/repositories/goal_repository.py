@@ -76,7 +76,9 @@ class GoalRepository:
         ).fetchone()
         return self._row_to_record(row) if row is not None else None
 
-    def list(self, user_id: UUID, status: GoalStatus | None = GoalStatus.ACTIVE) -> list[GoalRecord]:
+    def list(
+        self, user_id: UUID, status: GoalStatus | None = GoalStatus.ACTIVE
+    ) -> list[GoalRecord]:
         """
         List a user's goals, oldest first (a stable order for the home screen).
 
@@ -226,7 +228,9 @@ class GoalRepository:
             target_count=row["target_count"],
             status=GoalStatus(row["status"]),
             decision=row["decision"],
-            decision_week=date.fromisoformat(row["decision_week"]) if row["decision_week"] else None,
+            decision_week=date.fromisoformat(row["decision_week"])
+            if row["decision_week"]
+            else None,
             created_at=datetime.fromisoformat(row["created_at"]),
             updated_at=datetime.fromisoformat(row["updated_at"]),
         )

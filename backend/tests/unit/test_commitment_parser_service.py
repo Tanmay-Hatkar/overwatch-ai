@@ -13,9 +13,10 @@ verifies the full chain works end-to-end.
 """
 
 import json
-from datetime import datetime as real_datetime, timezone as dt_timezone
-from uuid import uuid4
+from datetime import datetime as real_datetime
+from datetime import timezone as dt_timezone
 from unittest.mock import patch
+from uuid import uuid4
 
 import pytest
 
@@ -78,11 +79,13 @@ def test_parses_response_with_missing_due_at(parser: CommitmentParserService) ->
 
 def test_parses_response_with_reminder_phrase(parser: CommitmentParserService) -> None:
     """Standard happy path: LLM includes a reminder_phrase alongside text/due_at."""
-    fake = json.dumps({
-        "text": "Call mom",
-        "due_at": "2026-05-17T15:00:00",
-        "reminder_phrase": "You said you'd call mom at 3pm — calling now?",
-    })
+    fake = json.dumps(
+        {
+            "text": "Call mom",
+            "due_at": "2026-05-17T15:00:00",
+            "reminder_phrase": "You said you'd call mom at 3pm — calling now?",
+        }
+    )
     with patch(LLM_PATCH_TARGET, return_value=fake):
         result = parser.parse_and_create(UID, "remind me to call mom tomorrow at 3pm")
 
@@ -124,11 +127,13 @@ def test_drops_empty_reminder_phrase_gracefully(parser: CommitmentParserService)
 
 def test_parses_response_with_reminder_lead_minutes(parser: CommitmentParserService) -> None:
     """Standard happy path: LLM infers a positive lead for a meeting."""
-    fake = json.dumps({
-        "text": "Client meeting",
-        "due_at": "2026-05-17T14:00:00",
-        "reminder_lead_minutes": 15,
-    })
+    fake = json.dumps(
+        {
+            "text": "Client meeting",
+            "due_at": "2026-05-17T14:00:00",
+            "reminder_lead_minutes": 15,
+        }
+    )
     with patch(LLM_PATCH_TARGET, return_value=fake):
         result = parser.parse_and_create(UID, "client meeting at 2pm tomorrow")
 
@@ -164,11 +169,13 @@ def test_reminder_lead_minutes_clamped_to_valid_range(
 ) -> None:
     """An out-of-range value (e.g. a hallucinated 99999) is clamped, not
     stored raw or allowed to fail the whole parse."""
-    fake = json.dumps({
-        "text": "Client meeting",
-        "due_at": "2026-05-17T14:00:00",
-        "reminder_lead_minutes": 99999,
-    })
+    fake = json.dumps(
+        {
+            "text": "Client meeting",
+            "due_at": "2026-05-17T14:00:00",
+            "reminder_lead_minutes": 99999,
+        }
+    )
     with patch(LLM_PATCH_TARGET, return_value=fake):
         result = parser.parse_and_create(UID, "client meeting at 2pm tomorrow")
 
@@ -179,11 +186,13 @@ def test_reminder_lead_minutes_invalid_type_defaults_to_zero(
     parser: CommitmentParserService,
 ) -> None:
     """A non-numeric value is dropped gracefully rather than raising."""
-    fake = json.dumps({
-        "text": "Client meeting",
-        "due_at": "2026-05-17T14:00:00",
-        "reminder_lead_minutes": "soon-ish",
-    })
+    fake = json.dumps(
+        {
+            "text": "Client meeting",
+            "due_at": "2026-05-17T14:00:00",
+            "reminder_lead_minutes": "soon-ish",
+        }
+    )
     with patch(LLM_PATCH_TARGET, return_value=fake):
         result = parser.parse_and_create(UID, "client meeting at 2pm tomorrow")
 
@@ -357,12 +366,14 @@ def test_parses_duration_and_focus_as_structured_fields(
     parser: CommitmentParserService,
 ) -> None:
     """The block length and guard land in their own fields, not in text."""
-    fake = json.dumps({
-        "text": "Interview prep",
-        "due_at": "2026-05-17T14:30:00",
-        "duration_minutes": 90,
-        "focus": True,
-    })
+    fake = json.dumps(
+        {
+            "text": "Interview prep",
+            "due_at": "2026-05-17T14:30:00",
+            "duration_minutes": 90,
+            "focus": True,
+        }
+    )
     with patch(LLM_PATCH_TARGET, return_value=fake):
         result = parser.parse_and_create(UID, "prep at 2:30 for 90 minutes, no distractions")
 
@@ -394,11 +405,13 @@ def test_duration_dropped_when_no_due_at(parser: CommitmentParserService) -> Non
 
 def test_invalid_duration_is_dropped_not_fatal(parser: CommitmentParserService) -> None:
     """A malformed length doesn't fail the capture."""
-    fake = json.dumps({
-        "text": "Prep",
-        "due_at": "2026-05-17T14:30:00",
-        "duration_minutes": "a while",
-    })
+    fake = json.dumps(
+        {
+            "text": "Prep",
+            "due_at": "2026-05-17T14:30:00",
+            "duration_minutes": "a while",
+        }
+    )
     with patch(LLM_PATCH_TARGET, return_value=fake):
         result = parser.parse_and_create(UID, "prep at 2:30 for a while")
 

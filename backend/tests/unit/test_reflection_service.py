@@ -11,8 +11,8 @@ import site in reflection_service. Tests cover:
 """
 
 from datetime import UTC, datetime, time
-from uuid import uuid4
 from unittest.mock import patch
+from uuid import uuid4
 
 import pytest
 

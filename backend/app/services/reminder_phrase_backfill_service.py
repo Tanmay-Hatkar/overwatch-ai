@@ -54,9 +54,7 @@ class ReminderPhraseBackfillService:
             if phrase is None:
                 skipped += 1
                 continue
-            self._service.update(
-                user_id, commitment.id, CommitmentUpdate(reminder_phrase=phrase)
-            )
+            self._service.update(user_id, commitment.id, CommitmentUpdate(reminder_phrase=phrase))
             updated += 1
 
         return updated, skipped

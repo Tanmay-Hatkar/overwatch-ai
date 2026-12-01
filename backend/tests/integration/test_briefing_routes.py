@@ -39,7 +39,9 @@ def test_get_today_includes_commitment_counts(authed_client: TestClient) -> None
     # UTC-anchored, not server-local: /briefings/today defaults to UTC when
     # no ?timezone= is passed (as here), so the fixture must agree with that
     # reference clock or it silently mismatches on a non-UTC machine.
-    today_noon = datetime.combine(datetime.now(UTC).date(), datetime.min.time().replace(hour=12), tzinfo=UTC)
+    today_noon = datetime.combine(
+        datetime.now(UTC).date(), datetime.min.time().replace(hour=12), tzinfo=UTC
+    )
     authed_client.post(
         "/commitments",
         json={"text": "Today's task", "due_at": today_noon.isoformat()},

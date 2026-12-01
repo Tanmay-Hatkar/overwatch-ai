@@ -30,7 +30,21 @@ def test_parse_duration_accepts_valid_lengths(raw: object, expected: int) -> Non
 
 @pytest.mark.parametrize(
     "raw",
-    [None, "", 0, -30, 1441, "ninety", "90 minutes", [90], True, False, float("inf"), "Infinity", float("nan")],
+    [
+        None,
+        "",
+        0,
+        -30,
+        1441,
+        "ninety",
+        "90 minutes",
+        [90],
+        True,
+        False,
+        float("inf"),
+        "Infinity",
+        float("nan"),
+    ],
 )
 def test_parse_duration_drops_absent_or_invalid_values(raw: object) -> None:
     """Missing, malformed, out-of-range, or boolean values become None."""

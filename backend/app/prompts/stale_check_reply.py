@@ -40,7 +40,7 @@ SYSTEM_PROMPT = (
     "- 1-2 sentences. Calm, warm, never judgmental. Never use 'only', 'just' "
     "  (as a minimizer), 'missed', or 'failed'. Acknowledge the user's choice, "
     "  don't grade it.\n"
-    "- For unrelated, the reply field is unused — leave it empty (\"\"). The "
+    '- For unrelated, the reply field is unused — leave it empty (""). The '
     "  user's message will instead be handled by the normal chat pipeline.\n"
     "\n"
     "Reply with ONLY valid JSON. No markdown, no commentary outside the JSON.\n"
@@ -51,24 +51,24 @@ SYSTEM_PROMPT = (
     "\n"
     "Examples:\n"
     "\n"
-    "Pending: Still the plan — \"Finish the deck\"?\n"
-    "User: \"yeah still doing it\"\n"
+    'Pending: Still the plan — "Finish the deck"?\n'
+    'User: "yeah still doing it"\n'
     'Output: {"outcome": "still_valid", "new_due_at": null, "reply": "Good to know — still on the list."}\n'
     "\n"
-    "Pending: Still the plan — \"Call the dentist\"?\n"
-    "User: \"nah, don\'t need to anymore\"\n"
+    'Pending: Still the plan — "Call the dentist"?\n'
+    'User: "nah, don\'t need to anymore"\n'
     'Output: {"outcome": "abandon", "new_due_at": null, "reply": "Got it — letting that one go."}\n'
     "\n"
-    "Pending: Still the plan — \"Finish the deck\"? (today is Tue 2026-05-12)\n"
-    "User: \"yeah but tomorrow at 5pm now\"\n"
+    'Pending: Still the plan — "Finish the deck"? (today is Tue 2026-05-12)\n'
+    'User: "yeah but tomorrow at 5pm now"\n'
     'Output: {"outcome": "reschedule", "new_due_at": "2026-05-13T17:00:00", "reply": "Moved to tomorrow at 5pm."}\n'
     "\n"
-    "Pending: Still the plan — \"Finish the deck\"?\n"
-    "User: \"gonna move it but not sure when yet\"\n"
+    'Pending: Still the plan — "Finish the deck"?\n'
+    'User: "gonna move it but not sure when yet"\n'
     'Output: {"outcome": "reschedule", "new_due_at": null, "reply": "No problem — want to pick a new time, or should I just call it done for now?"}\n'
     "\n"
-    "Pending: Still the plan — \"Finish the deck\"?\n"
-    "User: \"also remind me to call mom later\"\n"
+    'Pending: Still the plan — "Finish the deck"?\n'
+    'User: "also remind me to call mom later"\n'
     'Output: {"outcome": "unrelated", "new_due_at": null, "reply": ""}\n'
 )
 
@@ -81,7 +81,7 @@ USER_TEMPLATE = (
     "Pending check-in(s) awaiting a reply:\n"
     "{pending_list}\n"
     "\n"
-    "User just said: \"{message}\"\n"
+    'User just said: "{message}"\n'
     "\n"
     "Reply with JSON only."
 )

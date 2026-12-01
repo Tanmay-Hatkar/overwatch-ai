@@ -53,8 +53,10 @@ def main() -> int:
 
         print(f"\nDone. {total_updated} commitments updated, {total_skipped} skipped.")
         if total_skipped:
-            print("Skipped rows had an LLM failure or invalid response — re-run this "
-                  "script to retry them (only rows still missing reminder_phrase are touched).")
+            print(
+                "Skipped rows had an LLM failure or invalid response — re-run this "
+                "script to retry them (only rows still missing reminder_phrase are touched)."
+            )
         return 0
     finally:
         conn.close()

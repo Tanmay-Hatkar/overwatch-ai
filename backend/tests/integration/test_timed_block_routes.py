@@ -151,12 +151,14 @@ def test_patch_clearing_duration_on_missing_commitment_is_404(
 
 def test_parse_captures_duration_and_focus(authed_client: TestClient) -> None:
     """POST /commitments/parse stores the LLM's length + guard as fields."""
-    fake = json.dumps({
-        "text": "Interview prep",
-        "due_at": _future_local(14),
-        "duration_minutes": 90,
-        "focus": True,
-    })
+    fake = json.dumps(
+        {
+            "text": "Interview prep",
+            "due_at": _future_local(14),
+            "duration_minutes": 90,
+            "focus": True,
+        }
+    )
     with patch(PARSER_LLM, return_value=fake):
         response = authed_client.post(
             "/commitments/parse", json={"message": "prep at 2:30 for 90 minutes, no distractions"}
@@ -176,14 +178,16 @@ def test_parse_captures_duration_and_focus(authed_client: TestClient) -> None:
 
 def test_chat_add_creates_a_timed_block(authed_client: TestClient) -> None:
     """A chat add with a stated length returns and stores a structured block."""
-    fake = json.dumps({
-        "intent": "add_commitment",
-        "text": "Team meeting",
-        "due_at": _future_local(14),
-        "duration_minutes": 60,
-        "focus": False,
-        "reply": "Got it — team meeting at 2pm for an hour.",
-    })
+    fake = json.dumps(
+        {
+            "intent": "add_commitment",
+            "text": "Team meeting",
+            "due_at": _future_local(14),
+            "duration_minutes": 60,
+            "focus": False,
+            "reply": "Got it — team meeting at 2pm for an hour.",
+        }
+    )
     with patch(CHAT_LLM, return_value=fake):
         response = authed_client.post("/chat", json={"message": "1 hour"})
 
@@ -198,13 +202,15 @@ def test_chat_add_creates_a_timed_block(authed_client: TestClient) -> None:
 def test_chat_modify_guards_and_resizes_a_block(authed_client: TestClient) -> None:
     """A chat edit can change the length and turn on the guard."""
     created = _create_block(authed_client, duration_minutes=90)
-    fake = json.dumps({
-        "intent": "modify_commitment",
-        "target_commitment_id": created["id"],
-        "duration_minutes": 120,
-        "focus": True,
-        "reply": "Prep now runs two hours, guarded.",
-    })
+    fake = json.dumps(
+        {
+            "intent": "modify_commitment",
+            "target_commitment_id": created["id"],
+            "duration_minutes": 120,
+            "focus": True,
+            "reply": "Prep now runs two hours, guarded.",
+        }
+    )
     with patch(CHAT_LLM, return_value=fake):
         response = authed_client.post("/chat", json={"message": "make prep 2 hours and guard it"})
 

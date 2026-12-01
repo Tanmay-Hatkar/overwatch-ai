@@ -58,6 +58,8 @@ from app.models.stale_check import _StaleCheckReplyResult
 from app.prompts.chat import SYSTEM_PROMPT, USER_TEMPLATE
 from app.prompts.stale_check_reply import (
     SYSTEM_PROMPT as STALE_CHECK_SYSTEM_PROMPT,
+)
+from app.prompts.stale_check_reply import (
     USER_TEMPLATE as STALE_CHECK_USER_TEMPLATE,
 )
 from app.repositories.conversation_repository import ConversationRepository
@@ -70,8 +72,13 @@ from app.services.timezone_utils import resolve_timezone, to_user_date
 logger = logging.getLogger(__name__)
 
 _DAY_NAMES = [
-    "Monday", "Tuesday", "Wednesday", "Thursday",
-    "Friday", "Saturday", "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
 ]
 
 
@@ -116,7 +123,9 @@ class ChatService:
         # the rest of handle(); 'unrelated' falls through below.
         pending = self._service.list_pending_stale_checks(user_id)
         if pending:
-            intercepted = self._handle_stale_check_reply(user_id, request, now_local, user_tz, pending)
+            intercepted = self._handle_stale_check_reply(
+                user_id, request, now_local, user_tz, pending
+            )
             if intercepted is not None:
                 return intercepted
 
@@ -202,8 +211,12 @@ class ChatService:
         # due_at is stored UTC-aware; bucket and display it in the user's
         # timezone (to_user_date), not the server's/UTC — same reasoning as
         # BriefingService._bucket_commitments (ADR-0023 follow-up).
-        today_open = [c for c in open_items if c.due_at and to_user_date(c.due_at, user_tz) == today_date]
-        overdue = [c for c in open_items if c.due_at and to_user_date(c.due_at, user_tz) < today_date]
+        today_open = [
+            c for c in open_items if c.due_at and to_user_date(c.due_at, user_tz) == today_date
+        ]
+        overdue = [
+            c for c in open_items if c.due_at and to_user_date(c.due_at, user_tz) < today_date
+        ]
 
         open_list = self._format_commitment_list(today_open, user_tz) if today_open else "  (none)"
         overdue_list = self._format_commitment_list(overdue, user_tz) if overdue else "  (none)"
@@ -287,7 +300,9 @@ class ChatService:
             if c.due_at:
                 dt_str = c.due_at.astimezone(user_tz).strftime("%Y-%m-%dT%H:%M:%S")
                 rec = f", recurrence={c.recurrence.value}" if c.recurrence.value != "none" else ""
-                lines.append(f'  - id={c.id} "{c.text}" due {dt_str}{ChatService._block_suffix(c)}{rec}')
+                lines.append(
+                    f'  - id={c.id} "{c.text}" due {dt_str}{ChatService._block_suffix(c)}{rec}'
+                )
             else:
                 rec = f", recurrence={c.recurrence.value}" if c.recurrence.value != "none" else ""
                 lines.append(f'  - id={c.id} "{c.text}" (no due date){rec}')
@@ -622,7 +637,9 @@ class ChatService:
         try:
             target_id = UUID(result.target_commitment_id)
         except ValueError:
-            logger.warning(f"modify_commitment returned a non-UUID id: {result.target_commitment_id!r}")
+            logger.warning(
+                f"modify_commitment returned a non-UUID id: {result.target_commitment_id!r}"
+            )
             return None
 
         existing = self._service.get(user_id, target_id)

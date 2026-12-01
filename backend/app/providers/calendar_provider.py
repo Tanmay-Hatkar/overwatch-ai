@@ -55,9 +55,7 @@ class CalendarProvider(ABC):
         """
 
     @abstractmethod
-    def list_events_for_range(
-        self, start_date: date, end_date: date
-    ) -> list[CalendarEvent]:
+    def list_events_for_range(self, start_date: date, end_date: date) -> list[CalendarEvent]:
         """
         Return all events occurring within [start_date, end_date] inclusive.
 

@@ -62,7 +62,9 @@ def list_targets(
     return service.list_targets(user.id)
 
 
-@router.post("/targets", response_model=DistractionTargetResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/targets", response_model=DistractionTargetResponse, status_code=status.HTTP_201_CREATED
+)
 def add_target(
     payload: DistractionTargetCreate,
     user: UserResponse = Depends(current_user),
@@ -98,7 +100,9 @@ def record_event(
     try:
         event = service.record_event(user.id, payload)
     except FutureEventError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
+        ) from exc
     if event is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=f"Block {payload.block_id} not found"

@@ -19,7 +19,7 @@ ChatIntent = Literal[
     "add_commitment",
     "query",
     "modify_commitment",  # edits an EXISTING open commitment (reschedule, retitle, recurrence)
-    "clarify",   # needs more info before it can act — asks a question, creates nothing
+    "clarify",  # needs more info before it can act — asks a question, creates nothing
     "general",
     "add_goal",  # a count-per-week target: "10 applications this week" (ADR-0026)
     "log_goal",  # progress toward an existing goal: "applied to 2 more"

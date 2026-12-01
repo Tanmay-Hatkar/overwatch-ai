@@ -66,7 +66,9 @@ def test_single_add_captures_duration_and_focus(chat_service: ChatService) -> No
         focus=True,
     )
     with patch(LLM_PATCH, return_value=fake):
-        result = chat_service.handle(UID, ChatRequest(message="prep at 2:30 for 90 min, no distractions"))
+        result = chat_service.handle(
+            UID, ChatRequest(message="prep at 2:30 for 90 min, no distractions")
+        )
 
     assert result.commitment is not None
     assert result.commitment.text == "Interview prep"
@@ -133,12 +135,17 @@ def test_multi_add_gives_each_item_its_own_block_fields(
         ],
     )
     with patch(LLM_PATCH, return_value=fake):
-        chat_service.handle(UID, ChatRequest(message="write 9-11 focused, gym at 6 for an hour, email landlord"))
+        chat_service.handle(
+            UID, ChatRequest(message="write 9-11 focused, gym at 6 for an hour, email landlord")
+        )
 
     by_text = {c.text: c for c in service.list(UID)}
     assert (by_text["Write"].duration_minutes, by_text["Write"].focus) == (120, True)
     assert (by_text["Gym"].duration_minutes, by_text["Gym"].focus) == (60, False)
-    assert (by_text["Email landlord"].duration_minutes, by_text["Email landlord"].focus) == (None, False)
+    assert (by_text["Email landlord"].duration_minutes, by_text["Email landlord"].focus) == (
+        None,
+        False,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -167,7 +174,9 @@ def test_modify_changes_duration_only(
 
 def test_modify_can_guard_a_block(chat_service: ChatService, service: CommitmentService) -> None:
     """'guard my writing block' turns focus on without touching the length."""
-    c = service.create(UID, CommitmentCreate(text="Write", due_at=_future_utc(), duration_minutes=60))
+    c = service.create(
+        UID, CommitmentCreate(text="Write", due_at=_future_utc(), duration_minutes=60)
+    )
     fake = _llm("modify_commitment", target_commitment_id=str(c.id), focus=True)
     with patch(LLM_PATCH, return_value=fake):
         result = chat_service.handle(UID, ChatRequest(message="guard my writing block"))
@@ -198,7 +207,10 @@ def test_modify_reschedule_keeps_the_block_guarded(
 ) -> None:
     """'push interview prep to 3pm' moves the start; length and guard stay."""
     c = service.create(
-        UID, CommitmentCreate(text="Interview prep", due_at=_future_utc(), duration_minutes=90, focus=True)
+        UID,
+        CommitmentCreate(
+            text="Interview prep", due_at=_future_utc(), duration_minutes=90, focus=True
+        ),
     )
     fake = _llm(
         "modify_commitment",
@@ -258,7 +270,10 @@ def test_editable_context_shows_block_length_and_guard(
 ) -> None:
     """The LLM sees each block's length and guard, so edits can reference them."""
     service.create(
-        UID, CommitmentCreate(text="Interview prep", due_at=_future_utc(), duration_minutes=90, focus=True)
+        UID,
+        CommitmentCreate(
+            text="Interview prep", due_at=_future_utc(), duration_minutes=90, focus=True
+        ),
     )
     with patch(LLM_PATCH, return_value=_llm("general")) as llm:
         chat_service.handle(UID, ChatRequest(message="hey"))

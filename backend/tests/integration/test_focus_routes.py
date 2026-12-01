@@ -57,7 +57,9 @@ def test_target_crud(authed_client: TestClient) -> None:
 
 def test_duplicate_target_is_409(authed_client: TestClient) -> None:
     _add_target(authed_client, "web_domain", "reddit.com")
-    response = authed_client.post("/focus/targets", json={"kind": "web_domain", "value": "reddit.com"})
+    response = authed_client.post(
+        "/focus/targets", json={"kind": "web_domain", "value": "reddit.com"}
+    )
     assert response.status_code == 409
 
 
@@ -146,7 +148,11 @@ def test_event_rejects_unknown_outcome(authed_client: TestClient) -> None:
     block = _guarded_block_now(authed_client)
     response = authed_client.post(
         "/focus/events",
-        json={"block_id": block["id"], "outcome": "binged", "occurred_at": datetime.now(UTC).isoformat()},
+        json={
+            "block_id": block["id"],
+            "outcome": "binged",
+            "occurred_at": datetime.now(UTC).isoformat(),
+        },
     )
     assert response.status_code == 422
 
@@ -154,7 +160,11 @@ def test_event_rejects_unknown_outcome(authed_client: TestClient) -> None:
 def test_event_for_unknown_block_is_404(authed_client: TestClient) -> None:
     response = authed_client.post(
         "/focus/events",
-        json={"block_id": str(uuid4()), "outcome": "moved", "occurred_at": datetime.now(UTC).isoformat()},
+        json={
+            "block_id": str(uuid4()),
+            "outcome": "moved",
+            "occurred_at": datetime.now(UTC).isoformat(),
+        },
     )
     assert response.status_code == 404
 

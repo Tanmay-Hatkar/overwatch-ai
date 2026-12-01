@@ -77,9 +77,21 @@ class CommitmentRepository:
                  created_at, updated_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (new_id, str(user_id), text, due_at_str, status, recurrence,
-             reminder_lead_minutes, reminder_phrase, group_name, duration_minutes,
-             int(focus), now, now),
+            (
+                new_id,
+                str(user_id),
+                text,
+                due_at_str,
+                status,
+                recurrence,
+                reminder_lead_minutes,
+                reminder_phrase,
+                group_name,
+                duration_minutes,
+                int(focus),
+                now,
+                now,
+            ),
         )
         self._conn.commit()
 
@@ -383,20 +395,14 @@ class CommitmentRepository:
         recurrence = row["recurrence"] if "recurrence" in keys else "none"
         lead = row["reminder_lead_minutes"] if "reminder_lead_minutes" in keys else 0
         reminder_phrase = row["reminder_phrase"] if "reminder_phrase" in keys else None
-        stale_check_sent_at = (
-            row["stale_check_sent_at"] if "stale_check_sent_at" in keys else None
-        )
+        stale_check_sent_at = row["stale_check_sent_at"] if "stale_check_sent_at" in keys else None
         group_name = row["group_name"] if "group_name" in keys else ""
         duration_minutes = row["duration_minutes"] if "duration_minutes" in keys else None
         focus = bool(row["focus"]) if "focus" in keys else False
         return CommitmentResponse(
             id=UUID(row["id"]),
             text=row["text"],
-            due_at=(
-                datetime.fromisoformat(row["due_at"])
-                if row["due_at"] is not None
-                else None
-            ),
+            due_at=(datetime.fromisoformat(row["due_at"]) if row["due_at"] is not None else None),
             status=CommitmentStatus(row["status"]),
             recurrence=Recurrence(recurrence or "none"),
             reminder_lead_minutes=lead if lead is not None else 0,

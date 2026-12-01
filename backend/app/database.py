@@ -67,7 +67,7 @@ def get_connection() -> sqlite3.Connection:
     # instantly with "database is locked", causing intermittent load errors
     # that clear on refresh. With them, reads and a writer run concurrently
     # and any lock is waited out rather than failing.
-    conn.execute("PRAGMA journal_mode = WAL")   # readers + 1 writer, no mutual block
+    conn.execute("PRAGMA journal_mode = WAL")  # readers + 1 writer, no mutual block
     conn.execute("PRAGMA busy_timeout = 15000")  # wait up to 15s for a lock
     conn.execute("PRAGMA synchronous = NORMAL")  # safe + faster under WAL
     # Enforce foreign keys (off by default in SQLite for legacy reasons)

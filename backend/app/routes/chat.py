@@ -62,7 +62,7 @@ def chat(
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=f"Chat failed: {e}",
-        )
+        ) from e
 
 
 @router.get("/history", response_model=list[ChatTurn])

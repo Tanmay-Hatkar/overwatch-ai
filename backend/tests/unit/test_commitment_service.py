@@ -42,8 +42,8 @@ def test_completing_a_daily_recurring_commitment_rolls_it_forward(
     assert updated.status == CommitmentStatus.OPEN
     assert updated.recurrence == Recurrence.DAILY
     assert updated.due_at is not None
-    assert updated.due_at > datetime.now(UTC)              # in the future
-    assert updated.due_at.hour == due.hour                 # same time of day
+    assert updated.due_at > datetime.now(UTC)  # in the future
+    assert updated.due_at.hour == due.hour  # same time of day
 
 
 def test_completing_a_recurring_commitment_with_no_due_date_stays_open(
@@ -256,9 +256,7 @@ def test_update_sets_duration_and_focus(service: CommitmentService) -> None:
     """A PATCH can lengthen the block and guard it in one call."""
     created = service.create(UID, CommitmentCreate(text="Prep", duration_minutes=60))
 
-    updated = service.update(
-        UID, created.id, CommitmentUpdate(duration_minutes=120, focus=True)
-    )
+    updated = service.update(UID, created.id, CommitmentUpdate(duration_minutes=120, focus=True))
 
     assert updated is not None
     assert updated.duration_minutes == 120

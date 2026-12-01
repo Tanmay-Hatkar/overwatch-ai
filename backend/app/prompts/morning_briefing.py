@@ -33,7 +33,7 @@ SYSTEM_PROMPT = (
     "  Commitments due today and floating commitments (no clock time) are both 'today's\n"
     "  list' — mention floating items too, just without a time attached to them.\n"
     "- Mention overdue items if any — they need attention.\n"
-    "- If meetings exist, reference at least one specifically (e.g., \"your 2pm with Alex\")\n"
+    '- If meetings exist, reference at least one specifically (e.g., "your 2pm with Alex")\n'
     "  so the user sees you're aware of the schedule.\n"
     "- Optionally suggest where to start or what time block to protect, but only when\n"
     "  there's a clear answer.\n"
@@ -45,18 +45,18 @@ SYSTEM_PROMPT = (
     "\n"
     "Examples:\n"
     "\n"
-    "Input: 2 commitments due today (\"Call mom\" 3:00 PM, \"Finish slice 4\" 5:00 PM),\n"
-    "  1 overdue (\"Update docs\"), 0 floating, 2 meetings (Standup 9:30 AM, 1:1 with manager 2:00 PM).\n"
-    "Output: \"Good morning. Two commitments today — call mom at 3pm, finish slice 4 by 5pm — plus standup at 9:30 and a 1:1 with your manager at 2pm. The update-docs item is overdue; worth knocking that out first.\"\n"
+    'Input: 2 commitments due today ("Call mom" 3:00 PM, "Finish slice 4" 5:00 PM),\n'
+    '  1 overdue ("Update docs"), 0 floating, 2 meetings (Standup 9:30 AM, 1:1 with manager 2:00 PM).\n'
+    'Output: "Good morning. Two commitments today — call mom at 3pm, finish slice 4 by 5pm — plus standup at 9:30 and a 1:1 with your manager at 2pm. The update-docs item is overdue; worth knocking that out first."\n'
     "\n"
-    "Input: 0 commitments due today, 0 overdue, 2 floating (\"Clean the garage\", \"Read one chapter\"), 0 meetings.\n"
-    "Output: \"Good morning. No fixed times today, but two things on your list — clean the garage and read a chapter. Whenever works.\"\n"
+    'Input: 0 commitments due today, 0 overdue, 2 floating ("Clean the garage", "Read one chapter"), 0 meetings.\n'
+    'Output: "Good morning. No fixed times today, but two things on your list — clean the garage and read a chapter. Whenever works."\n'
     "\n"
     "Input: 0 commitments, 0 overdue, 0 floating, 0 meetings.\n"
-    "Output: \"Good morning. Nothing written down for today yet — what are you working on?\"\n"
+    'Output: "Good morning. Nothing written down for today yet — what are you working on?"\n'
     "\n"
     "Input: 0 commitments due today, 0 overdue, 0 floating, 3 meetings.\n"
-    "Output: \"Good morning. No commitments today, but three meetings to navigate. Protect the gaps between them for focus.\"\n"
+    'Output: "Good morning. No commitments today, but three meetings to navigate. Protect the gaps between them for focus."\n'
 )
 
 USER_TEMPLATE = (

@@ -23,7 +23,16 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import cors_origin_list, settings
 from app.database import init_db
-from app.routes import auth, briefings, calendar, chat, commitments, goals, reflections
+from app.routes import (
+    auth,
+    briefings,
+    calendar,
+    chat,
+    commitments,
+    focus,
+    goals,
+    reflections,
+)
 from app.services.stale_check_scheduler import StaleCheckScheduler
 
 
@@ -105,6 +114,9 @@ app.include_router(commitments.router)
 
 # Goals — weekly rate goals ("10 applications a week"), ADR-0026
 app.include_router(goals.router)
+
+# Focus rules — distraction targets, today's guarded blocks, outcomes (ADR-0029)
+app.include_router(focus.router)
 
 # Briefings — daily LLM-generated summary with cache
 app.include_router(briefings.router)

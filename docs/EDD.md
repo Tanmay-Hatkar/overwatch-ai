@@ -95,6 +95,31 @@ timezone. The API returns it with `done_this_week`, `remaining`,
 `routes/goals.py`. `ChatService` takes an optional `GoalService` for the
 `add_goal` / `log_goal` intents.
 
+### Focus rules (ADR-0029)
+
+What phone and browser clients need to guard a focus block. Detection runs
+on the device. The server stores only the user's target list and the outcomes.
+
+- `distraction_targets` — `id, user_id, kind (android_package|web_domain),
+  value, created_at`, unique per `(user_id, kind, value)`. A `web_domain` is
+  a bare, lowercased host with a leading `www.` dropped, never a URL. It
+  covers its subdomains. An `android_package` is an exact app id.
+- `focus_events` — `id, user_id, commitment_id, outcome
+  (went_back|moved|snoozed|dismissed), occurred_at (UTC), created_at`.
+  There is no column for the app, site, or URL that triggered the nudge.
+  Deleting a commitment deletes its events.
+
+`services/focus_rules.py` holds the pure, deterministic rules (no I/O, no
+clock, no LLM). `guarded_blocks_for_day` returns the open `focus` blocks
+with a `due_at` and a `duration_minutes` that overlap the user's local day.
+Daily and weekly blocks are projected onto the day at their usual local
+time, and a block that started yesterday and runs past midnight is
+included. `is_distracting(kind, observed, at, plan)` is true only while a
+guarded block runs (`[start, end)`) and a target covers the observation.
+
+`FocusRepository` (SQL only) + `CommitmentRepository` → `FocusService`
+(cap, duplicate check, today's plan, event ownership) → `routes/focus.py`.
+
 ## 4. API design
 
 _To be filled during slice 1 (Todos), then expanded per slice._
@@ -117,6 +142,16 @@ Goals (ADR-0026), all taking `?timezone=<IANA name>`:
 | POST | `/goals/{id}/log` | add progress `{amount=1}` |
 | DELETE | `/goals/{id}/log` | undo this week's latest log |
 | POST | `/goals/{id}/week-decision` | `{decision: keep_going \| call_it_good \| null}` |
+
+Focus rules (ADR-0029):
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/focus/today?timezone=` | `{day, timezone, generated_at, blocks: [{id, text, reminder_phrase, start, end}], targets}` |
+| GET | `/focus/targets` | the user's distraction targets |
+| POST | `/focus/targets` | add `{kind, value}` (409 duplicate or over the cap) |
+| DELETE | `/focus/targets/{id}` | remove a target |
+| POST | `/focus/events` | `{block_id, outcome, occurred_at}`, nothing else (extra fields → 422) |
 
 ## 5. LLM strategy
 

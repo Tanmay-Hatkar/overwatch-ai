@@ -132,6 +132,13 @@ where it's deliberately headed next, not the original MVP guess.
 - Stale-plan detection (one-time, conversational, ADR-0017)
 - Reminder escalation for ignored reminders (ring alarm, ADR-0019)
 - Home-screen widget (ADR-0020)
+- **Usage-aware, plan-aware distraction intervention — in progress.**
+  Nudge in the moment when a distracting app or site is opened during a
+  guarded block, rather than only on a clock/staleness trigger. Built so
+  far: timed blocks with a focus flag (ADR-0027) and the focus rules API —
+  distraction targets, today's guarded blocks, outcome-only events — with
+  detection on the device and only outcomes synced (ADR-0029). Not built
+  yet: client-side detection on Android and in the browser.
 
 ### Out of scope for v1
 
@@ -144,9 +151,10 @@ where it's deliberately headed next, not the original MVP guess.
   contradiction of principle #3 ("no streak tyranny," §5) if ever shipped
   (ADR-0023).
 - Multiple calendar providers (Outlook, Apple) — moot while calendar has no UI
-- Desktop or web as a target at all (web client removed, ADR-0024; a
-  browser extension is the likely shape if laptop-side drift is ever
-  addressed)
+- A full desktop app or web client (web client removed, ADR-0024). The
+  one laptop-side exception is a Chrome/Edge browser extension for
+  distraction guarding, which is in scope and in progress (see the
+  distraction-intervention item above, ADR-0029)
 - Production hosting for users other than the author
 
 ### Deferred (built or partially built, intentionally not turned on)
@@ -156,12 +164,6 @@ where it's deliberately headed next, not the original MVP guess.
   distinct project — LLM cost-per-user, Google OAuth verification for a
   public app, app-store distribution — not a flag flip. Revisit once the
   solo core loop is proven.
-- **Usage-aware proactive intervention** (detecting a distracting app in
-  the foreground and nudging in the moment, rather than only on a
-  clock/staleness trigger). The original motivating idea behind this whole
-  refocus — genuinely compelling, genuinely heavier (Android
-  `UsageStatsManager` / iOS Screen Time entitlements). Shelved, not
-  rejected.
 
 ### Maybe later
 

@@ -134,6 +134,18 @@ class Settings(BaseSettings):
     )
 
     # =========================================================================
+    # Focus rules (ADR-0029)
+    # =========================================================================
+    focus_max_targets: int = Field(
+        default=200, description="Most distraction targets (apps + sites) one user can keep"
+    )
+    # A focus event's occurred_at may run this far ahead of the server clock
+    # (device clock skew) before it's rejected as not-yet-happened.
+    focus_event_max_future_skew_minutes: int = Field(
+        default=10, description="Allowed device clock skew for a focus event's timestamp"
+    )
+
+    # =========================================================================
     # Loader config
     # =========================================================================
     # env_file: load from backend/.env (relative to where uvicorn runs)

@@ -1,5 +1,5 @@
 """
-focus_service.py — Business logic for focus rules (ADR-0028).
+focus_service.py — Business logic for focus rules (ADR-0029).
 
 Orchestrates the commitment and focus repositories:
 

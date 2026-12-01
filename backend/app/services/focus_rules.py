@@ -1,5 +1,5 @@
 """
-focus_rules.py — Pure, deterministic focus rules (ADR-0028).
+focus_rules.py — Pure, deterministic focus rules (ADR-0029).
 
 Two questions, answered without I/O, clocks, or an LLM, so the same
 answer comes out every time for the same inputs:

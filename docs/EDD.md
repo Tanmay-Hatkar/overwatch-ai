@@ -95,7 +95,7 @@ timezone. The API returns it with `done_this_week`, `remaining`,
 `routes/goals.py`. `ChatService` takes an optional `GoalService` for the
 `add_goal` / `log_goal` intents.
 
-### Focus rules (ADR-0028)
+### Focus rules (ADR-0029)
 
 What phone and browser clients need to guard a focus block. Detection runs
 on the device. The server stores only the user's target list and the outcomes.
@@ -143,7 +143,7 @@ Goals (ADR-0026), all taking `?timezone=<IANA name>`:
 | DELETE | `/goals/{id}/log` | undo this week's latest log |
 | POST | `/goals/{id}/week-decision` | `{decision: keep_going \| call_it_good \| null}` |
 
-Focus rules (ADR-0028):
+Focus rules (ADR-0029):
 
 | Method | Path | Purpose |
 |---|---|---|

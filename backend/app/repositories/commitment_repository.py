@@ -246,7 +246,7 @@ class CommitmentRepository:
         """
         Hard-delete a commitment by id, scoped to its owner.
 
-        Its focus events (ADR-0028) go with it. They're deleted explicitly
+        Its focus events (ADR-0029) go with it. They're deleted explicitly
         because ON DELETE CASCADE only fires with PRAGMA foreign_keys on,
         which test connections don't set.
         """

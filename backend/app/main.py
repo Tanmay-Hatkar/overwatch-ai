@@ -115,7 +115,7 @@ app.include_router(commitments.router)
 # Goals — weekly rate goals ("10 applications a week"), ADR-0026
 app.include_router(goals.router)
 
-# Focus rules — distraction targets, today's guarded blocks, outcomes (ADR-0028)
+# Focus rules — distraction targets, today's guarded blocks, outcomes (ADR-0029)
 app.include_router(focus.router)
 
 # Briefings — daily LLM-generated summary with cache

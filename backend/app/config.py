@@ -134,7 +134,7 @@ class Settings(BaseSettings):
     )
 
     # =========================================================================
-    # Focus rules (ADR-0028)
+    # Focus rules (ADR-0029)
     # =========================================================================
     focus_max_targets: int = Field(
         default=200, description="Most distraction targets (apps + sites) one user can keep"

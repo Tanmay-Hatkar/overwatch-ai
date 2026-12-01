@@ -1,4 +1,4 @@
--- Migration 015 — Focus rules (ADR-0028)
+-- Migration 015 — Focus rules (ADR-0029)
 --
 -- What clients need to guard a focus block, and what they report back.
 --
@@ -10,7 +10,7 @@
 --   focus_events — what the user did when a guarded block caught them:
 --     went_back, moved, snoozed, or dismissed. Only the outcome is stored.
 --     There is no column for the app, site, or URL that triggered it:
---     detection happens on the device and stays there (ADR-0028).
+--     detection happens on the device and stays there (ADR-0029).
 
 CREATE TABLE IF NOT EXISTS distraction_targets (
     id         TEXT PRIMARY KEY,

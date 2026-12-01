@@ -1,5 +1,5 @@
 """
-test_focus_rules.py — Table-driven tests for the pure focus rules (ADR-0028).
+test_focus_rules.py — Table-driven tests for the pure focus rules (ADR-0029).
 
 No database, no clock: every case is (inputs -> expected), so the
 evaluator's behaviour is pinned for clients that port it to the device.

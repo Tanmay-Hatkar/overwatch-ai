@@ -1,5 +1,5 @@
 """
-focus_repository.py — Data access for focus rules (ADR-0028).
+focus_repository.py — Data access for focus rules (ADR-0029).
 
 Owns all SQL for `distraction_targets` and `focus_events`. Values arrive
 already validated and normalized (models/focus.py); no rules live here.

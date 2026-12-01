@@ -1,5 +1,5 @@
 """
-focus.py — FastAPI routes for focus rules (ADR-0028).
+focus.py — FastAPI routes for focus rules (ADR-0029).
 
   GET    /focus/today           today's guarded blocks + distraction targets
   GET    /focus/targets         the user's distraction targets

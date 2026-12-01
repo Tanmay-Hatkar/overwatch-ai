@@ -1,5 +1,5 @@
 """
-test_focus_service.py — Unit tests for FocusService and FocusRepository (ADR-0028).
+test_focus_service.py — Unit tests for FocusService and FocusRepository (ADR-0029).
 
 Real in-memory DB (migrations applied), pinned clock so "today" is fixed.
 """

@@ -1,5 +1,5 @@
 """
-focus.py — Pydantic schemas for focus rules (ADR-0028).
+focus.py — Pydantic schemas for focus rules (ADR-0029).
 
 Focus rules are what a phone or browser client needs to guard a focus
 block: which of today's blocks are guarded, and which apps and sites

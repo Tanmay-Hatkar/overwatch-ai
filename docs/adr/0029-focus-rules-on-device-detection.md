@@ -1,4 +1,4 @@
-# 0028: Focus rules — detect distractions on the device, sync only outcomes
+# 0029: Focus rules — detect distractions on the device, sync only outcomes
 
 - **Status:** Accepted
 - **Date:** 2026-11-30

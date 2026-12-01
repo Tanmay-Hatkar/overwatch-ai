@@ -38,7 +38,8 @@ Rules:
   created. This is the same policy as `reminder_lead_minutes`.
 - **PATCH can clear the length.** An explicit `"duration_minutes": null` clears
   it, and leaving the key out keeps it. The service distinguishes the two with
-  Pydantic's `model_fields_set`.
+  Pydantic's `model_fields_set`. An explicit `"due_at": null` clears the
+  start, so it also clears the length and turns the guard off.
 - A recurring block keeps its length and its guard when it rolls forward.
 
 ## Alternatives considered

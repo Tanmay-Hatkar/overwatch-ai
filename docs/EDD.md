@@ -71,8 +71,11 @@ A commitment with a `due_at` can also be a **timed block**:
 `PATCH /commitments/{id}` treats an omitted `duration_minutes` as "leave
 unchanged" and an explicit `null` as "clear it" (`CommitmentService` checks
 `model_fields_set`; `CommitmentRepository.set_duration_minutes` does the
-clear). The chat and parser prompts emit both as structured JSON fields, and
-`services/timed_block_fields.py` validates them without failing the capture.
+clear). An explicit `"due_at": null` clears the start and, because a block
+needs a start, also clears `duration_minutes` and sets `focus` false. The chat
+and parser prompts emit `duration_minutes` and `focus` as structured JSON
+fields, and `services/timed_block_fields.py` validates them without failing
+the capture.
 
 ### Goal (weekly rate goal, ADR-0026)
 

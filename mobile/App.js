@@ -11,8 +11,11 @@ import GoalsScreen from './src/screens/GoalsScreen'
 import ChatScreen from './src/screens/ChatScreen'
 import BriefingScreen from './src/screens/BriefingScreen'
 import ReflectionScreen from './src/screens/ReflectionScreen'
+import FocusDisclosureScreen from './src/screens/FocusDisclosureScreen'
+import FocusGuardScreen from './src/screens/FocusGuardScreen'
 import { ensureNotificationPermission, initNotificationActions } from './src/lib/notifications'
 import { initRingActionListener } from './src/lib/ringAlarm'
+import { initFocusGuard } from './src/lib/focusGuard'
 import { color } from './src/theme'
 
 const darkTheme = {
@@ -35,9 +38,11 @@ function Root() {
       unsubscribe = unsub
     })
     const unsubscribeRing = initRingActionListener()
+    const unsubscribeFocus = initFocusGuard()
     return () => {
       unsubscribe?.()
       unsubscribeRing?.()
+      unsubscribeFocus?.()
     }
   }, [user])
 
@@ -58,6 +63,8 @@ function Root() {
       <Stack.Screen name="Chat" component={ChatScreen} options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="Briefing" component={BriefingScreen} options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="Reflection" component={ReflectionScreen} options={{ animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="FocusDisclosure" component={FocusDisclosureScreen} />
+      <Stack.Screen name="FocusGuard" component={FocusGuardScreen} />
     </Stack.Navigator>
   )
 }

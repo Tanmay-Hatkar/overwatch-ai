@@ -47,7 +47,9 @@ async function apiFetch(path, options = {}) {
           err.status = 401
           throw err
         }
-        throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+        const err = new Error(`HTTP ${response.status}: ${response.statusText}`)
+        err.status = response.status
+        throw err
       }
       if (response.status === 204) return null
       return await response.json()
@@ -143,6 +145,40 @@ export async function decideGoalWeek(id, decision) {
   return apiFetch(`/goals/${id}/week-decision${tzQuery()}`, {
     method: 'POST',
     body: JSON.stringify({ decision }),
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Focus rules (ADR-0029) — the plan the device guards, the user's
+// distraction targets, and outcome-only events. Detection stays on the
+// device: nothing here ever carries which app or site was open.
+// ---------------------------------------------------------------------------
+
+export async function getFocusToday(timezone = getDeviceTimezone()) {
+  return apiFetch(`/focus/today${tzQuery(timezone)}`)
+}
+
+export async function listFocusTargets() {
+  return apiFetch('/focus/targets')
+}
+
+/** kind: 'android_package' | 'web_domain'; value: a bare package id or domain. */
+export async function addFocusTarget({ kind, value }) {
+  return apiFetch('/focus/targets', {
+    method: 'POST',
+    body: JSON.stringify({ kind, value }),
+  })
+}
+
+export async function deleteFocusTarget(id) {
+  return apiFetch(`/focus/targets/${id}`, { method: 'DELETE' })
+}
+
+/** outcome: 'went_back' | 'moved' | 'snoozed' | 'dismissed'; occurred_at: ISO string. */
+export async function postFocusEvent({ block_id, outcome, occurred_at }) {
+  return apiFetch('/focus/events', {
+    method: 'POST',
+    body: JSON.stringify({ block_id, outcome, occurred_at }),
   })
 }
 

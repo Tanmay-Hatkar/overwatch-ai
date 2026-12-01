@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { getCurrentUser, logout as apiLogout, startGoogleLogin } from '../api'
+import { clearFocusPlan } from '../lib/focusGuard'
 
 /**
  * AuthContext — single source of truth for "who is signed in?"
@@ -40,6 +41,7 @@ export function AuthProvider({ children }) {
     } catch {
       // ignore — still clear local state even if the backend call fails
     }
+    await clearFocusPlan()
     setUser(null)
   }, [])
 

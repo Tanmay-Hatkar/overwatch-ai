@@ -37,6 +37,11 @@ import {
   getEveningReflection,
   createCommitment,
   updateCommitment,
+  getFocusToday,
+  listFocusTargets,
+  addFocusTarget,
+  deleteFocusTarget,
+  postFocusEvent,
 } from './api'
 
 function mockFetchOnce(body, { status = 200 } = {}) {
@@ -159,5 +164,58 @@ describe('api.js — commitments (timed blocks, ADR-0027)', () => {
     expect(url).toBe('https://api.test/commitments/c1')
     expect(options.method).toBe('PATCH')
     expect(JSON.parse(options.body)).toEqual({ duration_minutes: null, focus: false })
+  })
+})
+
+describe('api.js — focus rules (ADR-0029)', () => {
+  beforeEach(() => jest.clearAllMocks())
+
+  it('getFocusToday GETs /focus/today with the timezone', async () => {
+    mockFetchOnce({ blocks: [], targets: [] })
+    await getFocusToday('America/Toronto')
+    expect(global.fetch.mock.calls[0][0]).toBe('https://api.test/focus/today?timezone=America%2FToronto')
+  })
+
+  it('listFocusTargets GETs /focus/targets', async () => {
+    mockFetchOnce([])
+    await listFocusTargets()
+    expect(global.fetch.mock.calls[0][0]).toBe('https://api.test/focus/targets')
+  })
+
+  it('addFocusTarget POSTs exactly {kind, value}', async () => {
+    mockFetchOnce({ id: 't1' }, { status: 201 })
+    await addFocusTarget({ kind: 'android_package', value: 'com.instagram.android' })
+    const [url, options] = global.fetch.mock.calls[0]
+    expect(url).toBe('https://api.test/focus/targets')
+    expect(options.method).toBe('POST')
+    expect(JSON.parse(options.body)).toEqual({ kind: 'android_package', value: 'com.instagram.android' })
+  })
+
+  it('deleteFocusTarget DELETEs the target', async () => {
+    mockFetchOnce(null, { status: 204 })
+    await deleteFocusTarget('t1')
+    const [url, options] = global.fetch.mock.calls[0]
+    expect(url).toBe('https://api.test/focus/targets/t1')
+    expect(options.method).toBe('DELETE')
+  })
+
+  it('postFocusEvent sends the outcome and nothing else', async () => {
+    mockFetchOnce({ id: 'e1' }, { status: 201 })
+    await postFocusEvent({ block_id: 'b1', outcome: 'went_back', occurred_at: '2026-11-30T19:40:00.000Z' })
+    const [url, options] = global.fetch.mock.calls[0]
+    expect(url).toBe('https://api.test/focus/events')
+    expect(options.method).toBe('POST')
+    expect(JSON.parse(options.body)).toEqual({
+      block_id: 'b1',
+      outcome: 'went_back',
+      occurred_at: '2026-11-30T19:40:00.000Z',
+    })
+  })
+
+  it('HTTP errors carry their status so callers can tell retryable from rejected', async () => {
+    mockFetchOnce({ detail: 'nope' }, { status: 404 })
+    await expect(postFocusEvent({ block_id: 'b1', outcome: 'moved', occurred_at: 'x' })).rejects.toMatchObject({
+      status: 404,
+    })
   })
 })

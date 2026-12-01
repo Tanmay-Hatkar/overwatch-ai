@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Distraction guard (ADR-0030): the narrowest configuration that can tell
+     which app is in front. Window-state changes only; no window content, no
+     gestures, no key events, no other event types. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagDefault"
+    android:canRetrieveWindowContent="false"
+    android:canPerformGestures="false"
+    android:canRequestFilterKeyEvents="false"
+    android:notificationTimeout="300"
+    android:description="@string/focus_guard_service_description"
+    android:summary="@string/focus_guard_service_summary" />

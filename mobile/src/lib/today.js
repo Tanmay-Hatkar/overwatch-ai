@@ -76,11 +76,15 @@ function toBlock(commitment, now) {
 
 const byStart = (a, b) => a.start - b.start
 
+function isOnDay(span, now, midnight) {
+  return isSameDay(span.start, now) || (span.start < midnight && span.end > midnight)
+}
+
 /**
  * Bucket commitments for the Today screen.
  *
- * - `timeline`: every commitment (open or done) starting today, as blocks
- *   sorted by start time. Each block carries its phase so the screen can
+ * - `timeline`: every commitment (open or done) starting today, or running
+ *   past last midnight into today, as blocks sorted by start time. Each block carries its phase so the screen can
  *   mark what's in progress and what's slipped.
  * - `earlier`: open commitments from a previous day, oldest first —
  *   carried over, framed as "from earlier", never "overdue".
@@ -88,19 +92,22 @@ const byStart = (a, b) => a.start - b.start
  * - `later`: open commitments on a future day, soonest first.
  * - `done`: done commitments not already shown on today's timeline.
  *
+ * Commitments in any other status (e.g. abandoned) are left out.
+ *
  * @param {Array} commitments
  * @param {Date} now
  * @returns {{ timeline: Array, earlier: Array, untimed: Array, later: Array, done: Array }}
  */
 export function planToday(commitments, now = new Date()) {
   const plan = { timeline: [], earlier: [], untimed: [], later: [], done: [] }
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate())
   for (const c of commitments) {
-    const isDone = c.status === 'done'
-    const start = c.due_at ? new Date(c.due_at) : null
-    if (start && isSameDay(start, now)) plan.timeline.push(toBlock(c, now))
-    else if (isDone) plan.done.push(c)
-    else if (!start) plan.untimed.push(c)
-    else if (start < now) plan.earlier.push(c)
+    if (c.status !== 'open' && c.status !== 'done') continue
+    const span = blockSpan(c)
+    if (span && isOnDay(span, now, midnight)) plan.timeline.push(toBlock(c, now))
+    else if (c.status === 'done') plan.done.push(c)
+    else if (!span) plan.untimed.push(c)
+    else if (span.start < now) plan.earlier.push(c)
     else plan.later.push(c)
   }
   plan.timeline.sort(byStart)
@@ -119,7 +126,7 @@ export function planToday(commitments, now = new Date()) {
  * @returns {number} insertion index, or -1 for no line
  */
 export function nowMarkerIndex(timeline) {
-  if (timeline.some((b) => b.phase === 'now' && b.commitment.status !== 'done')) return -1
+  if (timeline.some((b) => b.phase === 'now' && b.commitment.status === 'open')) return -1
   const next = timeline.findIndex((b) => b.phase === 'later')
   return next === -1 ? timeline.length : next
 }

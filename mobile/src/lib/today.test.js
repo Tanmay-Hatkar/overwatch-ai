@@ -87,6 +87,33 @@ describe('planToday', () => {
     expect(plan.timeline).toEqual([])
   })
 
+  it('leaves out commitments the user abandoned', () => {
+    const plan = planToday(
+      [
+        c('dropped-untimed', { status: 'abandoned' }),
+        c('dropped-yesterday', { status: 'abandoned', due_at: at(9, 0, -1) }),
+        c('dropped-now', { status: 'abandoned', due_at: at(13), duration_minutes: 120 }),
+        c('dropped-tomorrow', { status: 'abandoned', due_at: at(9, 0, 1) }),
+      ],
+      NOW,
+    )
+    expect(plan).toEqual({ timeline: [], earlier: [], untimed: [], later: [], done: [] })
+  })
+
+  it('puts a block that ran past midnight on today\'s timeline as in progress', () => {
+    const justAfterMidnight = new Date(2026, 9, 9, 0, 10)
+    const plan = planToday([c('late', { due_at: at(23, 30, -1), duration_minutes: 60 })], justAfterMidnight)
+    expect(ids(plan.timeline)).toEqual(['late'])
+    expect(plan.timeline[0].phase).toBe('now')
+    expect(plan.earlier).toEqual([])
+  })
+
+  it('keeps a block that ended exactly at midnight in earlier', () => {
+    const plan = planToday([c('ended', { due_at: at(23, 0, -1), duration_minutes: 60 })], NOW)
+    expect(ids(plan.earlier)).toEqual(['ended'])
+    expect(plan.timeline).toEqual([])
+  })
+
   it('returns empty buckets for no commitments', () => {
     expect(planToday([], NOW)).toEqual({ timeline: [], earlier: [], untimed: [], later: [], done: [] })
   })
@@ -169,6 +196,10 @@ describe('nowMarkerIndex', () => {
 
   it('is -1 while an open block is in progress', () => {
     expect(nowMarkerIndex([b('past'), b('now'), b('later')])).toBe(-1)
+  })
+
+  it('shows the line when the running block is not open', () => {
+    expect(nowMarkerIndex([b('now', 'abandoned'), b('later')])).toBe(1)
   })
 
   it('still shows the line when the running block is already done', () => {

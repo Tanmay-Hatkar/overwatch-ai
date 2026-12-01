@@ -83,9 +83,7 @@ def _discover_migrations() -> list[tuple[str, Path]]:
         # Filename pattern: NNN_description.sql
         prefix = path.stem.split("_", 1)[0]
         if not prefix.isdigit():
-            raise ValueError(
-                f"Migration filename must start with a numeric prefix: {path.name}"
-            )
+            raise ValueError(f"Migration filename must start with a numeric prefix: {path.name}")
         discovered.append((prefix, path))
     return discovered
 

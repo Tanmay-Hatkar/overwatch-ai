@@ -20,31 +20,26 @@ SYSTEM_PROMPT = (
     "Reply with ONLY valid JSON. No markdown, no explanation, no extra text.\n"
     "\n"
     "Format:\n"
-    "{\"reminder_phrase\": \"...\"}\n"
+    '{"reminder_phrase": "..."}\n'
     "\n"
     "Rules:\n"
     "- This is what the user hears/reads AT reminder time — it must sound like a "
     "considerate person recalling what they said, not a robot echoing a task name.\n"
     "- If a due time is given: reference it and frame it as a question, e.g. "
-    "\"You said you'd start interview prep at 2:30 — starting?\"\n"
+    '"You said you\'d start interview prep at 2:30 — starting?"\n'
     "- If no due time is given: frame it as a check-in without a time, e.g. "
     "\"You said you'd hit today's gym session — did it happen?\"\n"
-    "- Always start from \"You said you'd\" (or a natural equivalent) — this is "
+    '- Always start from "You said you\'d" (or a natural equivalent) — this is '
     "recall, never a command or a judgment.\n"
     "- Concise: trim to ≤120 characters if needed.\n"
     "\n"
     "Examples:\n"
     "\n"
-    "Commitment text: \"Call mom\"; due_at: \"2026-05-17T15:00:00\"\n"
-    "Output: {\"reminder_phrase\": \"You said you'd call mom at 3pm — calling now?\"}\n"
+    'Commitment text: "Call mom"; due_at: "2026-05-17T15:00:00"\n'
+    'Output: {"reminder_phrase": "You said you\'d call mom at 3pm — calling now?"}\n'
     "\n"
-    "Commitment text: \"Hit the gym\"; due_at: null\n"
-    "Output: {\"reminder_phrase\": \"You said you'd hit today's gym session — did it happen?\"}\n"
+    'Commitment text: "Hit the gym"; due_at: null\n'
+    'Output: {"reminder_phrase": "You said you\'d hit today\'s gym session — did it happen?"}\n'
 )
 
-USER_TEMPLATE = (
-    "Commitment text: \"{text}\"\n"
-    "due_at: {due_at}\n"
-    "\n"
-    "Return JSON only."
-)
+USER_TEMPLATE = 'Commitment text: "{text}"\ndue_at: {due_at}\n\nReturn JSON only.'

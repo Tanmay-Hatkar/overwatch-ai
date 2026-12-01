@@ -48,7 +48,7 @@ CASES_PATH = Path(__file__).parent / "cases.yaml"
 
 _JUDGE_SYSTEM_PROMPT = (
     "You are grading whether a reminder phrase meets a rubric. Reply with "
-    "ONLY valid JSON: {\"pass\": true|false, \"reason\": \"...\"}. Be strict "
+    'ONLY valid JSON: {"pass": true|false, "reason": "..."}. Be strict '
     "but fair -- the phrase does not need to match any exact wording, only "
     "the spirit of the rubric."
 )
@@ -140,9 +140,7 @@ def judge_reminder_phrase(rubric: str, message: str, phrase: str | None) -> tupl
         f"Reminder phrase to grade: {phrase!r}\n\n"
         "Reply with JSON only."
     )
-    raw = call_llm(
-        system_prompt=_JUDGE_SYSTEM_PROMPT, user_prompt=user_prompt, temperature=0.0
-    )
+    raw = call_llm(system_prompt=_JUDGE_SYSTEM_PROMPT, user_prompt=user_prompt, temperature=0.0)
     if raw is None:
         return False, "judge LLM unavailable"
     try:

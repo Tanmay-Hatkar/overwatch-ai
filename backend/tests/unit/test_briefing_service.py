@@ -10,8 +10,8 @@ The LLM is mocked at the import site in briefing_service. Tests cover:
 """
 
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4
 from unittest.mock import patch
+from uuid import uuid4
 
 import pytest
 
@@ -77,7 +77,9 @@ def _today_at(hour: int) -> datetime:
     against the caller's timezone (UTC when none is passed, as here), so a
     naive/local-date fixture would silently disagree with it on any
     non-UTC machine (see ADR-0023's timezone-bucketing follow-up)."""
-    return datetime.combine(datetime.now(UTC).date(), datetime.min.time().replace(hour=hour), tzinfo=UTC)
+    return datetime.combine(
+        datetime.now(UTC).date(), datetime.min.time().replace(hour=hour), tzinfo=UTC
+    )
 
 
 def test_buckets_today_commitments(

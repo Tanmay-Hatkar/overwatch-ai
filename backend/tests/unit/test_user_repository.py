@@ -4,7 +4,7 @@ test_user_repository.py — Unit tests for UserRepository.
 Covers all five public methods + the row -> response mapping.
 """
 
-from datetime import UTC, datetime
+from datetime import datetime
 from uuid import uuid4
 
 import pytest
@@ -76,9 +76,7 @@ def test_update_last_login_advances_timestamp(user_repo: UserRepository) -> None
 
 def test_update_profile_changes_name_and_picture(user_repo: UserRepository) -> None:
     """Name + picture can be refreshed from Google; email is not touched."""
-    user = user_repo.create(
-        "g3", "eve@example.com", "Eve Old", "https://example.com/old.png"
-    )
+    user = user_repo.create("g3", "eve@example.com", "Eve Old", "https://example.com/old.png")
     user_repo.update_profile(user.id, name="Eve New", picture="https://example.com/new.png")
 
     refreshed = user_repo.get_by_id(user.id)

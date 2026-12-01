@@ -92,7 +92,9 @@ def test_add_goal_without_text_falls_back(chat: ChatService, test_user: UserResp
 def test_log_goal_adds_progress(
     chat: ChatService, goal_service: GoalService, test_user: UserResponse
 ) -> None:
-    g = goal_service.create(test_user.id, GoalCreate(text="Job applications", target_count=10), UTC_TZ)
+    g = goal_service.create(
+        test_user.id, GoalCreate(text="Job applications", target_count=10), UTC_TZ
+    )
     fake = _llm("log_goal", target_goal_id=str(g.id), amount=2)
     with patch(LLM_PATCH, return_value=fake):
         response = _say(chat, test_user, "applied to 2 more")
@@ -133,7 +135,9 @@ def test_goal_intent_without_goal_service_is_honest(
 def test_prompt_lists_goals_with_progress(
     chat: ChatService, goal_service: GoalService, test_user: UserResponse
 ) -> None:
-    g = goal_service.create(test_user.id, GoalCreate(text="Job applications", target_count=10), UTC_TZ)
+    g = goal_service.create(
+        test_user.id, GoalCreate(text="Job applications", target_count=10), UTC_TZ
+    )
     goal_service.log(test_user.id, g.id, 3, UTC_TZ)
     with patch(LLM_PATCH, return_value=_llm("general")) as mock_llm:
         _say(chat, test_user, "how am I doing?")

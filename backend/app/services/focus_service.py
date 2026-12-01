@@ -146,5 +146,7 @@ class FocusService:
             raise FutureEventError("occurred_at is in the future")
         if self._commitments.get(user_id, payload.block_id) is None:
             return None
-        logger.info("Focus event %s on block %s (user %s)", payload.outcome.value, payload.block_id, user_id)
+        logger.info(
+            "Focus event %s on block %s (user %s)", payload.outcome.value, payload.block_id, user_id
+        )
         return self._focus.create_event(user_id, payload.block_id, payload.outcome, occurred_at)

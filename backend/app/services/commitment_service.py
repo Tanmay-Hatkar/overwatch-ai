@@ -88,9 +88,7 @@ class CommitmentService:
                     if existing.due_at is not None
                     else None
                 )
-                logger.info(
-                    "Recurring commitment %s rolled forward to %s", commitment_id, next_due
-                )
+                logger.info("Recurring commitment %s rolled forward to %s", commitment_id, next_due)
                 rolled = self._repo.update(
                     user_id,
                     commitment_id,

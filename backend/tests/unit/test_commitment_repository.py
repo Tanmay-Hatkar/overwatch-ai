@@ -17,9 +17,7 @@ from app.repositories.commitment_repository import CommitmentRepository
 UID = uuid4()  # the owner for these tests
 
 
-def _backdate_updated_at(
-    db_connection: sqlite3.Connection, commitment_id, hours_ago: int
-) -> None:
+def _backdate_updated_at(db_connection: sqlite3.Connection, commitment_id, hours_ago: int) -> None:
     """Test helper: rewrite a commitment's updated_at into the past, so it
     reads as dormant without waiting for real time to pass."""
     backdated = (datetime.now(UTC) - timedelta(hours=hours_ago)).isoformat()

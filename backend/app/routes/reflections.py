@@ -78,4 +78,4 @@ def get_today_reflection(
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=f"Could not generate reflection: {e}",
-        )
+        ) from e

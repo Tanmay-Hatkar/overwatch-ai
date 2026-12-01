@@ -27,9 +27,7 @@ class BriefingRepository:
         ).fetchone()
         return self._row_to_response(row) if row is not None else None
 
-    def save(
-        self, user_id: UUID, briefing: BriefingResponse, day: date
-    ) -> BriefingResponse:
+    def save(self, user_id: UUID, briefing: BriefingResponse, day: date) -> BriefingResponse:
         """Upsert a briefing for this user + date."""
         self._conn.execute(
             """

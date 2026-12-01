@@ -87,7 +87,9 @@ def test_add_and_list_targets(focus: FocusService, test_user: UserResponse) -> N
     focus.add_target(test_user.id, _web("youtube.com"))
     focus.add_target(
         test_user.id,
-        DistractionTargetCreate(kind=DistractionKind.ANDROID_PACKAGE, value="com.instagram.android"),
+        DistractionTargetCreate(
+            kind=DistractionKind.ANDROID_PACKAGE, value="com.instagram.android"
+        ),
     )
     listed = focus.list_targets(test_user.id)
     assert [(t.kind, t.value) for t in listed] == [
@@ -108,7 +110,8 @@ def test_duplicate_target_after_normalization_rejected(
 def test_same_value_different_kind_allowed(focus: FocusService, test_user: UserResponse) -> None:
     focus.add_target(test_user.id, _web("reddit.com"))
     focus.add_target(
-        test_user.id, DistractionTargetCreate(kind=DistractionKind.ANDROID_PACKAGE, value="reddit.com")
+        test_user.id,
+        DistractionTargetCreate(kind=DistractionKind.ANDROID_PACKAGE, value="reddit.com"),
     )
     assert len(focus.list_targets(test_user.id)) == 2
 
@@ -159,7 +162,10 @@ def test_today_returns_guarded_blocks_and_targets(
 
 
 def test_today_uses_the_users_local_date(
-    focus: FocusService, commitments: CommitmentRepository, test_user: UserResponse, clock: type[FakeClock]
+    focus: FocusService,
+    commitments: CommitmentRepository,
+    test_user: UserResponse,
+    clock: type[FakeClock],
 ) -> None:
     # 03:00 UTC Dec 1 is still Nov 30 (22:00) in Toronto. The block runs
     # 22:00-23:30 UTC Nov 30: today in Toronto, yesterday in UTC.

@@ -27,9 +27,7 @@ class ReflectionRepository:
         ).fetchone()
         return self._row_to_response(row) if row is not None else None
 
-    def save(
-        self, user_id: UUID, reflection: ReflectionResponse, day: date
-    ) -> ReflectionResponse:
+    def save(self, user_id: UUID, reflection: ReflectionResponse, day: date) -> ReflectionResponse:
         """Upsert a reflection for this user + date."""
         self._conn.execute(
             """

@@ -127,9 +127,7 @@ class StaleCheckScheduler:
                     continue
 
                 for commitment in candidates:
-                    self._ask_about_one(
-                        commitment_service, conversation_repo, user_id, commitment
-                    )
+                    self._ask_about_one(commitment_service, conversation_repo, user_id, commitment)
 
             self._is_first_tick = False
         finally:
@@ -147,7 +145,8 @@ class StaleCheckScheduler:
         logger.info(
             "StaleCheckScheduler first tick: silently marked %d pre-existing "
             "dormant items for user %s",
-            len(candidates), user_id,
+            len(candidates),
+            user_id,
         )
 
     def _ask_about_one(
@@ -172,5 +171,6 @@ class StaleCheckScheduler:
         commitment_service.mark_stale_check_sent(user_id, commitment.id)
         logger.info(
             "StaleCheckScheduler: asked about '%s' (user %s)",
-            commitment.text[:40], user_id,
+            commitment.text[:40],
+            user_id,
         )

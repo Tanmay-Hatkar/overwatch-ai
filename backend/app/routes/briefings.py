@@ -81,4 +81,4 @@ def get_today_briefing(
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=f"Could not generate briefing: {e}",
-        )
+        ) from e

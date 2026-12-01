@@ -67,7 +67,7 @@ def parse_commitment(
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=f"Could not parse commitment: {e}",
-        )
+        ) from e
 
 
 @router.get("", response_model=list[CommitmentResponse])

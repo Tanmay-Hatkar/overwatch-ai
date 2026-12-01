@@ -7,9 +7,9 @@ robustness, error paths, and that add_commitment actually creates a row.
 """
 
 import json
-from uuid import uuid4
 from datetime import UTC, date, datetime, timedelta
 from unittest.mock import patch
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -170,9 +170,7 @@ def test_add_commitment_clamps_a_past_due_at_to_now(chat_service: ChatService) -
     assert before <= result.commitment.due_at <= after  # clamped to "now", not the past value
 
 
-def test_multi_add_creates_all_items(
-    chat_service: ChatService, service: CommitmentService
-) -> None:
+def test_multi_add_creates_all_items(chat_service: ChatService, service: CommitmentService) -> None:
     """When the LLM returns `items`, every commitment is created."""
     fake = _llm_response(
         "add_commitment",
@@ -282,9 +280,7 @@ def test_invalid_timezone_falls_back_gracefully(chat_service: ChatService) -> No
     """A garbage timezone name doesn't crash — falls back to UTC."""
     fake = _llm_response("general", reply="Hey.")
     with patch(LLM_PATCH, return_value=fake):
-        result = chat_service.handle(
-            UID, ChatRequest(message="hi", timezone="Not/AReal_Zone")
-        )
+        result = chat_service.handle(UID, ChatRequest(message="hi", timezone="Not/AReal_Zone"))
 
     assert result.intent == "general"  # handled without error
 
@@ -321,8 +317,8 @@ def test_clarify_intent_creates_nothing(
 
     assert result.intent == "clarify"
     assert result.commitment is None
-    assert "?" in result.reply           # it's a question
-    assert service.list(UID) == []       # nothing junk was created
+    assert "?" in result.reply  # it's a question
+    assert service.list(UID) == []  # nothing junk was created
 
 
 def test_clarify_passes_through_kind_and_options_for_chip_rendering(
@@ -409,7 +405,8 @@ def test_modify_commitment_updates_due_at_and_regenerates_reminder_phrase(
     """The core case: reschedule via chat, reminder_phrase regenerated in
     the same call so it doesn't go stale relative to the new time."""
     c = service.create(
-        UID, CommitmentCreate(text="Finish the deck", due_at=datetime(2026, 5, 12, 15, 0, tzinfo=UTC))
+        UID,
+        CommitmentCreate(text="Finish the deck", due_at=datetime(2026, 5, 12, 15, 0, tzinfo=UTC)),
     )
     new_due_str = f"{_future_date()}T17:00:00"
     fake = _llm_response(
@@ -433,7 +430,10 @@ def test_modify_commitment_updates_due_at_and_regenerates_reminder_phrase(
     assert result.intent == "modify_commitment"
     assert result.commitment.id == c.id
     assert result.commitment.due_at.astimezone(UTC).hour == expected_utc_hour
-    assert result.commitment.reminder_phrase == "You said you'd finish the deck by 5pm tomorrow — done?"
+    assert (
+        result.commitment.reminder_phrase
+        == "You said you'd finish the deck by 5pm tomorrow — done?"
+    )
     # Untouched fields stay untouched.
     assert result.commitment.text == "Finish the deck"
 
@@ -443,7 +443,9 @@ def test_modify_commitment_only_touches_fields_the_llm_returned(
 ) -> None:
     """Changing recurrence alone must not clobber text/due_at."""
     due = datetime(2026, 5, 12, 9, 0, tzinfo=UTC)
-    c = service.create(UID, CommitmentCreate(text="Hit the gym", due_at=due, recurrence=Recurrence.WEEKLY))
+    c = service.create(
+        UID, CommitmentCreate(text="Hit the gym", due_at=due, recurrence=Recurrence.WEEKLY)
+    )
     fake = _llm_response(
         "modify_commitment",
         target_commitment_id=str(c.id),
@@ -597,7 +599,9 @@ def test_query_intent_buckets_today_by_user_timezone_not_utc(
 
     ny = ZoneInfo("America/New_York")
     eleven_pm_ny_today = datetime.now(ny).replace(hour=23, minute=0, second=0, microsecond=0)
-    service.create(UID, CommitmentCreate(text="Late call", due_at=eleven_pm_ny_today.astimezone(UTC)))
+    service.create(
+        UID, CommitmentCreate(text="Late call", due_at=eleven_pm_ny_today.astimezone(UTC))
+    )
 
     fake = _llm_response("query", reply="checked.")
     with patch(LLM_PATCH, return_value=fake) as mock:
@@ -655,11 +659,7 @@ def test_history_is_injected_into_prompt(chat_service: ChatService) -> None:
 
 def test_strips_markdown_code_fences(chat_service: ChatService) -> None:
     """LLM wrapping JSON in ```json ... ``` is tolerated."""
-    fake = (
-        '```json\n'
-        + _llm_response("general", reply="Hi.")
-        + '\n```'
-    )
+    fake = "```json\n" + _llm_response("general", reply="Hi.") + "\n```"
     with patch(LLM_PATCH, return_value=fake):
         result = chat_service.handle(UID, ChatRequest(message="hi"))
     assert result.reply == "Hi."
@@ -693,9 +693,7 @@ def test_raises_on_missing_required_fields(chat_service: ChatService) -> None:
 
 def test_raises_on_invalid_intent_value(chat_service: ChatService) -> None:
     """An intent value outside the allowed set → ChatError (Pydantic validation)."""
-    fake = json.dumps(
-        {"intent": "delete_my_account", "text": None, "due_at": None, "reply": "no"}
-    )
+    fake = json.dumps({"intent": "delete_my_account", "text": None, "due_at": None, "reply": "no"})
     with patch(LLM_PATCH, return_value=fake):
         with pytest.raises(ChatError):
             chat_service.handle(UID, ChatRequest(message="hi"))
@@ -815,7 +813,10 @@ def test_pending_check_reschedule_without_new_time_stays_pending(
         result = chat_service.handle(UID, ChatRequest(message="gonna move it but not sure when"))
 
     assert service.get(UID, c.id).due_at is None
-    assert result.reply == "No problem — want to pick a new time, or should I just call it done for now?"
+    assert (
+        result.reply
+        == "No problem — want to pick a new time, or should I just call it done for now?"
+    )
     # Still pending — deferred, not resolved.
     pending_ids = [p.id for p in service.list_pending_stale_checks(UID)]
     assert c.id in pending_ids

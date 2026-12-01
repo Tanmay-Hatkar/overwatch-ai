@@ -105,8 +105,7 @@ class CommitmentParserService:
     def _build_user_prompt(self, message: str, user_tz: ZoneInfo) -> str:
         """Inject the user's local now + a 14-day lookup table into the user prompt."""
         today = datetime.now(user_tz)
-        day_names = ["Monday", "Tuesday", "Wednesday", "Thursday",
-                     "Friday", "Saturday", "Sunday"]
+        day_names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
         today_name = day_names[today.weekday()]
 
         # Current local clock time, e.g. "4:42 PM" — lets the LLM resolve

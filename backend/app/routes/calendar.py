@@ -78,9 +78,7 @@ def get_calendar_service() -> CalendarService:
 # ---------------------------------------------------------------------------
 
 
-def _build_user_calendar_service(
-    user: UserResponse, conn: sqlite3.Connection
-) -> CalendarService:
+def _build_user_calendar_service(user: UserResponse, conn: sqlite3.Connection) -> CalendarService:
     """
     Build a CalendarService for one user from their stored Google token.
 
@@ -92,6 +90,7 @@ def _build_user_calendar_service(
     row = repo.get(user.id)
 
     if row is not None:
+
         def on_refresh(creds) -> None:
             try:
                 repo.upsert(

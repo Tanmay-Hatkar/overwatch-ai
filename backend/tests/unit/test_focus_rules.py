@@ -107,7 +107,9 @@ TOMORROW = DAY + timedelta(days=1)
         ),
         (
             "daily late block: yesterday's spill-over plus today's",
-            _commitment(_local(DAY - timedelta(days=3), 23), duration=120, recurrence=Recurrence.DAILY),
+            _commitment(
+                _local(DAY - timedelta(days=3), 23), duration=120, recurrence=Recurrence.DAILY
+            ),
             [_local(YESTERDAY, 23), _local(DAY, 23)],
         ),
         (

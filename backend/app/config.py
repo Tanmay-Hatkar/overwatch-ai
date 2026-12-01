@@ -36,14 +36,20 @@ class Settings(BaseSettings):
         description="Comma-separated model-id prefixes that accept reasoning_effort",
     )
 
-    ollama_base_url: str = Field(default="http://localhost:11434", description="Ollama HTTP base URL")
+    ollama_base_url: str = Field(
+        default="http://localhost:11434", description="Ollama HTTP base URL"
+    )
     ollama_model: str = Field(default="llama3.2", description="Ollama model identifier")
 
     # =========================================================================
     # LLM behavior
     # =========================================================================
-    llm_temperature: float = Field(default=0.7, description="Default temperature for creative tasks")
-    llm_intent_temperature: float = Field(default=0.0, description="Temperature for structured output")
+    llm_temperature: float = Field(
+        default=0.7, description="Default temperature for creative tasks"
+    )
+    llm_intent_temperature: float = Field(
+        default=0.0, description="Temperature for structured output"
+    )
     llm_max_tokens: int = Field(default=500, description="Maximum tokens per response")
 
     # =========================================================================
@@ -179,11 +185,7 @@ def allowed_google_email_list() -> list[str]:
     Empty list means "no allowlist" — anyone with a Google account can sign in.
     Non-empty list means "only these exact emails can sign in."
     """
-    return [
-        e.strip().lower()
-        for e in settings.allowed_google_emails.split(",")
-        if e.strip()
-    ]
+    return [e.strip().lower() for e in settings.allowed_google_emails.split(",") if e.strip()]
 
 
 def is_email_allowed(email: str) -> bool:

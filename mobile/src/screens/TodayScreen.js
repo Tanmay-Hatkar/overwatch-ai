@@ -19,39 +19,42 @@ import {
   updateCommitment,
 } from '../api'
 import { useAuth } from '../contexts/AuthContext'
-import { sectionizeCommitments } from '../lib/sections'
-import { firstNameOf, greetingFor, pickUpNext } from '../lib/focus'
-import { colorForSection } from '../lib/sectionColor'
+import { firstNameOf, greetingFor } from '../lib/focus'
+import { pickNowNext, planToday, todaySections } from '../lib/today'
+import { useNow } from '../lib/useNow'
 import { syncCommitmentReminders } from '../lib/notifications'
 import { reconcileRingAlarms } from '../lib/ringAlarm'
 import TodoItem from '../components/TodoItem'
-import UpNextCard from '../components/UpNextCard'
-import WeeklyGoals from '../components/WeeklyGoals'
-import GoalModal from '../components/GoalModal'
-import { useWeeklyGoals } from '../lib/useWeeklyGoals'
+import TimelineBlock, { NowLine } from '../components/TimelineBlock'
+import NowNextCard from '../components/NowNextCard'
 import AddEditTodoModal from '../components/AddEditTodoModal'
 import ConfirmModal from '../components/ConfirmModal'
 import { color, font, radius, spacing } from '../theme'
 
-// Display titles for sectionizeCommitments()'s buckets. "Overdue" is the
-// internal bucket name; on screen it's framed as a neutral fact, not a
-// failure (PRD §5 principle 3).
-const SECTION_TITLES = { Overdue: 'From earlier' }
-
-export default function TodoListScreen({ navigation }) {
+/**
+ * TodayScreen — the home screen: planning this one day (ADR-0028).
+ *
+ * Top to bottom: the Now/Next card (the block in progress, or the next
+ * one), today's timeline of timed blocks, untimed todos for today, then
+ * what's carried over from earlier days, what's coming up, and what's
+ * done. Bucketing and Now/Next selection are pure (lib/today.js); this
+ * screen only fetches, renders, and wires actions.
+ *
+ * Carried-over items read "from earlier" in amber, never "overdue" in red
+ * (ADR-0025, PRD §5 principle 3). Weekly goals live on their own screen,
+ * one tap away in the header.
+ */
+export default function TodayScreen({ navigation }) {
   const { user, logout } = useAuth()
   const insets = useSafeAreaInsets()
+  const now = useNow()
   const [commitments, setCommitments] = useState([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [modalVisible, setModalVisible] = useState(false)
   const [editing, setEditing] = useState(null) // commitment being edited, or null for "new"
-  const [activeSection, setActiveSection] = useState(null) // null = "All"
   const [pendingDelete, setPendingDelete] = useState(null) // commitment awaiting delete confirmation
   const [signOutVisible, setSignOutVisible] = useState(false)
-  const weekly = useWeeklyGoals()
-  const [goalSheet, setGoalSheet] = useState(null) // { goal } — goal null = new; null = closed
-  const [pendingGoalDelete, setPendingGoalDelete] = useState(null)
 
   const load = useCallback(async () => {
     try {
@@ -71,28 +74,15 @@ export default function TodoListScreen({ navigation }) {
 
   // Refetch every time this screen regains focus, not just on mount --
   // commitments created via ChatScreen need to show up on the way back.
-  const loadGoals = weekly.load
   useFocusEffect(
     useCallback(() => {
       load()
-      loadGoals()
-    }, [load, loadGoals]),
+    }, [load]),
   )
 
   async function handleRefresh() {
     setRefreshing(true)
-    await Promise.all([load(), loadGoals()])
-  }
-
-  async function handleGoalSave(fields) {
-    const existing = goalSheet?.goal ?? null
-    setGoalSheet(null)
-    await weekly.save(existing, fields)
-  }
-
-  function handleGoalDelete(goal) {
-    setGoalSheet(null)
-    setPendingGoalDelete(goal)
+    await load()
   }
 
   async function handleToggle(commitment) {
@@ -154,26 +144,11 @@ export default function TodoListScreen({ navigation }) {
     }
   }
 
-  // Sections are user-defined and secondary to the date grouping below — a
-  // filter row, not a restructure. Derived from whatever's in use so far,
-  // not a fixed list; reused/created per-todo in AddEditTodoModal.
-  const knownSections = useMemo(() => {
-    const set = new Set(commitments.map((c) => c.group_name).filter(Boolean))
-    return Array.from(set).sort()
-  }, [commitments])
-
-  const bySection = activeSection
-    ? commitments.filter((c) => c.group_name === activeSection)
-    : commitments
-  const open = bySection.filter((c) => c.status === 'open')
-  const done = bySection.filter((c) => c.status === 'done')
-  const sections = sectionizeCommitments(open)
-  if (done.length > 0) sections.push({ title: 'Done', data: done })
+  const sections = useMemo(() => todaySections(planToday(commitments, now)), [commitments, now])
+  const focus = pickNowNext(commitments, now)
 
   const firstName = firstNameOf(user)
   const initial = (firstName || '?').charAt(0).toUpperCase()
-  const now = new Date()
-  const focus = activeSection ? null : pickUpNext(commitments, now)
   const today = now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })
 
   if (loading) {
@@ -184,42 +159,11 @@ export default function TodoListScreen({ navigation }) {
     )
   }
 
-  const listHeader = (
-    <View>
-      {focus && (
-        <UpNextCard
-          focus={focus}
-          now={now}
-          onDone={handleDone}
-          onMove={openEdit}
-          onTalk={() => navigation.navigate('Chat')}
-        />
-      )}
-      {!activeSection && (
-        <WeeklyGoals
-          goals={weekly.goals}
-          onLog={weekly.log}
-          onOpen={(goal) => setGoalSheet({ goal })}
-          onDecide={weekly.decide}
-          onAdd={() => setGoalSheet({ goal: null })}
-        />
-      )}
-      {knownSections.length > 0 && (
-        <View style={styles.chipRow}>
-          <SectionChip label="All" active={activeSection === null} onPress={() => setActiveSection(null)} />
-          {knownSections.map((name) => (
-            <SectionChip
-              key={name}
-              label={name}
-              dotColor={colorForSection(name)}
-              active={activeSection === name}
-              onPress={() => setActiveSection(name)}
-            />
-          ))}
-        </View>
-      )}
-    </View>
-  )
+  function renderItem({ item }) {
+    if (item.kind === 'now-line') return <NowLine now={now} />
+    if (item.kind === 'block') return <TimelineBlock block={item.block} onToggle={handleToggle} onPress={openEdit} />
+    return <TodoItem commitment={item.commitment} onToggle={handleToggle} onPress={openEdit} />
+  }
 
   return (
     <View style={styles.container}>
@@ -233,6 +177,7 @@ export default function TodoListScreen({ navigation }) {
         </View>
         <View style={styles.headerActions}>
           <HeaderIcon icon="partly-sunny-outline" label="Morning brief" onPress={() => navigation.navigate('Briefing')} />
+          <HeaderIcon icon="repeat" label="Weekly goals" onPress={() => navigation.navigate('Goals')} />
           <HeaderIcon icon="moon-outline" label="Evening reflection" onPress={() => navigation.navigate('Reflection')} />
           <Pressable
             style={({ pressed }) => [styles.avatar, pressed && styles.pressed]}
@@ -248,14 +193,24 @@ export default function TodoListScreen({ navigation }) {
 
       <SectionList
         sections={sections}
-        keyExtractor={(item) => item.id}
-        ListHeaderComponent={listHeader}
+        keyExtractor={(item) => item.key}
+        ListHeaderComponent={
+          focus && (
+            <NowNextCard
+              focus={focus}
+              now={now}
+              onDone={handleDone}
+              onMove={openEdit}
+              onTalk={() => navigation.navigate('Chat')}
+            />
+          )
+        }
         stickySectionHeadersEnabled={false}
-        renderItem={({ item }) => <TodoItem commitment={item} onToggle={handleToggle} onPress={openEdit} />}
+        renderItem={renderItem}
         renderSectionHeader={({ section }) => (
           <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionHeader}>{SECTION_TITLES[section.title] || section.title}</Text>
-            <Text style={styles.sectionCount}>{section.data.length}</Text>
+            <Text style={styles.sectionHeader}>{section.title}</Text>
+            <Text style={styles.sectionCount}>{section.count}</Text>
           </View>
         )}
         contentContainerStyle={[styles.listContent, { paddingBottom: 110 + insets.bottom }]}
@@ -296,7 +251,6 @@ export default function TodoListScreen({ navigation }) {
       <AddEditTodoModal
         visible={modalVisible}
         initial={editing}
-        knownSections={knownSections}
         onSave={handleSave}
         onCancel={() => setModalVisible(false)}
         onDelete={handleDelete}
@@ -312,32 +266,6 @@ export default function TodoListScreen({ navigation }) {
         onCancel={() => setPendingDelete(null)}
       />
 
-      <GoalModal
-        visible={!!goalSheet}
-        initial={goalSheet?.goal ?? null}
-        onSave={handleGoalSave}
-        onCancel={() => setGoalSheet(null)}
-        onUndo={(goal) => {
-          setGoalSheet(null)
-          weekly.undo(goal)
-        }}
-        onDelete={handleGoalDelete}
-      />
-
-      <ConfirmModal
-        visible={!!pendingGoalDelete}
-        title="Delete goal?"
-        message={pendingGoalDelete?.text}
-        confirmLabel="Delete"
-        destructive
-        onConfirm={() => {
-          const goal = pendingGoalDelete
-          setPendingGoalDelete(null)
-          if (goal) weekly.remove(goal)
-        }}
-        onCancel={() => setPendingGoalDelete(null)}
-      />
-
       <ConfirmModal
         visible={signOutVisible}
         title="Signed in"
@@ -351,21 +279,6 @@ export default function TodoListScreen({ navigation }) {
         onCancel={() => setSignOutVisible(false)}
       />
     </View>
-  )
-}
-
-function SectionChip({ label, active, onPress, dotColor }) {
-  return (
-    <Pressable
-      style={[styles.chip, active && styles.chipActive]}
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityState={{ selected: active }}
-      accessibilityLabel={`Show ${label}`}
-    >
-      {dotColor && <View style={[styles.chipDot, { backgroundColor: dotColor }]} />}
-      <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
-    </Pressable>
   )
 }
 
@@ -424,21 +337,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   avatarText: { color: '#fed7aa', fontSize: font.lg, fontWeight: '800' },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.lg },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.md + 2,
-    paddingVertical: spacing.sm - 1,
-    borderRadius: radius.pill,
-    backgroundColor: color.surface,
-    borderWidth: 1,
-    borderColor: color.border,
-  },
-  chipActive: { backgroundColor: color.textPrimary, borderColor: color.textPrimary },
-  chipDot: { width: 7, height: 7, borderRadius: radius.pill, marginRight: spacing.xs + 2 },
-  chipText: { color: color.textSecondary, fontSize: font.sm + 1, fontWeight: '600' },
-  chipTextActive: { color: color.background },
   sectionHeaderRow: {
     flexDirection: 'row',
     alignItems: 'baseline',

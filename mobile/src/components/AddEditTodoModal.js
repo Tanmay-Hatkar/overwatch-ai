@@ -14,7 +14,6 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import DateTimePicker from '@react-native-community/datetimepicker'
 import { color, font, radius, spacing } from '../theme'
-import { colorForSection } from '../lib/sectionColor'
 import { DURATION_PRESETS, formatDuration, parseDurationInput } from '../lib/duration'
 
 /**
@@ -24,7 +23,7 @@ import { DURATION_PRESETS, formatDuration, parseDurationInput } from '../lib/dur
  * capture on purpose — NL/voice input is explicitly out of scope for this
  * pass (that's the talkback-system follow-up), so this is the only way to
  * create a commitment for now. Mirrors CommitmentCreate/CommitmentUpdate's
- * shape (text, due_at, group_name, duration_minutes, focus) from
+ * shape (text, due_at, duration_minutes, focus) from
  * backend/app/models/commitment.py.
  *
  * Timed blocks (ADR-0027): once a due time is set, the item can get a
@@ -33,28 +32,24 @@ import { DURATION_PRESETS, formatDuration, parseDurationInput } from '../lib/dur
  * null/false — while the due date is off. On edit, saving with an empty
  * length sends an explicit null, which clears it server-side.
  *
- * Section (group_name) is user-defined and secondary — pick a previously
- * used one or type a new one inline. Not a fixed enum: reusing
- * `knownSections` (derived from existing todos) is how "reuse it" works,
- * no separate section-management screen.
+ * There is no section/tag picker: ADR-0023 cut manual grouping as
+ * list-management ceremony, and ADR-0028 removed the leftover UI. The
+ * backend's group_name column is untouched, and edits never send it.
  *
  * When editing, a Delete action sits below Save/Cancel (`onDelete`) —
  * delete lives here rather than as an × on every list row.
  *
  * Wrapped in KeyboardAvoidingView + a ScrollView so the on-screen keyboard
- * doesn't cover the Save button or section row when the text input is
+ * doesn't cover the Save button when the text input is
  * focused — the sheet scrolls instead of being pushed off-screen.
  */
-export default function AddEditTodoModal({ visible, initial, knownSections, onSave, onCancel, onDelete }) {
+export default function AddEditTodoModal({ visible, initial, onSave, onCancel, onDelete }) {
   const [text, setText] = useState('')
   const [hasDueDate, setHasDueDate] = useState(false)
   const [dueAt, setDueAt] = useState(new Date())
   const [pickerMode, setPickerMode] = useState(null) // 'date' | 'time' | null
   const [durationText, setDurationText] = useState('')
   const [focus, setFocus] = useState(false)
-  const [section, setSection] = useState('')
-  const [addingSection, setAddingSection] = useState(false)
-  const [newSectionText, setNewSectionText] = useState('')
   const insets = useSafeAreaInsets()
 
   useEffect(() => {
@@ -63,19 +58,15 @@ export default function AddEditTodoModal({ visible, initial, knownSections, onSa
       setText(initial.text)
       setHasDueDate(!!initial.due_at)
       setDueAt(initial.due_at ? new Date(initial.due_at) : new Date())
-      setSection(initial.group_name || '')
       setDurationText(initial.duration_minutes ? String(initial.duration_minutes) : '')
       setFocus(!!initial.focus)
     } else {
       setText('')
       setHasDueDate(false)
       setDueAt(new Date())
-      setSection('')
       setDurationText('')
       setFocus(false)
     }
-    setAddingSection(false)
-    setNewSectionText('')
   }, [visible, initial])
 
   function handleSave() {
@@ -84,7 +75,6 @@ export default function AddEditTodoModal({ visible, initial, knownSections, onSa
     onSave({
       text: trimmed,
       due_at: hasDueDate ? dueAt.toISOString() : null,
-      group_name: section,
       duration_minutes: hasDueDate ? parseDurationInput(durationText) : null,
       focus: hasDueDate && focus,
     })
@@ -92,13 +82,6 @@ export default function AddEditTodoModal({ visible, initial, knownSections, onSa
 
   const durationMinutes = parseDurationInput(durationText)
   const durationInvalid = hasDueDate && durationText.trim() !== '' && durationMinutes === null
-
-  function confirmNewSection() {
-    const trimmed = newSectionText.trim()
-    if (trimmed) setSection(trimmed)
-    setAddingSection(false)
-    setNewSectionText('')
-  }
 
   function onPickerChange(event, selected) {
     const mode = pickerMode
@@ -188,12 +171,12 @@ export default function AddEditTodoModal({ visible, initial, knownSections, onSa
                       return (
                         <Pressable
                           key={minutes}
-                          style={[styles.sectionChip, active && styles.sectionChipActive]}
+                          style={[styles.chip, active && styles.chipActive]}
                           onPress={() => setDurationText(active ? '' : String(minutes))}
                           accessibilityRole="button"
                           accessibilityLabel={`Duration ${formatDuration(minutes)}`}
                         >
-                          <Text style={[styles.sectionChipText, active && styles.sectionChipTextActive]}>
+                          <Text style={[styles.chipText, active && styles.chipTextActive]}>
                             {formatDuration(minutes)}
                           </Text>
                         </Pressable>
@@ -223,64 +206,6 @@ export default function AddEditTodoModal({ visible, initial, knownSections, onSa
                   is24Hour={false}
                   display={Platform.OS === 'ios' ? 'spinner' : 'default'}
                   onChange={onPickerChange}
-                />
-              )}
-
-              <Text style={[styles.dueLabel, styles.sectionLabel]}>Section</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.sectionRow}>
-                <Pressable
-                  style={[styles.sectionChip, section === '' && !addingSection && styles.sectionChipActive]}
-                  onPress={() => {
-                    setSection('')
-                    setAddingSection(false)
-                  }}
-                >
-                  <Text style={[styles.sectionChipText, section === '' && !addingSection && styles.sectionChipTextActive]}>
-                    None
-                  </Text>
-                </Pressable>
-                {knownSections?.map((name) => (
-                  <Pressable
-                    key={name}
-                    style={[styles.sectionChip, section === name && styles.sectionChipActive]}
-                    onPress={() => {
-                      setSection(name)
-                      setAddingSection(false)
-                    }}
-                  >
-                    <View
-                      style={[
-                        styles.sectionChipDot,
-                        { backgroundColor: colorForSection(name) },
-                        section === name && styles.sectionChipDotActive,
-                      ]}
-                    />
-                    <Text style={[styles.sectionChipText, section === name && styles.sectionChipTextActive]}>
-                      {name}
-                    </Text>
-                  </Pressable>
-                ))}
-                <Pressable
-                  style={[styles.sectionChip, addingSection && styles.sectionChipActive]}
-                  onPress={() => setAddingSection(true)}
-                >
-                  <Text style={[styles.sectionChipText, addingSection && styles.sectionChipTextActive]}>
-                    + New
-                  </Text>
-                </Pressable>
-              </ScrollView>
-
-              {addingSection && (
-                <TextInput
-                  value={newSectionText}
-                  onChangeText={setNewSectionText}
-                  placeholder="Section name"
-                  placeholderTextColor={color.textMuted}
-                  style={styles.newSectionInput}
-                  autoFocus
-                  onSubmitEditing={confirmNewSection}
-                  onBlur={confirmNewSection}
-                  returnKeyType="done"
                 />
               )}
 
@@ -392,9 +317,7 @@ const styles = StyleSheet.create({
   durationUnit: { color: color.textSecondary, fontSize: font.sm },
   durationChips: { flexDirection: 'row', flexWrap: 'wrap', marginTop: spacing.sm },
   hint: { color: color.danger, fontSize: font.sm, marginTop: spacing.xs },
-  sectionLabel: { marginTop: spacing.lg + 2, marginBottom: spacing.sm },
-  sectionRow: { flexGrow: 0 },
-  sectionChip: {
+  chip: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: spacing.md,
@@ -405,21 +328,9 @@ const styles = StyleSheet.create({
     borderColor: color.border,
     marginRight: spacing.sm,
   },
-  sectionChipActive: { backgroundColor: color.accent, borderColor: color.accent },
-  sectionChipDot: { width: 7, height: 7, borderRadius: radius.pill, marginRight: spacing.xs + 1 },
-  sectionChipDotActive: { borderWidth: 1, borderColor: color.onAccent },
-  sectionChipText: { color: color.textSecondary, fontSize: font.sm, fontWeight: '600' },
-  sectionChipTextActive: { color: color.onAccent },
-  newSectionInput: {
-    color: color.textPrimary,
-    fontSize: font.md,
-    backgroundColor: color.surface,
-    borderWidth: 1,
-    borderColor: color.accent,
-    borderRadius: radius.sm,
-    padding: spacing.sm + 2,
-    marginTop: spacing.sm,
-  },
+  chipActive: { backgroundColor: color.accent, borderColor: color.accent },
+  chipText: { color: color.textSecondary, fontSize: font.sm, fontWeight: '600' },
+  chipTextActive: { color: color.onAccent },
   actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xxl - 2 },
   pressed: { opacity: 0.8 },
   actionBtn: { flex: 1, paddingVertical: spacing.md, borderRadius: radius.md, alignItems: 'center' },

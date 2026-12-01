@@ -139,7 +139,6 @@ describe('api.js — commitments (timed blocks, ADR-0027)', () => {
     expect(JSON.parse(options.body)).toEqual({
       text: 'Interview prep',
       due_at: '2026-05-12T18:30:00.000Z',
-      group_name: '',
       duration_minutes: 90,
       focus: true,
     })

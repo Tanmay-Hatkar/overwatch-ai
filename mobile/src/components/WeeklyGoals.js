@@ -4,7 +4,7 @@ import { goalCheckInPrompt, goalFraction, goalStatusLine, weekLabel } from '../l
 import { color, font, radius, spacing } from '../theme'
 
 /**
- * "This week" — weekly rate goals on the home screen (ADR-0026).
+ * "This week" — weekly rate goals on the Goals screen (ADR-0026, ADR-0028).
  *
  * Each goal is a count toward a weekly target with a one-tap +1, because
  * logging has to be cheaper than forgetting to. Late in the week, a goal

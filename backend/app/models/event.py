@@ -31,3 +31,9 @@ class CalendarEvent(BaseModel):
         default=None,
         description="Provider-supplied color hint (hex string). UI can use a default.",
     )
+
+
+class CalendarConnectStart(BaseModel):
+    """Response of POST /calendar/connect/google/start (ADR-0030)."""
+
+    auth_url: str = Field(..., description="Google consent URL to open in the system browser")

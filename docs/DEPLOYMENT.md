@@ -135,6 +135,14 @@ This is **the most common deploy bug.** The OAuth callback URL must EXACTLY matc
 
 Keep the existing `http://localhost:8000/auth/google/callback` entry too so local dev still works.
 
+For **Connect Google Calendar** (Settings in the app, ADR-0030), also add the calendar callback:
+```
+https://<your-railway-url>/calendar/connect/google/callback
+http://localhost:8000/calendar/connect/google/callback
+```
+and enable the **Google Calendar API** for the project. While the OAuth consent screen is in
+Testing mode, the `calendar.readonly` scope works for listed test users without verification.
+
 ---
 
 ## 6. Smoke test
@@ -202,8 +210,10 @@ If a deploy fails, Railway keeps the previous version running. Fix the bug, push
 
 ### Calendar events not showing
 
-- Expected: there is no way to connect a calendar from the mobile app yet (ADR-0024)
-- Briefings work fine without it — calendar is background context only (ADR-0022)
+- Connect it in the app: tap your avatar → **Settings** → **Connect Google Calendar** (ADR-0030)
+- `calendar_error=exchange_failed` / `redirect_uri_mismatch`: the calendar callback URI isn't registered in GCP (§5)
+- `calendar_error=scope_denied`: the calendar checkbox was left unticked on Google's consent screen
+- Events show on the Today timeline only for the current local day; the morning briefing doesn't use them yet (ADR-0011)
 
 ### "Database is locked" errors in Railway logs
 

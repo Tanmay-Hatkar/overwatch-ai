@@ -7,6 +7,7 @@ import {
   nowMarkerIndex,
   pickNowNext,
   planToday,
+  toEventEntry,
   todaySections,
   UP_NEXT_WINDOW_HOURS,
 } from './today'
@@ -98,7 +99,7 @@ describe('planToday', () => {
       ],
       NOW,
     )
-    expect(plan).toEqual({ timeline: [], earlier: [], untimed: [], later: [], done: [] })
+    expect(plan).toEqual({ timeline: [], allDay: [], earlier: [], untimed: [], later: [], done: [] })
   })
 
   it('puts a block that ran past midnight on today\'s timeline as in progress', () => {
@@ -116,7 +117,7 @@ describe('planToday', () => {
   })
 
   it('returns empty buckets for no commitments', () => {
-    expect(planToday([], NOW)).toEqual({ timeline: [], earlier: [], untimed: [], later: [], done: [] })
+    expect(planToday([], NOW)).toEqual({ timeline: [], allDay: [], earlier: [], untimed: [], later: [], done: [] })
   })
 })
 
@@ -260,5 +261,111 @@ describe('daySummary', () => {
 
   it('is null when nothing is on today\'s timeline', () => {
     expect(daySummary(planToday([c('stamps')], NOW))).toBeNull()
+  })
+
+  it('counts only the user\'s own blocks, not calendar events on the timeline', () => {
+    const plan = planToday(
+      [c('deep', { status: 'done', due_at: at(9), duration_minutes: 60, focus: true })],
+      NOW,
+      [ev('standup', at(10), at(10, 15)), ev('holiday', at(0), at(23, 59), { all_day: true })],
+    )
+    expect(daySummary(plan)).toEqual({ done: 1, total: 1, focusedMinutes: 60 })
+  })
+
+  it('is null when only calendar events are on today\'s timeline', () => {
+    expect(daySummary(planToday([], NOW, [ev('standup', at(10), at(10, 15))]))).toBeNull()
+  })
+})
+
+// Calendar events from GET /calendar/today (ADR-0030).
+const ev = (id, start, end, overrides = {}) => ({ id, title: id, start_at: start, end_at: end, all_day: false, ...overrides })
+
+describe('toEventEntry', () => {
+  it('spans the event and gives it a phase', () => {
+    const entry = toEventEntry(ev('standup', at(13, 30), at(14, 15)), NOW)
+    expect(entry.start).toEqual(new Date(2026, 9, 9, 13, 30))
+    expect(entry.end).toEqual(new Date(2026, 9, 9, 14, 15))
+    expect(entry.phase).toBe('now')
+  })
+
+  it('treats a zero-length event as a point in time', () => {
+    const entry = toEventEntry(ev('ping', at(15), at(15)), NOW)
+    expect(entry.end).toBeNull()
+    expect(entry.phase).toBe('later')
+  })
+})
+
+describe('planToday with calendar events', () => {
+  const commitments = [
+    c('deep-work', { due_at: at(9), duration_minutes: 120 }),
+    c('gym', { due_at: at(18), duration_minutes: 60 }),
+    c('stamps'),
+  ]
+  const events = [
+    ev('standup', at(10, 30), at(10, 45)),
+    ev('dinner', at(19), at(20, 30)),
+    ev('holiday', at(0), at(23, 59), { all_day: true }),
+  ]
+
+  it('interleaves timed events with blocks by start time', () => {
+    const plan = planToday(commitments, NOW, events)
+    expect(plan.timeline.map((e) => (e.event ?? e.commitment).id)).toEqual(['deep-work', 'standup', 'gym', 'dinner'])
+  })
+
+  it('keeps events apart from blocks: an entry has either `event` or `commitment`', () => {
+    const plan = planToday(commitments, NOW, events)
+    const standup = plan.timeline[1]
+    expect(standup.event.id).toBe('standup')
+    expect(standup.commitment).toBeUndefined()
+    expect(standup.phase).toBe('past')
+  })
+
+  it('lists all-day events separately instead of on the clock', () => {
+    const plan = planToday(commitments, NOW, events)
+    expect(plan.allDay.map((e) => e.id)).toEqual(['holiday'])
+    expect(plan.timeline.some((e) => e.event?.id === 'holiday')).toBe(false)
+  })
+
+  it('leaves the other buckets untouched', () => {
+    const plan = planToday(commitments, NOW, events)
+    expect(ids(plan.untimed)).toEqual(['stamps'])
+  })
+
+  it('never puts a calendar event on the Now/Next card', () => {
+    // pickNowNext only sees commitments; a meeting in progress doesn't take over the card.
+    expect(pickNowNext(commitments, NOW).commitment.id).toBe('gym')
+  })
+})
+
+describe('nowMarkerIndex with calendar events', () => {
+  it('is -1 while a calendar event is in progress', () => {
+    const plan = planToday([], NOW, [ev('call', at(13, 45), at(14, 30))])
+    expect(nowMarkerIndex(plan.timeline)).toBe(-1)
+  })
+
+  it('goes before the first event that has not started', () => {
+    const plan = planToday([], NOW, [ev('a', at(9), at(10)), ev('b', at(16), at(17))])
+    expect(nowMarkerIndex(plan.timeline)).toBe(1)
+  })
+})
+
+describe('todaySections with calendar events', () => {
+  it('renders events as their own row kind, all-day ones first, and counts them', () => {
+    const plan = planToday(
+      [c('gym', { due_at: at(18), duration_minutes: 60 })],
+      NOW,
+      [ev('standup', at(10), at(10, 15)), ev('holiday', at(0), at(23, 59), { all_day: true })],
+    )
+    const [timeline] = todaySections(plan)
+    expect(timeline.key).toBe('timeline')
+    expect(timeline.count).toBe(3)
+    expect(timeline.data.map((r) => r.kind)).toEqual(['all-day', 'event', 'now-line', 'block'])
+    expect(timeline.data.map((r) => r.key)).toEqual(['event:holiday', 'event:standup', 'now-line', 'gym'])
+  })
+
+  it('shows the timeline for all-day events alone, without a now line', () => {
+    const plan = planToday([], NOW, [ev('holiday', at(0), at(23, 59), { all_day: true })])
+    const [timeline] = todaySections(plan)
+    expect(timeline.data.map((r) => r.kind)).toEqual(['all-day'])
   })
 })

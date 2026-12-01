@@ -18,7 +18,7 @@ Mobile app (React Native + Expo)  ↔  FastAPI backend  ↔  SQLite
    ring alarm, widget,             External services:
    focus guard (ADR-0034)
                                    - LLM providers (OpenAI / Groq / Ollama)
-                                   - Google Calendar API (read-only, dormant)
+                                   - Google Calendar API (read-only, ADR-0030)
 ```
 
 `mobile/` is the only client (ADR-0024). It authenticates with a bearer
@@ -218,9 +218,21 @@ Considerations to address there:
 
 _To be filled in slice 2 (first integration slice)._
 
-Read-only, background context only (ADR-0022). The browser-based connect
-flow was removed with the web client (ADR-0024); stored per-user tokens and
-the providers remain, so a mobile connect flow can plug in later. Provider pattern (`CalendarProvider` abstract base) so additional providers (Outlook, Apple) can be added later without touching core logic.
+Read-only (`calendar.readonly`). Connected from the mobile app's Settings
+screen (ADR-0030): `POST /calendar/connect/google/start` (bearer) returns
+Google's consent URL with a signed `state` — a 10-minute JWT naming the
+user, under its own audience so it can't double as a session token. The app
+opens it in the system browser; `GET /calendar/connect/google/callback`
+verifies the state, exchanges the code, stores the per-user token in
+`google_calendar_tokens` (ADR-0011), and deep-links back to
+`overwatch://calendar?calendar=connected` (or `?calendar_error=<code>`).
+`POST /calendar/disconnect` revokes the token at Google and deletes the row.
+
+`GET /calendar/today?timezone=` returns the events on the user's local day
+(`CalendarConnectionService` picks the provider; `CalendarService.list_local_day`
+filters to local midnight-to-midnight, all-day events by date). The Today
+screen interleaves timed events with blocks on its timeline, styled apart
+(blue, dashed, no checkbox) and kept out of the Now/Next card. Provider pattern (`CalendarProvider` abstract base) so additional providers (Outlook, Apple) can be added later without touching core logic.
 
 ## 7. Deployment
 

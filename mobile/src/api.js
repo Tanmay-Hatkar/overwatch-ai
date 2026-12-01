@@ -11,6 +11,7 @@
 import Constants from 'expo-constants'
 import { getStoredToken, setStoredToken, clearStoredToken } from './lib/auth'
 import { googleLogin } from './lib/googleLogin'
+import { connectGoogleCalendar } from './lib/googleCalendar'
 import { getDeviceTimezone } from './lib/timezone'
 import { isPreviewActive } from './preview/previewMode'
 import { previewBackend } from './preview/previewBackend'
@@ -226,6 +227,35 @@ export async function getEveningReflection({ forceRegenerate = false, timezone =
   if (timezone) params.set('timezone', timezone)
   const qs = params.toString()
   return apiFetch(`/reflections/today${qs ? `?${qs}` : ''}`)
+}
+
+// ---------------------------------------------------------------------------
+// Google Calendar (read-only, ADR-0030)
+// ---------------------------------------------------------------------------
+
+/** Today's events on the device's clock, for the Today timeline. */
+export async function getTodayCalendarEvents(timezone = getDeviceTimezone()) {
+  return apiFetch(`/calendar/today${tzQuery(timezone)}`)
+}
+
+/** { connected: boolean } — has the user linked Google Calendar? */
+export async function getCalendarConnection() {
+  return apiFetch('/calendar/connection')
+}
+
+/** { auth_url } — Google's consent URL, carrying a signed state for this user. */
+export async function startCalendarConnect() {
+  return apiFetch('/calendar/connect/google/start', { method: 'POST' })
+}
+
+/** Open the system browser and link Google Calendar; resolves when linked. */
+export async function connectCalendar() {
+  return connectGoogleCalendar(startCalendarConnect)
+}
+
+/** Revoke and forget the stored calendar token. */
+export async function disconnectCalendar() {
+  return apiFetch('/calendar/disconnect', { method: 'POST' })
 }
 
 // ---------------------------------------------------------------------------

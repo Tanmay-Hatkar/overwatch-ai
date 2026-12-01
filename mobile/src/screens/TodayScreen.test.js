@@ -16,6 +16,7 @@ jest.mock('../api', () => ({
   createCommitment: jest.fn(),
   updateCommitment: jest.fn(),
   deleteCommitment: jest.fn(),
+  getTodayCalendarEvents: jest.fn(() => Promise.resolve([])),
 }))
 jest.mock('../contexts/AuthContext', () => {
   const auth = { user: { name: 'Ada Lovelace', email: 'ada@example.com' }, logout: () => {} }

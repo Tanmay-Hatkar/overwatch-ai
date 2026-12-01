@@ -15,6 +15,13 @@
  * block with no length is a point in time: it has a start but no end, so
  * it can never be "in progress".
  *
+ * Read-only Google Calendar events (ADR-0030) sit on the same timeline,
+ * interleaved by start time, but stay separate from blocks: a timeline entry
+ * carries either `commitment` (a block the user planned) or `event` (from
+ * their calendar). Events never feed the Now/Next card — that card is about
+ * what the user committed to. All-day events have no place on a clock, so
+ * they're listed at the top of the timeline instead.
+ *
  * All day comparisons use the device's local clock, same as the rest of
  * the client.
  */
@@ -74,6 +81,20 @@ function toBlock(commitment, now) {
   return { commitment, ...span, phase: blockPhase(span, now) }
 }
 
+/**
+ * Turn a calendar event into a timeline entry.
+ *
+ * @param {{ start_at: string, end_at: string }} event - from GET /calendar/today
+ * @param {Date} now
+ * @returns {{ event: object, start: Date, end: Date | null, phase: string }}
+ */
+export function toEventEntry(event, now) {
+  const start = new Date(event.start_at)
+  const endAt = new Date(event.end_at)
+  const span = { start, end: endAt > start ? endAt : null }
+  return { event, ...span, phase: blockPhase(span, now) }
+}
+
 const byStart = (a, b) => a.start - b.start
 
 function isOnDay(span, now, midnight) {
@@ -92,14 +113,24 @@ function isOnDay(span, now, midnight) {
  * - `later`: open commitments on a future day, soonest first.
  * - `done`: done commitments not already shown on today's timeline.
  *
+ * - `allDay`: today's all-day calendar events, as given.
+ *
+ * Timed calendar `events` join `timeline` as `{ event, start, end, phase }`
+ * entries (the server already picked today's, on this device's clock).
+ *
  * Commitments in any other status (e.g. abandoned) are left out.
  *
  * @param {Array} commitments
  * @param {Date} now
- * @returns {{ timeline: Array, earlier: Array, untimed: Array, later: Array, done: Array }}
+ * @param {Array} [events] - today's calendar events (GET /calendar/today)
+ * @returns {{ timeline: Array, allDay: Array, earlier: Array, untimed: Array, later: Array, done: Array }}
  */
-export function planToday(commitments, now = new Date()) {
-  const plan = { timeline: [], earlier: [], untimed: [], later: [], done: [] }
+export function planToday(commitments, now = new Date(), events = []) {
+  const plan = { timeline: [], allDay: [], earlier: [], untimed: [], later: [], done: [] }
+  for (const e of events) {
+    if (e.all_day) plan.allDay.push(e)
+    else plan.timeline.push(toEventEntry(e, now))
+  }
   const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate())
   for (const c of commitments) {
     if (c.status !== 'open' && c.status !== 'done') continue
@@ -120,13 +151,15 @@ export function planToday(commitments, now = new Date()) {
 /**
  * Where the "now" line goes on today's timeline: before the first block
  * that hasn't started yet (or at the end when everything has). Returns -1
- * while a block is in progress, since that block already marks now.
+ * while an open block or a calendar event is in progress, since that entry
+ * already marks now.
  *
  * @param {Array<{ phase: string }>} timeline - planToday().timeline
  * @returns {number} insertion index, or -1 for no line
  */
 export function nowMarkerIndex(timeline) {
-  if (timeline.some((b) => b.phase === 'now' && b.commitment.status === 'open')) return -1
+  const marksNow = (b) => b.phase === 'now' && (b.event || b.commitment.status === 'open')
+  if (timeline.some(marksNow)) return -1
   const next = timeline.findIndex((b) => b.phase === 'later')
   return next === -1 ? timeline.length : next
 }
@@ -144,21 +177,26 @@ export const TODAY_SECTION_TITLES = {
 /**
  * Turn a planToday() result into SectionList sections, omitting empty ones.
  *
- * Every row carries a stable `key` and a `kind`: 'block' (a timeline
- * entry, under `block`), 'now-line' (where now falls on the timeline), or
- * 'todo' (a plain commitment, under `commitment`). `count` is the number
- * of commitments in the section, not counting the now line.
+ * Every row carries a stable `key` and a `kind`: 'block' (a planned block,
+ * under `block`), 'event' (a timed calendar event, under `entry`),
+ * 'all-day' (an all-day calendar event, under `event`, listed first),
+ * 'now-line' (where now falls on the timeline), or 'todo' (a plain
+ * commitment, under `commitment`). `count` is the number of entries in the
+ * section, not counting the now line.
  *
  * @param {ReturnType<typeof planToday>} plan
  * @returns {Array<{ key: string, title: string, count: number, data: Array }>}
  */
 export function todaySections(plan) {
   const sections = []
-  if (plan.timeline.length > 0) {
-    const rows = plan.timeline.map((block) => ({ key: block.commitment.id, kind: 'block', block }))
-    const marker = nowMarkerIndex(plan.timeline)
+  const allDay = plan.allDay ?? []
+  if (plan.timeline.length > 0 || allDay.length > 0) {
+    const rows = plan.timeline.map(timelineRow)
+    const marker = plan.timeline.length > 0 ? nowMarkerIndex(plan.timeline) : -1
     if (marker !== -1) rows.splice(marker, 0, { key: 'now-line', kind: 'now-line' })
-    sections.push({ key: 'timeline', title: TODAY_SECTION_TITLES.timeline, count: plan.timeline.length, data: rows })
+    const allDayRows = allDay.map((event) => ({ key: `event:${event.id}`, kind: 'all-day', event }))
+    const count = plan.timeline.length + allDay.length
+    sections.push({ key: 'timeline', title: TODAY_SECTION_TITLES.timeline, count, data: [...allDayRows, ...rows] })
   }
   for (const key of ['untimed', 'earlier', 'later', 'done']) {
     const list = plan[key]
@@ -169,21 +207,28 @@ export function todaySections(plan) {
   return sections
 }
 
+function timelineRow(entry) {
+  if (entry.event) return { key: `event:${entry.event.id}`, kind: 'event', entry }
+  return { key: entry.commitment.id, kind: 'block', block: entry }
+}
+
 /**
  * The one-line summary over today's timeline: how many of today's blocks
  * are done, and the planned length of the guarded (focus) blocks among
  * them, which the Today screen shows as "focused" (ADR-0033). There is no
  * record of time actually spent, so a done guarded block counts its full
- * planned length.
+ * planned length. Calendar events on the timeline are not the user's own
+ * blocks, so they don't count (ADR-0031).
  *
  * @param {ReturnType<typeof planToday>} plan
  * @returns {{ done: number, total: number, focusedMinutes: number } | null}
- *   null when nothing is on today's timeline
+ *   null when no block of the user's own is on today's timeline
  */
 export function daySummary(plan) {
-  const total = plan.timeline.length
+  const blocks = plan.timeline.filter((entry) => entry.commitment)
+  const total = blocks.length
   if (total === 0) return null
-  const doneBlocks = plan.timeline.filter((b) => b.commitment.status === 'done')
+  const doneBlocks = blocks.filter((b) => b.commitment.status === 'done')
   const focusedMinutes = doneBlocks
     .filter((b) => b.commitment.focus && b.commitment.duration_minutes > 0)
     .reduce((sum, b) => sum + b.commitment.duration_minutes, 0)

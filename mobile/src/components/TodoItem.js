@@ -1,25 +1,35 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
 import { color, font, radius, spacing } from '../theme'
-import { colorForSection } from '../lib/sectionColor'
+import { formatDuration } from '../lib/duration'
 
 /**
  * Single commitment row: checkbox, text, and a quiet meta line (time,
- * reminder lead, repeat, section). Tap the row to edit; delete lives in
- * the edit sheet rather than as an always-visible × on every row, so a
+ * length, guard, reminder lead, repeat). Tap the row to edit; delete lives
+ * in the edit sheet rather than as an always-visible × on every row, so a
  * stray tap can't open a destructive dialog.
  *
  * A commitment whose time has passed reads "from earlier" in warm amber,
  * not "overdue" in alarm red (PRD §5 principle 3: recall, never judgment).
+ *
+ * `phase` is set only for rows on the Today timeline ('past' | 'now' |
+ * 'later', from lib/today.js), whose time column already shows the start
+ * and end: the row then drops the clock time and the length from its meta
+ * line, says "from earlier" only once the block has fully slipped by, and
+ * highlights the block in progress.
  */
-export default function TodoItem({ commitment, onToggle, onPress }) {
+export default function TodoItem({ commitment, onToggle, onPress, phase = null }) {
   const isDone = commitment.status === 'done'
+  const onTimeline = phase !== null
+  const active = phase === 'now' && !isDone
   const dueInfo = formatDueAt(commitment.due_at, isDone)
-  const isEarlier = !!dueInfo?.earlier && !isDone
+  const isEarlier = !isDone && (onTimeline ? phase === 'past' : !!dueInfo?.earlier)
+  const dueLabel = onTimeline ? (isEarlier ? 'from earlier' : null) : dueInfo?.label
+  const hasLength = !onTimeline && commitment.duration_minutes > 0 && !!commitment.due_at
+  const isGuarded = !!commitment.focus && !!commitment.due_at
   const hasRecurrence = !!commitment.recurrence && commitment.recurrence !== 'none'
   const hasLead = commitment.reminder_lead_minutes > 0
-  const hasSection = !!commitment.group_name
-  const hasMeta = !!dueInfo || hasSection || hasLead || hasRecurrence
+  const hasMeta = !!dueLabel || hasLength || isGuarded || hasLead || hasRecurrence
 
   return (
     <Pressable
@@ -30,6 +40,7 @@ export default function TodoItem({ commitment, onToggle, onPress }) {
         styles.row,
         isDone && styles.rowDone,
         isEarlier && styles.rowEarlier,
+        active && styles.rowActive,
         pressed && styles.rowPressed,
       ]}
     >
@@ -53,8 +64,15 @@ export default function TodoItem({ commitment, onToggle, onPress }) {
 
         {hasMeta && (
           <View style={styles.metaRow}>
-            {!!dueInfo && (
-              <Text style={[styles.dueLabel, isEarlier && styles.dueLabelEarlier]}>{dueInfo.label}</Text>
+            {!!dueLabel && (
+              <Text style={[styles.dueLabel, isEarlier && styles.dueLabelEarlier]}>{dueLabel}</Text>
+            )}
+            {hasLength && <Text style={styles.metaText}>{formatDuration(commitment.duration_minutes)}</Text>}
+            {isGuarded && (
+              <View style={styles.metaItem} accessibilityLabel="Guarded block">
+                <Ionicons name="shield-checkmark" size={11} color={color.accent} />
+                <Text style={styles.guardText}>Guarded</Text>
+              </View>
             )}
             {hasLead && (
               <View style={styles.metaItem}>
@@ -66,12 +84,6 @@ export default function TodoItem({ commitment, onToggle, onPress }) {
               <View style={styles.metaItem}>
                 <Ionicons name="repeat" size={12} color={color.textMuted} />
                 <Text style={styles.metaText}>{commitment.recurrence}</Text>
-              </View>
-            )}
-            {hasSection && (
-              <View style={styles.metaItem}>
-                <View style={[styles.sectionDot, { backgroundColor: colorForSection(commitment.group_name) }]} />
-                <Text style={styles.metaText}>{commitment.group_name}</Text>
               </View>
             )}
           </View>
@@ -122,6 +134,7 @@ const styles = StyleSheet.create({
   rowPressed: { backgroundColor: color.surfaceRaised },
   rowDone: { opacity: 0.5 },
   rowEarlier: { borderColor: color.earlierBorder, backgroundColor: color.earlierTint },
+  rowActive: { borderColor: color.focusBorder, backgroundColor: color.focusTint },
   checkbox: { paddingTop: 1 },
   checkboxInner: {
     width: 22,
@@ -148,5 +161,5 @@ const styles = StyleSheet.create({
   dueLabelEarlier: { color: color.earlier, fontWeight: '600' },
   metaItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   metaText: { fontSize: font.sm, color: color.textMuted },
-  sectionDot: { width: 7, height: 7, borderRadius: radius.pill },
+  guardText: { fontSize: font.sm, color: color.accent, fontWeight: '600' },
 })

@@ -123,6 +123,8 @@ where it's deliberately headed next, not the original MVP guess.
   was removed with it (ADR-0024); `mobile/` is text-only until voice is
   rebuilt there.
 - Commitment capture + surgical, exactly-timed follow-up
+- A "Today" home screen for planning the day (ADR-0028): a Now/Next card,
+  today's timeline of timed blocks (ADR-0027), and the untimed todos
 - Morning brief, evening reflection — the daily bookending ritual
 - Rate-goal tracking with agency-preserving renegotiation — shipped as
   weekly goals (ADR-0026): chat or one-tap +1 logging, Monday reset, and a

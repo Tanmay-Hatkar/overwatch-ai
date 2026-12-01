@@ -46,8 +46,9 @@ After that, you're not just "familiar" — you can confidently add a feature.
        ┌───────────────────────────────────▼────────────────────────────────────┐
        │                 Mobile app (React Native + Expo, mobile/)              │
        │                                                                        │
-       │   App.js ─┬─ TodoListScreen   (the Todos — sections derived from due   │
-       │           │                    date + optional section tag)            │
+       │   App.js ─┬─ TodayScreen      (Now/Next card, today's timeline of      │
+       │           │                    timed blocks, untimed todos; ADR-0028)  │
+       │           ├─ GoalsScreen      (weekly rate goals, from Today's header) │
        │           ├─ ChatScreen       (the conversational surface: capture,    │
        │           │                    edit, clarify chips, stale check-ins)   │
        │           ├─ BriefingScreen   ReflectionScreen                         │

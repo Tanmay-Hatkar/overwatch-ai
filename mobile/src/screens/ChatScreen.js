@@ -23,7 +23,7 @@ const HISTORY_FOR_PROMPT = 10
  * ChatScreen — the primary AI capture surface. Natural language (typed for
  * now; voice is a later addition) is the only channel that reliably fills
  * due_at/recurrence/reminder_phrase correctly — the structured form on
- * TodoListScreen only fills what's explicitly typed into fields.
+ * TodayScreen only fills what's explicitly typed into fields.
  *
  * Ports frontend/src/components/ChatBar.jsx's logic: server-backed history
  * (cross-device) with instant local state for optimistic UI, and structured

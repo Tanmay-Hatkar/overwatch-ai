@@ -73,16 +73,12 @@ export async function listCommitments(statusFilter = null) {
 // duration_minutes / focus make a commitment a timed block (ADR-0027):
 // how long it runs from due_at (null = no length) and whether it's guarded
 // against distractions.
-export async function createCommitment({
-  text,
-  due_at = null,
-  group_name = '',
-  duration_minutes = null,
-  focus = false,
-}) {
+// There's no section/tag field: the client never sets group_name (ADR-0023,
+// ADR-0028), so the server keeps its default.
+export async function createCommitment({ text, due_at = null, duration_minutes = null, focus = false }) {
   return apiFetch('/commitments', {
     method: 'POST',
-    body: JSON.stringify({ text, due_at, group_name, duration_minutes, focus }),
+    body: JSON.stringify({ text, due_at, duration_minutes, focus }),
   })
 }
 

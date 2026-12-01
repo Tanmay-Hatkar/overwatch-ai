@@ -19,7 +19,6 @@ function renderModal(props) {
   return render(
     <AddEditTodoModal
       visible
-      knownSections={[]}
       onSave={jest.fn()}
       onCancel={jest.fn()}
       {...props}
@@ -41,6 +40,9 @@ describe('AddEditTodoModal (timed blocks)', () => {
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({ text: 'Call mom', due_at: null, duration_minutes: null, focus: false }),
     )
+    // The section-tag UI is gone (ADR-0028): no picker, and saves never send group_name.
+    expect(screen.queryByText('Section')).toBeNull()
+    expect(onSave.mock.calls[0][0]).not.toHaveProperty('group_name')
   })
 
   it('prefills an existing block and saves an edited length and guard', async () => {

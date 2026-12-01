@@ -6,7 +6,8 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { AuthProvider, useAuth } from './src/contexts/AuthContext'
 import LoginScreen from './src/screens/LoginScreen'
-import TodoListScreen from './src/screens/TodoListScreen'
+import TodayScreen from './src/screens/TodayScreen'
+import GoalsScreen from './src/screens/GoalsScreen'
 import ChatScreen from './src/screens/ChatScreen'
 import BriefingScreen from './src/screens/BriefingScreen'
 import ReflectionScreen from './src/screens/ReflectionScreen'
@@ -52,7 +53,8 @@ function Root() {
 
   return (
     <Stack.Navigator screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="Todos" component={TodoListScreen} />
+      <Stack.Screen name="Today" component={TodayScreen} />
+      <Stack.Screen name="Goals" component={GoalsScreen} />
       <Stack.Screen name="Chat" component={ChatScreen} options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="Briefing" component={BriefingScreen} options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="Reflection" component={ReflectionScreen} options={{ animation: 'slide_from_bottom' }} />

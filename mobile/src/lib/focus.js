@@ -1,40 +1,8 @@
 /**
- * focus.js — pure helpers behind the home screen's "Up next" card.
- *
- * The card answers one question: "what should I start right now?" (the
- * "helps you start" half of the product promise). It prefers the soonest
- * commitment still ahead of you today-ish; failing that, the most recent
- * one that slipped by, framed as "still on?" rather than "overdue"
- * (PRD §5 principle 3: recall, never judgment).
+ * focus.js — small pure text helpers for the Today screen's header and
+ * Now/Next card: relative times, the greeting, and the user's first name.
+ * Choosing *which* block to show lives in today.js (pickNowNext).
  */
-
-// How far ahead an upcoming commitment can be and still be "up next".
-// Beyond this, the card would be nagging about tomorrow at 9pm tonight.
-export const UP_NEXT_WINDOW_HOURS = 12
-
-/**
- * Pick the commitment the home screen should focus on.
- *
- * @param {Array} commitments - any commitments; only open + timed ones count
- * @param {Date} now
- * @returns {{ commitment: object, kind: 'upcoming' | 'earlier' } | null}
- */
-export function pickUpNext(commitments, now = new Date()) {
-  const timed = commitments
-    .filter((c) => c.status === 'open' && c.due_at)
-    .map((c) => ({ c, due: new Date(c.due_at) }))
-
-  const windowEnd = now.getTime() + UP_NEXT_WINDOW_HOURS * 3600 * 1000
-  const upcoming = timed
-    .filter(({ due }) => due >= now && due.getTime() <= windowEnd)
-    .sort((a, b) => a.due - b.due)
-  if (upcoming.length > 0) return { commitment: upcoming[0].c, kind: 'upcoming' }
-
-  const earlier = timed.filter(({ due }) => due < now).sort((a, b) => b.due - a.due)
-  if (earlier.length > 0) return { commitment: earlier[0].c, kind: 'earlier' }
-
-  return null
-}
 
 /**
  * Human relative time: "in 48 min", "in 2 hr", "in 1 hr 30 min",

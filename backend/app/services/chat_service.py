@@ -633,8 +633,9 @@ class ChatService:
         changes: dict = {}
         if result.text:
             changes["text"] = result.text.strip()
-        if result.due_at:
-            changes["due_at"] = self._parse_due_at(result.due_at, user_tz)
+        new_due = self._parse_due_at(result.due_at, user_tz)
+        if new_due is not None:
+            changes["due_at"] = new_due
         if result.recurrence:
             changes["recurrence"] = self._parse_recurrence(result.recurrence)
         if result.reminder_lead_minutes is not None and (result.due_at or existing.due_at):

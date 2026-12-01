@@ -114,6 +114,31 @@ def test_patch_can_unguard_a_block(authed_client: TestClient) -> None:
     assert body["focus"] is False
 
 
+def test_patch_with_null_due_at_clears_the_whole_block(authed_client: TestClient) -> None:
+    """Turning the due date off removes the start, and with it the length and guard."""
+    created = _create_block(authed_client, duration_minutes=90, focus=True)
+
+    response = authed_client.patch(
+        f"/commitments/{created['id']}",
+        json={"text": "Interview prep", "due_at": None, "duration_minutes": None, "focus": False},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert (body["due_at"], body["duration_minutes"], body["focus"]) == (None, None, False)
+
+    fetched = {c["id"]: c for c in authed_client.get("/commitments").json()}[created["id"]]
+    assert (fetched["due_at"], fetched["duration_minutes"], fetched["focus"]) == (None, None, False)
+
+
+def test_patch_null_due_at_alone_still_drops_length_and_guard(authed_client: TestClient) -> None:
+    """A block needs a start: clearing only due_at can't leave a length or guard behind."""
+    created = _create_block(authed_client, duration_minutes=60, focus=True)
+
+    body = authed_client.patch(f"/commitments/{created['id']}", json={"due_at": None}).json()
+
+    assert (body["due_at"], body["duration_minutes"], body["focus"]) == (None, None, False)
+
+
 def test_patch_clearing_duration_on_missing_commitment_is_404(
     authed_client: TestClient,
 ) -> None:

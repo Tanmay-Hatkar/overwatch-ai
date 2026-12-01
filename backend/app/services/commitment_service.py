@@ -103,6 +103,7 @@ class CommitmentService:
                 self._repo.clear_stale_check(user_id, commitment_id)
                 return rolled
 
+        clears_due = self._clears_field(payload, "due_at")
         updated = self._repo.update(
             user_id,
             commitment_id,
@@ -114,21 +115,31 @@ class CommitmentService:
             reminder_phrase=payload.reminder_phrase,
             group_name=payload.group_name,
             duration_minutes=payload.duration_minutes,
-            focus=payload.focus,
+            focus=False if clears_due else payload.focus,
         )
-        if updated is not None and self._clears_duration(payload):
+        if updated is not None and clears_due:
+            updated = self._repo.set_due_at(user_id, commitment_id, None)
+        if updated is not None and (clears_due or self._clears_field(payload, "duration_minutes")):
             updated = self._repo.set_duration_minutes(user_id, commitment_id, None)
         return updated
 
     @staticmethod
-    def _clears_duration(payload: CommitmentUpdate) -> bool:
+    def _clears_field(payload: CommitmentUpdate, field: str) -> bool:
         """
-        True when the client sent an explicit `"duration_minutes": null`.
+        True when the client sent an explicit null for `field`.
 
         PATCH treats an omitted field as "leave unchanged"; only a field the
-        client actually sent as null removes the block length (ADR-0027).
+        client actually sent as null clears it. Clearing due_at also clears
+        the block length and guard, since a block needs a start (ADR-0027).
+
+        Args:
+            payload: The PATCH body.
+            field: The CommitmentUpdate field name to check.
+
+        Returns:
+            True if `field` was sent and is None.
         """
-        return "duration_minutes" in payload.model_fields_set and payload.duration_minutes is None
+        return field in payload.model_fields_set and getattr(payload, field) is None
 
     @staticmethod
     def _next_occurrence(due_at: datetime, recurrence: Recurrence) -> datetime:

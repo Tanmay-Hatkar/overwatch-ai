@@ -81,15 +81,18 @@ export async function withdrawConsent() {
   }
   try {
     await FocusGuard.setEnabled(false)
-    await FocusGuard.clearPlan()
   } catch {
     // ignore
   }
+  await clearFocusPlan()
 }
 
 // ---------------------------------------------------------------------------
 // Plan
 // ---------------------------------------------------------------------------
+
+/** Bumped by every clear, so a sync started before it never writes its plan back. */
+let planGeneration = 0
 
 /**
  * Forget the cached plan so the guard stops nudging, e.g. on sign-out.
@@ -99,6 +102,7 @@ export async function withdrawConsent() {
  * @returns {Promise<void>}
  */
 export async function clearFocusPlan() {
+  planGeneration += 1
   if (!isFocusGuardSupported()) return
   try {
     await FocusGuard.clearPlan()
@@ -137,11 +141,14 @@ export function androidTargets(targets) {
 /**
  * Fetch today's plan and hand it to the native guard. No-op without
  * consent. Best-effort: a failed sync leaves the previous plan in force.
+ * Dropped if the plan is cleared (sign-out, withdrawn consent) mid-fetch.
  */
 export async function syncFocusPlan() {
+  const generation = planGeneration
   if (!(await hasConsent())) return
   try {
     const today = await getFocusToday()
+    if (generation !== planGeneration) return
     await FocusGuard.setPlan(JSON.stringify(toNativePlan(today)))
   } catch {
     // offline or server error -- keep guarding with the cached plan

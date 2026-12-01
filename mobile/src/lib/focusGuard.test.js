@@ -191,6 +191,44 @@ describe('syncFocusPlan', () => {
   })
 })
 
+describe('sync racing a clear', () => {
+  function pendingToday() {
+    let resolve
+    getFocusToday.mockReturnValueOnce(new Promise((r) => (resolve = r)))
+    return (value) => resolve(value)
+  }
+
+  it('does not write the plan back when cleared (sign-out) mid-fetch', async () => {
+    useMemoryStore(CONSENTED)
+    const respond = pendingToday()
+    const sync = syncFocusPlan()
+    await new Promise((r) => setTimeout(r, 0))
+    await clearFocusPlan()
+    respond(TODAY)
+    await sync
+    expect(FocusGuard.setPlan).not.toHaveBeenCalled()
+  })
+
+  it('does not write the plan back when consent is withdrawn mid-fetch', async () => {
+    useMemoryStore(CONSENTED)
+    const respond = pendingToday()
+    const sync = syncFocusPlan()
+    await new Promise((r) => setTimeout(r, 0))
+    await withdrawConsent()
+    respond(TODAY)
+    await sync
+    expect(FocusGuard.setPlan).not.toHaveBeenCalled()
+  })
+
+  it('a sync started after the clear writes the new plan', async () => {
+    useMemoryStore(CONSENTED)
+    await clearFocusPlan()
+    getFocusToday.mockResolvedValueOnce(TODAY)
+    await syncFocusPlan()
+    expect(JSON.parse(FocusGuard.setPlan.mock.calls[0][0])).toEqual(toNativePlan(TODAY))
+  })
+})
+
 describe('setAppDistracting', () => {
   it('adds an android_package target', async () => {
     const created = { id: 't9', kind: 'android_package', value: 'com.reddit.frontpage' }

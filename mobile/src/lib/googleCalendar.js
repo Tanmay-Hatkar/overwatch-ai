@@ -1,5 +1,5 @@
 /**
- * googleCalendar.js — link Google Calendar (read-only) from the app (ADR-0030).
+ * googleCalendar.js — link Google Calendar (read-only) from the app (ADR-0031).
  *
  * Same shape as googleLogin.js: Google blocks OAuth in embedded webviews, so
  * the consent screen opens in the system browser. The backend's

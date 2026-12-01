@@ -1,6 +1,6 @@
 """
 test_calendar_connection_service.py — Unit tests for CalendarConnectionService
-(ADR-0030): provider selection, refreshed-token persistence, and storage
+(ADR-0031): provider selection, refreshed-token persistence, and storage
 failures during connect.
 """
 

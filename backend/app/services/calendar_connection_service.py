@@ -1,6 +1,6 @@
 """
 calendar_connection_service.py — Link, unlink, and read a user's Google
-Calendar (ADR-0011, ADR-0030).
+Calendar (ADR-0011, ADR-0031).
 
 Owns the business rules around the google_calendar_tokens row:
   - start():      mint a signed state and the Google consent URL

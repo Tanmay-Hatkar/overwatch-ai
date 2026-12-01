@@ -88,12 +88,12 @@ def test_today_with_unknown_timezone_falls_back_to_utc(authed_client: TestClient
 
 
 def test_week_route_is_gone(authed_client: TestClient) -> None:
-    """The dead /calendar/week route was cut (ADR-0030)."""
+    """The dead /calendar/week route was cut (ADR-0031)."""
     assert authed_client.get("/calendar/week").status_code == 404
 
 
 # ---------------------------------------------------------------------------
-# Connect from the mobile app (ADR-0030)
+# Connect from the mobile app (ADR-0031)
 # ---------------------------------------------------------------------------
 
 CLIENT_ID = "test-client-id.apps.googleusercontent.com"

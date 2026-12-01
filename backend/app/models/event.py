@@ -34,6 +34,6 @@ class CalendarEvent(BaseModel):
 
 
 class CalendarConnectStart(BaseModel):
-    """Response of POST /calendar/connect/google/start (ADR-0030)."""
+    """Response of POST /calendar/connect/google/start (ADR-0031)."""
 
     auth_url: str = Field(..., description="Google consent URL to open in the system browser")

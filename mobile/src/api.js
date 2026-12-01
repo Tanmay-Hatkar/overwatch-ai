@@ -230,7 +230,7 @@ export async function getEveningReflection({ forceRegenerate = false, timezone =
 }
 
 // ---------------------------------------------------------------------------
-// Google Calendar (read-only, ADR-0030)
+// Google Calendar (read-only, ADR-0031)
 // ---------------------------------------------------------------------------
 
 /** Today's events on the device's clock, for the Today timeline. */

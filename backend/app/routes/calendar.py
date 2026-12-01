@@ -5,7 +5,7 @@ Display (per signed-in user):
   GET  /calendar/today        Events on the user's local today (?timezone=).
   GET  /calendar/connection   {connected: bool} — has the user linked Google?
 
-Connect from the mobile app (ADR-0030):
+Connect from the mobile app (ADR-0031):
   POST /calendar/connect/google/start     Bearer-authenticated. Returns
                                           {auth_url} — Google's consent URL
                                           carrying a signed state naming the user.

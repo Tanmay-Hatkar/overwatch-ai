@@ -135,7 +135,7 @@ This is **the most common deploy bug.** The OAuth callback URL must EXACTLY matc
 
 Keep the existing `http://localhost:8000/auth/google/callback` entry too so local dev still works.
 
-For **Connect Google Calendar** (Settings in the app, ADR-0030), also add the calendar callback:
+For **Connect Google Calendar** (Settings in the app, ADR-0031), also add the calendar callback:
 ```
 https://<your-railway-url>/calendar/connect/google/callback
 http://localhost:8000/calendar/connect/google/callback
@@ -210,7 +210,7 @@ If a deploy fails, Railway keeps the previous version running. Fix the bug, push
 
 ### Calendar events not showing
 
-- Connect it in the app: tap your avatar → **Settings** → **Connect Google Calendar** (ADR-0030)
+- Connect it in the app: tap your avatar → **Settings** → **Connect Google Calendar** (ADR-0031)
 - `calendar_error=exchange_failed` / `redirect_uri_mismatch`: the calendar callback URI isn't registered in GCP (§5)
 - `calendar_error=scope_denied`: the calendar checkbox was left unticked on Google's consent screen
 - Events show on the Today timeline only for the current local day; the morning briefing doesn't use them yet (ADR-0011)

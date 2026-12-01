@@ -1,4 +1,4 @@
-# 0030: Connect Google Calendar from the mobile app with a signed OAuth state; show today's events on the timeline
+# 0031: Connect Google Calendar from the mobile app with a signed OAuth state; show today's events on the timeline
 
 - **Status:** Accepted
 - **Date:** 2026-11-30

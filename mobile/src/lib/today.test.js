@@ -277,7 +277,7 @@ describe('daySummary', () => {
   })
 })
 
-// Calendar events from GET /calendar/today (ADR-0030).
+// Calendar events from GET /calendar/today (ADR-0031).
 const ev = (id, start, end, overrides = {}) => ({ id, title: id, start_at: start, end_at: end, all_day: false, ...overrides })
 
 describe('toEventEntry', () => {

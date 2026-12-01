@@ -125,7 +125,7 @@ app.include_router(briefings.router)
 app.include_router(reflections.router)
 
 # Calendar — today's events per user + Google Calendar connect from the
-# mobile app (signed OAuth state, deep-link back; ADR-0030)
+# mobile app (signed OAuth state, deep-link back; ADR-0031)
 app.include_router(calendar.router)
 
 # Chat — conversational entry point. POST /chat handles message + history.

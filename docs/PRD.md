@@ -88,7 +88,7 @@ and wrong tone for someone already struggling).
 - Not a calendar — Google Calendar exists, we read from it (see ADR-0022:
   the UI briefly grew a full calendar grid on the home screen; it was
   removed to keep this line true). Today's events appear read-only on the
-  Today timeline as context for planning the day (ADR-0030) — never a
+  Today timeline as context for planning the day (ADR-0031) — never a
   calendar grid, never edited here.
 - Not a to-do app — those exist too
 - Not Motion / Reclaim — built for executives at peak productivity, wrong audience
@@ -128,7 +128,7 @@ where it's deliberately headed next, not the original MVP guess.
   today's timeline of timed blocks (ADR-0027), and the untimed todos
 - Google Calendar connect from the app (Settings), with today's events
   shown read-only on the Today timeline next to the user's blocks, so the
-  day is planned around fixed meetings (ADR-0030)
+  day is planned around fixed meetings (ADR-0031)
 - Morning brief, evening reflection — the daily bookending ritual
 - Rate-goal tracking with agency-preserving renegotiation — shipped as
   weekly goals (ADR-0026): chat or one-tap +1 logging, Monday reset, and a
@@ -148,7 +148,7 @@ where it's deliberately headed next, not the original MVP guess.
 
 - **Calendar as a visible screen.** No calendar grid or week view
   (ADR-0022). Google Calendar is read-only context: today's events on the
-  Today timeline (ADR-0030) and the morning briefing.
+  Today timeline (ADR-0031) and the morning briefing.
 - **List-management ceremony:** groups/sections, manual reschedule-from-list.
   Cut as friction that doesn't serve the core loop (ADR-0023).
 - **Completion stats / streaks.** Built, then deliberately removed — direct

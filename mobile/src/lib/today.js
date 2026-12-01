@@ -15,7 +15,7 @@
  * block with no length is a point in time: it has a start but no end, so
  * it can never be "in progress".
  *
- * Read-only Google Calendar events (ADR-0030) sit on the same timeline,
+ * Read-only Google Calendar events (ADR-0031) sit on the same timeline,
  * interleaved by start time, but stay separate from blocks: a timeline entry
  * carries either `commitment` (a block the user planned) or `event` (from
  * their calendar). Events never feed the Now/Next card — that card is about

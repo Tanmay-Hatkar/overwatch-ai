@@ -1,6 +1,6 @@
 """
 google_calendar_oauth.py — Google OAuth glue for connecting a user's
-calendar (read-only) from the mobile app (ADR-0030).
+calendar (read-only) from the mobile app (ADR-0031).
 
 Distinct from google_oauth_service (which handles *login* — openid/email/
 profile, no stored tokens). This module requests the calendar.readonly

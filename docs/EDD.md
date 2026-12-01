@@ -18,7 +18,7 @@ Mobile app (React Native + Expo)  ↔  FastAPI backend  ↔  SQLite
    ring alarm, widget,             External services:
    focus guard (ADR-0034)
                                    - LLM providers (OpenAI / Groq / Ollama)
-                                   - Google Calendar API (read-only, ADR-0030)
+                                   - Google Calendar API (read-only, ADR-0031)
 ```
 
 `mobile/` is the only client (ADR-0024). It authenticates with a bearer
@@ -219,7 +219,7 @@ Considerations to address there:
 _To be filled in slice 2 (first integration slice)._
 
 Read-only (`calendar.readonly`). Connected from the mobile app's Settings
-screen (ADR-0030): `POST /calendar/connect/google/start` (bearer) returns
+screen (ADR-0031): `POST /calendar/connect/google/start` (bearer) returns
 Google's consent URL with a signed `state` — a 10-minute JWT naming the
 user, under its own audience so it can't double as a session token. The app
 opens it in the system browser; `GET /calendar/connect/google/callback`

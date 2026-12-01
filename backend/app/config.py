@@ -152,7 +152,7 @@ class Settings(BaseSettings):
     )
 
     # =========================================================================
-    # Google Calendar connect from the mobile app (ADR-0030)
+    # Google Calendar connect from the mobile app (ADR-0031)
     # =========================================================================
     # The signed `state` handed to Google names the user who started the
     # connect. It expires quickly: the consent screen is a few taps.

@@ -1,5 +1,5 @@
 /**
- * SettingsScreen.test.js — Connect / Disconnect Google Calendar (ADR-0030)
+ * SettingsScreen.test.js — Connect / Disconnect Google Calendar (ADR-0031)
  * and sign out.
  */
 import { describe, it, expect, jest, beforeEach } from '@jest/globals'

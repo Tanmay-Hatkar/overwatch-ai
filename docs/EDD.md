@@ -35,6 +35,13 @@ skippable walkthrough of the core loop; a "How it works" button replays it.
 Whether it was seen is a device-local flag (SecureStore on Android,
 `localStorage` on web) in `mobile/src/onboarding/` (ADR-0032).
 
+The app's screens sit in a bottom tab bar: Today, Chat, Goals and Reflect,
+where Reflect holds the morning brief and the evening reflection behind a
+Morning/Evening switch (`mobile/src/navigation/AppTabs.js`). Colours, type,
+spacing, radii and shadows come only from `mobile/src/theme.js`, and the
+shared pieces (button, icon button, large-title header, bottom sheet,
+segmented control, empty state) live in `mobile/src/components/` (ADR-0033).
+
 ## 2. Layered architecture
 
 ```

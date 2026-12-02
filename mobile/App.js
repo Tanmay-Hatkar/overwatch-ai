@@ -2,26 +2,27 @@ import { useEffect } from 'react'
 import { ActivityIndicator, StyleSheet, View } from 'react-native'
 import { StatusBar } from 'expo-status-bar'
 import { NavigationContainer, DefaultTheme } from '@react-navigation/native'
-import { createNativeStackNavigator } from '@react-navigation/native-stack'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { AuthProvider, useAuth } from './src/contexts/AuthContext'
 import LoginScreen from './src/screens/LoginScreen'
-import TodayScreen from './src/screens/TodayScreen'
-import GoalsScreen from './src/screens/GoalsScreen'
-import ChatScreen from './src/screens/ChatScreen'
-import BriefingScreen from './src/screens/BriefingScreen'
-import ReflectionScreen from './src/screens/ReflectionScreen'
+import AppTabs from './src/navigation/AppTabs'
 import PreviewBanner from './src/components/PreviewBanner'
 import { ensureNotificationPermission, initNotificationActions } from './src/lib/notifications'
 import { initRingActionListener } from './src/lib/ringAlarm'
 import { color } from './src/theme'
 
-const darkTheme = {
+// Light "paper" theme (ADR-0033); navigation surfaces match theme.js.
+const navTheme = {
   ...DefaultTheme,
-  colors: { ...DefaultTheme.colors, background: color.background },
+  colors: {
+    ...DefaultTheme.colors,
+    primary: color.accent,
+    background: color.background,
+    card: color.surface,
+    text: color.textPrimary,
+    border: color.border,
+  },
 }
-
-const Stack = createNativeStackNavigator()
 
 function Root() {
   const { user, loading, preview, logout } = useAuth()
@@ -52,15 +53,8 @@ function Root() {
 
   if (!user) return <LoginScreen />
 
-  const screens = (
-    <Stack.Navigator screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="Today" component={TodayScreen} />
-      <Stack.Screen name="Goals" component={GoalsScreen} />
-      <Stack.Screen name="Chat" component={ChatScreen} options={{ animation: 'slide_from_bottom' }} />
-      <Stack.Screen name="Briefing" component={BriefingScreen} options={{ animation: 'slide_from_bottom' }} />
-      <Stack.Screen name="Reflection" component={ReflectionScreen} options={{ animation: 'slide_from_bottom' }} />
-    </Stack.Navigator>
-  )
+  // Today, Chat, Goals and Reflect live in a bottom tab bar (ADR-0033).
+  const screens = <AppTabs />
   if (!preview) return screens
 
   // Web preview (ADR-0030): keep the "sample data" banner above every screen.
@@ -76,8 +70,8 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <AuthProvider>
-        <NavigationContainer theme={darkTheme}>
-          <StatusBar style="light" />
+        <NavigationContainer theme={navTheme}>
+          <StatusBar style="dark" />
           <Root />
         </NavigationContainer>
       </AuthProvider>

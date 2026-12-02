@@ -1,22 +1,20 @@
 import { useCallback, useState } from 'react'
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
 import { useFocusEffect } from '@react-navigation/native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import ScreenHeader from '../components/ScreenHeader'
 import WeeklyGoals from '../components/WeeklyGoals'
 import GoalModal from '../components/GoalModal'
 import ConfirmModal from '../components/ConfirmModal'
 import { useWeeklyGoals } from '../lib/useWeeklyGoals'
-import { color, spacing } from '../theme'
+import { color, contentMaxWidth, spacing } from '../theme'
 
 /**
- * GoalsScreen — weekly rate goals (ADR-0026), one tap from the Today
- * screen's header. They moved off Today (ADR-0028) so Today stays about
- * planning this one day; the goals, the +1, and the end-of-week check-in
- * work exactly as before.
+ * GoalsScreen — weekly rate goals (ADR-0026), the Goals tab (ADR-0033).
+ * They moved off Today (ADR-0028) so Today stays about planning this one
+ * day; the goals, the +1, and the end-of-week check-in work exactly as
+ * before.
  */
-export default function GoalsScreen({ navigation }) {
-  const insets = useSafeAreaInsets()
+export default function GoalsScreen() {
   const weekly = useWeeklyGoals()
   const [refreshing, setRefreshing] = useState(false)
   const [goalSheet, setGoalSheet] = useState(null) // { goal } — goal null = new; null = closed
@@ -54,9 +52,9 @@ export default function GoalsScreen({ navigation }) {
 
   return (
     <View style={styles.container}>
-      <ScreenHeader title="Weekly goals" icon="repeat" onBack={() => navigation.goBack()} />
+      <ScreenHeader title="Goals" subtitle="Weekly counts that reset every Monday" />
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: spacing.xxl + insets.bottom }]}
+        contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={color.accent} />}
       >
         <WeeklyGoals
@@ -95,5 +93,11 @@ export default function GoalsScreen({ navigation }) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: color.background },
-  content: { paddingHorizontal: spacing.lg },
+  content: {
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.xxxl,
+    width: '100%',
+    maxWidth: contentMaxWidth,
+    alignSelf: 'center',
+  },
 })

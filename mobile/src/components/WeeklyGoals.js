@@ -1,7 +1,9 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
 import { goalCheckInPrompt, goalFraction, goalStatusLine, weekLabel } from '../lib/goals'
-import { color, font, radius, spacing } from '../theme'
+import Button from './Button'
+import EmptyState from './EmptyState'
+import { color, elevation, font, radius, spacing, type } from '../theme'
 
 /**
  * "This week" — weekly rate goals on the Goals screen (ADR-0026, ADR-0028).
@@ -21,32 +23,22 @@ import { color, font, radius, spacing } from '../theme'
 export default function WeeklyGoals({ goals, onLog, onOpen, onDecide, onAdd }) {
   if (!goals.length) {
     return (
-      <Pressable
-        style={({ pressed }) => [styles.emptyRow, pressed && styles.pressed]}
-        onPress={onAdd}
-        accessibilityRole="button"
-        accessibilityLabel="Add a weekly goal"
-      >
-        <Ionicons name="repeat" size={16} color={color.textMuted} />
-        <Text style={styles.emptyText}>Add a weekly goal, like 10 applications or gym 4×</Text>
-      </Pressable>
+      <EmptyState icon="flag-outline" title="No weekly goals yet" body="Add a weekly goal, like 10 applications or gym 4×">
+        <Button label="Add a goal" icon="add" onPress={onAdd} accessibilityLabel="Add a weekly goal" />
+      </EmptyState>
     )
   }
 
   return (
     <View style={styles.wrap}>
       <View style={styles.headerRow}>
-        <Text style={styles.header}>This week</Text>
-        <Text style={styles.week}>{weekLabel(goals)}</Text>
-        <Pressable
-          style={({ pressed }) => [styles.addIcon, pressed && styles.pressed]}
-          onPress={onAdd}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel="Add a weekly goal"
-        >
-          <Ionicons name="add" size={18} color={color.textSecondary} />
-        </Pressable>
+        <View style={styles.headerText}>
+          <Text style={styles.header} accessibilityRole="header">
+            This week
+          </Text>
+          <Text style={styles.week}>{weekLabel(goals)}</Text>
+        </View>
+        <Button label="New" icon="add" variant="soft" onPress={onAdd} accessibilityLabel="Add a weekly goal" />
       </View>
       {goals.map((goal) => (
         <GoalCard key={goal.id} goal={goal} onLog={onLog} onOpen={onOpen} onDecide={onDecide} />
@@ -93,7 +85,7 @@ function GoalCard({ goal, onLog, onOpen, onDecide }) {
           accessibilityLabel={`Log one for ${goal.text}`}
         >
           {met ? (
-            <Ionicons name="checkmark" size={18} color={color.accent} />
+            <Ionicons name="checkmark" size={20} color={color.accentText} />
           ) : (
             <Text style={[styles.plusText, settled && styles.plusTextQuiet]}>+1</Text>
           )}
@@ -125,103 +117,62 @@ function GoalCard({ goal, onLog, onOpen, onDecide }) {
 }
 
 function CheckInButton({ label, onPress, primary = false }) {
-  return (
-    <Pressable
-      style={({ pressed }) => [styles.ciBtn, primary && styles.ciBtnPrimary, pressed && styles.pressed]}
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-    >
-      <Text style={[styles.ciText, primary && styles.ciTextPrimary]}>{label}</Text>
-    </Pressable>
-  )
+  return <Button label={label} onPress={onPress} variant={primary ? 'primary' : 'outline'} accessibilityLabel={label} />
 }
 
 const styles = StyleSheet.create({
-  wrap: { marginTop: spacing.xl },
-  headerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.sm },
-  header: { color: color.textSecondary, fontSize: font.md, fontWeight: '700' },
-  week: { color: color.textMuted, fontSize: font.sm },
-  addIcon: {
-    marginLeft: 'auto',
-    width: 28,
-    height: 28,
-    borderRadius: radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: color.surface,
-    borderWidth: 1,
-    borderColor: color.border,
-  },
+  wrap: { marginTop: spacing.sm },
+  headerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
+  headerText: { flex: 1 },
+  header: { ...type.headline, color: color.textPrimary },
+  week: { ...type.footnote, color: color.textMuted },
   card: {
     backgroundColor: color.surface,
-    borderRadius: radius.lg,
+    borderRadius: radius.xl,
     borderWidth: 1,
     borderColor: color.border,
-    padding: spacing.md + 2,
-    marginBottom: spacing.sm,
+    padding: spacing.lg,
+    marginBottom: spacing.md,
+    ...elevation.card,
   },
   topRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  opener: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  opener: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 48 },
   titleCol: { flex: 1 },
-  title: { color: color.textPrimary, fontSize: font.lg, fontWeight: '700' },
-  status: { color: color.textMuted, fontSize: font.sm, marginTop: 2 },
-  statusMet: { color: color.textSecondary },
-  count: { color: color.textPrimary, fontSize: font.xxl, fontWeight: '800', letterSpacing: -0.5 },
+  title: { ...type.body, color: color.textPrimary, fontWeight: '600' },
+  status: { ...type.footnote, color: color.textMuted, marginTop: spacing.xxs },
+  statusMet: { color: color.accentText, fontWeight: '600' },
+  count: { color: color.textPrimary, fontSize: font.xxl + 2, fontWeight: '700', letterSpacing: -0.5 },
   countTarget: { color: color.textMuted, fontSize: font.lg, fontWeight: '600' },
   plus: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     borderRadius: radius.pill,
     backgroundColor: color.accent,
     alignItems: 'center',
     justifyContent: 'center',
   },
   // Met or called good: logging still works, it just stops asking for attention.
-  plusQuiet: { backgroundColor: color.focusTint, borderWidth: 1, borderColor: color.focusBorder },
-  plusText: { color: color.onAccent, fontSize: font.lg, fontWeight: '800' },
-  plusTextQuiet: { color: color.accent },
+  plusQuiet: { backgroundColor: color.accentSoft },
+  plusText: { color: color.onAccent, fontSize: font.lg, fontWeight: '700' },
+  plusTextQuiet: { color: color.accentText },
   track: {
-    height: 6,
+    height: 8,
     borderRadius: radius.pill,
-    backgroundColor: color.border,
+    backgroundColor: color.surfaceMuted,
     marginTop: spacing.md,
     overflow: 'hidden',
   },
   fill: { height: '100%', borderRadius: radius.pill, backgroundColor: color.accent },
-  fillSettled: { backgroundColor: color.textMuted },
+  fillSettled: { backgroundColor: color.borderStrong },
   checkIn: {
-    marginTop: spacing.md,
-    padding: spacing.md,
-    borderRadius: radius.md,
-    backgroundColor: color.earlierTint,
+    marginTop: spacing.lg,
+    padding: spacing.md + 2,
+    borderRadius: radius.lg,
+    backgroundColor: color.earlierSoft,
     borderWidth: 1,
     borderColor: color.earlierBorder,
   },
-  checkInText: { color: color.textPrimary, fontSize: font.md, lineHeight: 20 },
+  checkInText: { ...type.callout, color: color.textPrimary },
   checkInActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md },
-  ciBtn: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm - 1,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: color.borderStrong,
-  },
-  ciBtnPrimary: { backgroundColor: color.textPrimary, borderColor: color.textPrimary },
-  ciText: { color: color.textPrimary, fontSize: font.sm + 1, fontWeight: '600' },
-  ciTextPrimary: { color: color.background },
-  emptyRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    marginTop: spacing.lg,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.md - 2,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: color.borderStrong,
-  },
-  emptyText: { color: color.textMuted, fontSize: font.sm + 1, flexShrink: 1 },
   pressed: { opacity: 0.75 },
 })

@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
-import { color, font, radius, spacing } from '../theme'
+import { color, elevation, font, radius, spacing, type } from '../theme'
 import { formatDuration } from '../lib/duration'
 
 /**
@@ -53,7 +53,7 @@ export default function TodoItem({ commitment, onToggle, onPress, phase = null }
         accessibilityLabel={isDone ? `Mark ${commitment.text} not done` : `Mark ${commitment.text} done`}
       >
         <View style={[styles.checkboxInner, isDone && styles.checkboxChecked]}>
-          {isDone && <Ionicons name="checkmark" size={14} color={color.onAccent} />}
+          {isDone && <Ionicons name="checkmark" size={15} color={color.onAccent} />}
         </View>
       </Pressable>
 
@@ -70,19 +70,19 @@ export default function TodoItem({ commitment, onToggle, onPress, phase = null }
             {hasLength && <Text style={styles.metaText}>{formatDuration(commitment.duration_minutes)}</Text>}
             {isGuarded && (
               <View style={styles.metaItem} accessibilityLabel="Guarded block">
-                <Ionicons name="shield-checkmark" size={11} color={color.accent} />
+                <Ionicons name="shield-checkmark" size={13} color={color.accentText} />
                 <Text style={styles.guardText}>Guarded</Text>
               </View>
             )}
             {hasLead && (
               <View style={styles.metaItem}>
-                <Ionicons name="notifications-outline" size={11} color={color.textMuted} />
+                <Ionicons name="notifications-outline" size={13} color={color.textMuted} />
                 <Text style={styles.metaText}>{formatLead(commitment.reminder_lead_minutes)}</Text>
               </View>
             )}
             {hasRecurrence && (
               <View style={styles.metaItem}>
-                <Ionicons name="repeat" size={12} color={color.textMuted} />
+                <Ionicons name="repeat" size={13} color={color.textMuted} />
                 <Text style={styles.metaText}>{commitment.recurrence}</Text>
               </View>
             )}
@@ -129,37 +129,39 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: color.border,
     borderRadius: radius.lg,
-    marginBottom: spacing.sm,
+    marginBottom: spacing.sm + 2,
+    ...elevation.card,
   },
-  rowPressed: { backgroundColor: color.surfaceRaised },
-  rowDone: { opacity: 0.5 },
-  rowEarlier: { borderColor: color.earlierBorder, backgroundColor: color.earlierTint },
-  rowActive: { borderColor: color.focusBorder, backgroundColor: color.focusTint },
-  checkbox: { paddingTop: 1 },
+  rowPressed: { backgroundColor: color.surfaceMuted },
+  rowDone: { opacity: 0.6 },
+  rowEarlier: { borderColor: color.earlierBorder, backgroundColor: color.earlierSoft },
+  rowActive: { borderColor: color.accentBorder, backgroundColor: color.accentSoft },
+  checkbox: { paddingTop: 0 },
   checkboxInner: {
-    width: 22,
-    height: 22,
+    width: 24,
+    height: 24,
     borderRadius: radius.pill,
-    borderWidth: 1.5,
+    borderWidth: 2,
     borderColor: color.borderStrong,
+    backgroundColor: color.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
   checkboxChecked: { backgroundColor: color.accent, borderColor: color.accent },
-  textCol: { flex: 1 },
-  text: { color: color.textPrimary, fontSize: font.lg, lineHeight: 21 },
-  textDone: { textDecorationLine: 'line-through', color: color.textSecondary },
+  textCol: { flex: 1, paddingTop: 1 },
+  text: { ...type.body, color: color.textPrimary, fontWeight: '500' },
+  textDone: { textDecorationLine: 'line-through', color: color.textMuted },
   metaRow: {
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
     columnGap: spacing.md,
     rowGap: spacing.xs,
-    marginTop: spacing.xs + 2,
+    marginTop: spacing.xs,
   },
   dueLabel: { fontSize: font.sm, color: color.textMuted },
   dueLabelEarlier: { color: color.earlier, fontWeight: '600' },
-  metaItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  metaItem: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   metaText: { fontSize: font.sm, color: color.textMuted },
-  guardText: { fontSize: font.sm, color: color.accent, fontWeight: '600' },
+  guardText: { fontSize: font.sm, color: color.accentText, fontWeight: '600' },
 })

@@ -10,14 +10,17 @@ import {
   TextInput,
   View,
 } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { sendChatMessage, getChatHistory } from '../api'
-import { color, font, radius, spacing } from '../theme'
+import { color, contentMaxWidth, elevation, font, radius, spacing, type } from '../theme'
 import ScreenHeader from '../components/ScreenHeader'
+import EmptyState from '../components/EmptyState'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
 
 const MAX_HISTORY_TURNS = 20
 const HISTORY_FOR_PROMPT = 10
+// Coming back to the Chat tab reloads history (server-written turns such
+// as stale check-ins), unless it was loaded this recently.
+const FOCUS_RELOAD_MIN_MS = 2000
 
 /**
  * ChatScreen — the primary AI capture surface. Natural language (typed for
@@ -30,19 +33,33 @@ const HISTORY_FOR_PROMPT = 10
  * clarify — a clarify reply with clarify_options (confirm_recurring /
  * confirm_target, a yes/no or pick-one-of-a-few question) renders as
  * tap-only chips instead of forcing the user to type a free-text answer.
+ *
+ * Chat is a tab (ADR-0033), so it stays mounted between visits; it reloads
+ * the history each time the tab comes back into focus, as the pushed
+ * screen it replaced did on every open.
  */
 export default function ChatScreen({ navigation, route }) {
-  const insets = useSafeAreaInsets()
   const [history, setHistory] = useState([])
   // The walkthrough's example button opens chat with a line already typed
   // (ADR-0032); it's only a draft, so nothing is sent until the user taps send.
-  const [input, setInput] = useState(route?.params?.draft ?? '')
+  // The tab stays mounted, so a draft arriving later replaces the input too.
+  const draft = route?.params?.draft
+  const [input, setInput] = useState(draft ?? '')
+  const [seenDraft, setSeenDraft] = useState(draft)
+  if (draft !== seenDraft) {
+    setSeenDraft(draft)
+    if (draft) setInput(draft)
+  }
   const [busy, setBusy] = useState(false)
   const [loadingHistory, setLoadingHistory] = useState(true)
   const listRef = useRef(null)
 
-  useEffect(() => {
+  const busyRef = useRef(false)
+  const lastLoadRef = useRef(0)
+
+  const loadHistory = useCallback(() => {
     let cancelled = false
+    lastLoadRef.current = Date.now()
     getChatHistory()
       .then((turns) => {
         if (!cancelled && Array.isArray(turns)) {
@@ -53,11 +70,26 @@ export default function ChatScreen({ navigation, route }) {
         // Offline / not signed in yet — start with empty history rather
         // than blocking the screen; the user can still send a message.
       })
-      .finally(() => setLoadingHistory(false))
+      .finally(() => {
+        if (!cancelled) setLoadingHistory(false)
+      })
     return () => {
       cancelled = true
     }
   }, [])
+
+  useEffect(() => {
+    let cancel = loadHistory()
+    const unsubscribe = navigation?.addListener?.('focus', () => {
+      if (busyRef.current || Date.now() - lastLoadRef.current < FOCUS_RELOAD_MIN_MS) return
+      cancel()
+      cancel = loadHistory()
+    })
+    return () => {
+      cancel()
+      unsubscribe?.()
+    }
+  }, [navigation, loadHistory])
 
   const scrollToEnd = useCallback(() => {
     requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }))
@@ -76,6 +108,7 @@ export default function ChatScreen({ navigation, route }) {
     setHistory(nextHistory)
     setInput('')
     setBusy(true)
+    busyRef.current = true
 
     try {
       const promptHistory = nextHistory
@@ -105,16 +138,15 @@ export default function ChatScreen({ navigation, route }) {
       )
     } finally {
       setBusy(false)
+      busyRef.current = false
     }
   }
 
+  const canSend = !busy && !!input.trim()
+
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={insets.top}
-    >
-      <ScreenHeader title="Chat" onBack={() => navigation.goBack()} />
+    <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScreenHeader title="Chat" subtitle="Plan out loud, in plain words" />
 
       {loadingHistory ? (
         <View style={styles.center}>
@@ -136,56 +168,56 @@ export default function ChatScreen({ navigation, route }) {
           contentContainerStyle={styles.listContent}
           onContentSizeChange={scrollToEnd}
           ListEmptyComponent={
-            <View style={styles.emptyWrap}>
-              <Text style={styles.emptyGlyph}>💬</Text>
-              <Text style={styles.empty}>Tell Overwatch what you said you'd do</Text>
-              <Text style={styles.emptySub}>"call mom tomorrow at 3pm", "gym 4 times a week"…</Text>
-            </View>
+            <EmptyState
+              icon="chatbubbles-outline"
+              title="Tell Overwatch what you said you'd do"
+              body={'"call mom tomorrow at 3pm", "gym 4 times a week"…'}
+            />
+          }
+          ListFooterComponent={
+            busy ? (
+              <View style={styles.typingRow}>
+                <ActivityIndicator size="small" color={color.textMuted} />
+                <Text style={styles.typingText}>thinking…</Text>
+              </View>
+            ) : null
           }
         />
       )}
 
-      {busy && (
-        <View style={styles.typingRow}>
-          <ActivityIndicator size="small" color={color.textMuted} />
-          <Text style={styles.typingText}>thinking…</Text>
+      <View style={styles.composerBar}>
+        <View style={styles.composer}>
+          <TextInput
+            value={input}
+            onChangeText={setInput}
+            placeholder="Talk to Overwatch…"
+            placeholderTextColor={color.textMuted}
+            style={styles.input}
+            editable={!busy}
+            multiline
+            onSubmitEditing={() => sendMessage(input)}
+            blurOnSubmit={false}
+          />
+          <Pressable
+            testID="chat-send-button"
+            hitSlop={4}
+            accessibilityRole="button"
+            accessibilityLabel="Send"
+            onPress={() => sendMessage(input)}
+            disabled={!canSend}
+            style={({ pressed }) => [
+              styles.sendButton,
+              !canSend && styles.sendButtonDisabled,
+              pressed && styles.sendPressed,
+            ]}
+          >
+            {busy ? (
+              <ActivityIndicator size="small" color={color.textSecondary} />
+            ) : (
+              <Ionicons name="arrow-up" size={20} color={canSend ? color.onAccent : color.textMuted} />
+            )}
+          </Pressable>
         </View>
-      )}
-
-      <View style={[styles.inputRow, { paddingBottom: spacing.md + insets.bottom }]}>
-        <TextInput
-          value={input}
-          onChangeText={setInput}
-          placeholder="Talk to Overwatch…"
-          placeholderTextColor={color.textMuted}
-          style={styles.input}
-          editable={!busy}
-          multiline
-          onSubmitEditing={() => sendMessage(input)}
-          blurOnSubmit={false}
-        />
-        <Pressable
-          testID="chat-send-button"
-          accessibilityRole="button"
-          accessibilityLabel="Send"
-          onPress={() => sendMessage(input)}
-          disabled={busy || !input.trim()}
-          style={({ pressed }) => [
-            styles.sendButton,
-            (busy || !input.trim()) && styles.sendButtonDisabled,
-            pressed && styles.pressed,
-          ]}
-        >
-          {busy ? (
-            <ActivityIndicator size="small" color={color.textSecondary} />
-          ) : (
-            <Ionicons
-              name="arrow-up"
-              size={22}
-              color={input.trim() ? color.onAccent : color.textMuted}
-            />
-          )}
-        </Pressable>
       </View>
     </KeyboardAvoidingView>
   )
@@ -196,8 +228,8 @@ let idCounter = 0
 function goalTagFor(result) {
   if (!result.goal) return undefined
   const { text, done_this_week, target_count } = result.goal
-  if (result.intent === 'add_goal') return `✓ Weekly goal: ${text} · ${target_count}/week`
-  if (result.intent === 'log_goal') return `✓ ${text}: ${done_this_week} of ${target_count} this week`
+  if (result.intent === 'add_goal') return `Weekly goal: ${text} · ${target_count}/week`
+  if (result.intent === 'log_goal') return `${text}: ${done_this_week} of ${target_count} this week`
   return undefined
 }
 
@@ -228,13 +260,9 @@ function ChatBubble({ turn, isLatest, onChipTap, disabled }) {
       >
         <Text style={[styles.bubbleText, isUser && styles.bubbleTextUser]}>{turn.content}</Text>
       </View>
-      {turn.commitmentCreated && (
-        <Text style={styles.createdTag}>✓ Added: {turn.commitmentCreated}</Text>
-      )}
-      {turn.goalTag && <Text style={styles.createdTag}>{turn.goalTag}</Text>}
-      {turn.commitmentUpdated && (
-        <Text style={styles.createdTag}>✏️ Updated: {turn.commitmentUpdated}</Text>
-      )}
+      {turn.commitmentCreated && <ResultTag icon="checkmark-circle" text={`Added: ${turn.commitmentCreated}`} />}
+      {turn.goalTag && <ResultTag icon="flag" text={turn.goalTag} />}
+      {turn.commitmentUpdated && <ResultTag icon="create" text={`Updated: ${turn.commitmentUpdated}`} />}
       {showChips && (
         <View style={styles.chipRow}>
           {turn.clarifyOptions.map((option) => (
@@ -243,10 +271,11 @@ function ChatBubble({ turn, isLatest, onChipTap, disabled }) {
               testID={`clarify-chip-${option}`}
               disabled={disabled}
               onPress={() => onChipTap(option)}
+              accessibilityRole="button"
               style={({ pressed }) => [
                 styles.clarifyChip,
                 disabled && styles.clarifyChipDisabled,
-                pressed && styles.pressed,
+                pressed && styles.clarifyChipPressed,
               ]}
             >
               <Text style={styles.clarifyChipText}>{option}</Text>
@@ -258,67 +287,128 @@ function ChatBubble({ turn, isLatest, onChipTap, disabled }) {
   )
 }
 
+/**
+ * A small confirmation under an assistant reply: what chat just changed.
+ */
+function ResultTag({ icon, text }) {
+  return (
+    <View style={styles.tag}>
+      <Ionicons name={icon} size={14} color={color.accentText} />
+      <Text style={styles.tagText} numberOfLines={2}>
+        {text}
+      </Text>
+    </View>
+  )
+}
+
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: color.background },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  pressed: { opacity: 0.7 },
-  listContent: { padding: spacing.lg, paddingBottom: spacing.xl, flexGrow: 1 },
-  emptyWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 80 },
-  emptyGlyph: { fontSize: 36, marginBottom: spacing.lg },
-  empty: { color: color.textSecondary, fontSize: font.lg, fontWeight: '600', textAlign: 'center' },
-  emptySub: { color: color.textMuted, fontSize: font.sm + 1, marginTop: spacing.xs, textAlign: 'center' },
+  listContent: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.xl,
+    flexGrow: 1,
+    width: '100%',
+    maxWidth: contentMaxWidth,
+    alignSelf: 'center',
+  },
   bubbleRow: { marginBottom: spacing.md, maxWidth: '85%' },
   bubbleRowUser: { alignSelf: 'flex-end', alignItems: 'flex-end' },
   bubbleRowAssistant: { alignSelf: 'flex-start', alignItems: 'flex-start' },
-  bubble: { paddingHorizontal: spacing.md + 2, paddingVertical: spacing.sm + 2, borderRadius: radius.lg },
-  bubbleUser: { backgroundColor: color.accentMuted, borderWidth: 1, borderColor: color.accent },
-  bubbleAssistant: { backgroundColor: color.surface, borderWidth: 1, borderColor: color.border },
-  bubbleError: { backgroundColor: 'rgba(239, 68, 68, 0.1)', borderWidth: 1, borderColor: color.dangerStrong },
-  bubbleText: { color: color.textPrimary, fontSize: font.md, lineHeight: 20 },
-  bubbleTextUser: { color: color.textPrimary },
-  createdTag: { color: color.accent, fontSize: font.xs, fontWeight: '600', marginTop: spacing.xs, marginLeft: spacing.xs },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.sm },
-  clarifyChip: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm - 1,
-    borderRadius: radius.pill,
-    backgroundColor: 'rgba(249, 115, 22, 0.1)',
-    borderWidth: 1,
-    borderColor: color.accent,
-  },
-  clarifyChipDisabled: { opacity: 0.5 },
-  clarifyChipText: { color: color.accent, fontSize: font.sm + 1, fontWeight: '600' },
-  typingRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingBottom: spacing.xs },
-  typingText: { color: color.textMuted, fontSize: font.sm },
-  inputRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: color.border,
-  },
-  input: {
-    flex: 1,
-    minHeight: 44,
-    maxHeight: 120,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
+  bubble: { paddingHorizontal: spacing.lg - 2, paddingVertical: spacing.sm + 2, borderRadius: radius.xl },
+  bubbleUser: { backgroundColor: color.accent, borderBottomRightRadius: spacing.xs + 2 },
+  bubbleAssistant: {
     backgroundColor: color.surface,
     borderWidth: 1,
     borderColor: color.border,
-    borderRadius: radius.lg,
+    borderBottomLeftRadius: spacing.xs + 2,
+    ...elevation.card,
+  },
+  bubbleError: {
+    backgroundColor: color.dangerSoft,
+    borderWidth: 1,
+    borderColor: color.danger,
+    borderBottomLeftRadius: spacing.xs + 2,
+  },
+  bubbleText: { ...type.callout, color: color.textPrimary },
+  bubbleTextUser: { color: color.onAccent },
+  tag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs + 2,
+    marginTop: spacing.sm - 2,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: spacing.xs + 1,
+    borderRadius: radius.pill,
+    backgroundColor: color.accentSoft,
+  },
+  tagText: { color: color.accentText, fontSize: font.sm, fontWeight: '600', flexShrink: 1 },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.sm },
+  clarifyChip: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.pill,
+    backgroundColor: color.surface,
+    borderWidth: 1.5,
+    borderColor: color.accent,
+  },
+  clarifyChipPressed: { backgroundColor: color.accentSoft },
+  clarifyChipDisabled: { opacity: 0.5 },
+  clarifyChipText: { color: color.accentText, fontSize: font.md, fontWeight: '600' },
+  typingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg - 2,
+    paddingVertical: spacing.sm + 2,
+    borderRadius: radius.xl,
+    borderBottomLeftRadius: spacing.xs + 2,
+    backgroundColor: color.surface,
+    borderWidth: 1,
+    borderColor: color.border,
+  },
+  typingText: { color: color.textMuted, fontSize: font.sm },
+  composerBar: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.md,
+    backgroundColor: color.background,
+  },
+  composer: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: spacing.sm,
+    width: '100%',
+    maxWidth: contentMaxWidth,
+    alignSelf: 'center',
+    paddingLeft: spacing.lg,
+    paddingRight: spacing.xs + 2,
+    paddingVertical: spacing.xs + 2,
+    borderRadius: radius.xl + 4,
+    backgroundColor: color.surface,
+    borderWidth: 1,
+    borderColor: color.border,
+    ...elevation.raised,
+  },
+  input: {
+    flex: 1,
+    minHeight: 40,
+    maxHeight: 120,
+    paddingVertical: spacing.sm + 1,
     color: color.textPrimary,
-    fontSize: font.md,
+    fontSize: font.lg,
   },
   sendButton: {
-    width: 44,
-    height: 44,
+    width: 40,
+    height: 40,
     borderRadius: radius.pill,
     backgroundColor: color.accent,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  sendButtonDisabled: { backgroundColor: color.surfaceRaised },
+  sendPressed: { backgroundColor: color.accentPressed },
+  sendButtonDisabled: { backgroundColor: color.surfaceMuted },
 })

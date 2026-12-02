@@ -1,0 +1,64 @@
+import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Ionicons } from '@react-native-vector-icons/ionicons'
+import { color, elevation, font, radius, spacing } from '../theme'
+
+/**
+ * A two-or-more-way switch drawn as a pill track with a raised selection,
+ * used to flip the Reflect tab between the morning brief and the evening
+ * reflection (ADR-0033).
+ *
+ * Args (props):
+ *   options: [{ value, label, icon? }] in display order.
+ *   value: the selected option's value.
+ *   onChange: called with the tapped option's value.
+ *
+ * Returns:
+ *   A row of tab-role buttons with `selected` state.
+ */
+export default function SegmentedControl({ options, value, onChange }) {
+  return (
+    <View style={styles.track} accessibilityRole="tablist">
+      {options.map((option) => {
+        const selected = option.value === value
+        return (
+          <Pressable
+            key={option.value}
+            onPress={() => onChange(option.value)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected }}
+            style={[styles.segment, selected && styles.selected]}
+          >
+            {!!option.icon && (
+              <Ionicons name={option.icon} size={16} color={selected ? color.accentText : color.textSecondary} />
+            )}
+            <Text style={[styles.label, selected && styles.labelSelected]} numberOfLines={1}>
+              {option.label}
+            </Text>
+          </Pressable>
+        )
+      })}
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  track: {
+    flexDirection: 'row',
+    padding: spacing.xs,
+    borderRadius: radius.pill,
+    backgroundColor: color.surfaceMuted,
+  },
+  segment: {
+    flex: 1,
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs + 2,
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.md,
+  },
+  selected: { backgroundColor: color.surface, ...elevation.card },
+  label: { color: color.textSecondary, fontSize: font.md, fontWeight: '600' },
+  labelSelected: { color: color.textPrimary },
+})

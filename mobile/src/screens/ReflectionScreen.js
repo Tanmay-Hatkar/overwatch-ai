@@ -1,19 +1,19 @@
 import { useCallback, useState } from 'react'
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useFocusEffect } from '@react-navigation/native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { getEveningReflection } from '../api'
-import ScreenHeader from '../components/ScreenHeader'
 import DailyNote, { statsFor } from '../components/DailyNote'
-import { color, font, spacing } from '../theme'
+import { color, contentMaxWidth, font, spacing } from '../theme'
 
 /**
  * ReflectionScreen — the evening reflection, generated + cached
  * server-side per calendar day. Same shape as BriefingScreen; content
  * authoring lives in backend/app/services/reflection_service.py's prompt.
+ *
+ * Shown under the Reflect tab's header when its evening segment is picked
+ * (ADR-0033), so it has no header of its own.
  */
 export default function ReflectionScreen({ navigation }) {
-  const insets = useSafeAreaInsets()
   const [reflection, setReflection] = useState(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -45,21 +45,20 @@ export default function ReflectionScreen({ navigation }) {
 
   return (
     <View style={styles.container}>
-      <ScreenHeader title="Evening reflection" icon="moon-outline" onBack={() => navigation.goBack()} />
-
       {loading ? (
         <View style={styles.center}>
           <ActivityIndicator color={color.accent} />
         </View>
       ) : (
         <ScrollView
-          contentContainerStyle={[styles.content, { paddingBottom: spacing.xxl + insets.bottom }]}
+          contentContainerStyle={styles.content}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={color.accent} />}
         >
           {error ? (
             <Text style={styles.error}>{error}</Text>
           ) : (
             <DailyNote
+              icon="moon-outline"
               content={reflection?.content}
               stats={statsFor(reflection, [['done_count', 'done'], ['open_count', 'still open'], ['abandoned_count', 'let go']])}
               actionLabel="Renegotiate in chat"
@@ -75,6 +74,13 @@ export default function ReflectionScreen({ navigation }) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: color.background },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  content: { padding: spacing.xl },
-  error: { color: color.danger, fontSize: font.md },
+  content: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.xxxl,
+    width: '100%',
+    maxWidth: contentMaxWidth,
+    alignSelf: 'center',
+  },
+  error: { color: color.danger, fontSize: font.md, padding: spacing.md },
 })

@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { Ionicons } from '@react-native-vector-icons/ionicons'
 import { color, font, radius, spacing } from '../theme'
 
 /**
@@ -13,10 +14,12 @@ export default function PreviewBanner({ onExit }) {
   const insets = useSafeAreaInsets()
   return (
     <View style={[styles.banner, { paddingTop: insets.top + spacing.sm }]} accessibilityRole="alert">
+      <Ionicons name="eye-outline" size={16} color={color.accentText} />
       <Text style={styles.text} numberOfLines={2}>
         <Text style={styles.label}>Preview</Text> · sample data, nothing is saved
       </Text>
       <Pressable
+        hitSlop={4}
         style={({ pressed }) => [styles.exit, pressed && styles.pressed]}
         onPress={onExit}
         accessibilityRole="button"
@@ -32,23 +35,24 @@ const styles = StyleSheet.create({
   banner: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.md,
+    gap: spacing.sm,
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.sm,
-    backgroundColor: color.focusTint,
+    backgroundColor: color.accentSoft,
     borderBottomWidth: 1,
-    borderBottomColor: color.focusBorder,
+    borderBottomColor: color.accentBorder,
   },
   text: { flex: 1, color: color.textSecondary, fontSize: font.sm },
-  label: { color: color.accent, fontWeight: '700' },
+  label: { color: color.accentText, fontWeight: '700' },
   exit: {
+    minHeight: 36,
+    justifyContent: 'center',
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs + 2,
     borderRadius: radius.pill,
+    backgroundColor: color.surface,
     borderWidth: 1,
-    borderColor: color.borderStrong,
+    borderColor: color.accentBorder,
   },
-  exitText: { color: color.textPrimary, fontSize: font.sm, fontWeight: '600' },
+  exitText: { color: color.accentText, fontSize: font.sm, fontWeight: '600' },
   pressed: { opacity: 0.7 },
 })

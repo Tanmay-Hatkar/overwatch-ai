@@ -41,11 +41,11 @@ export function onboardingSteps({ preview = false } = {}) {
     },
     {
       key: 'goals',
-      icon: 'repeat',
+      icon: 'flag-outline',
       title: 'Keep weekly goals moving',
       body: preview
-        ? 'Goals like “read 3 times a week” live behind the ↻ button at the top of Today. Try logging one of the sample goals with a single tap.'
-        : 'Goals like “read 3 times a week” live behind the ↻ button at the top of Today. Log one by saying “went to the gym” in chat, or with a single tap.',
+        ? 'Goals like “read 3 times a week” live in the Goals tab. Try logging one of the sample goals with a single tap.'
+        : 'Goals like “read 3 times a week” live in the Goals tab. Log one by saying “went to the gym” in chat, or with a single tap.',
     },
     {
       key: 'reminders',

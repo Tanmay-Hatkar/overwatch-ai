@@ -46,12 +46,13 @@ After that, you're not just "familiar" — you can confidently add a feature.
        ┌───────────────────────────────────▼────────────────────────────────────┐
        │                 Mobile app (React Native + Expo, mobile/)              │
        │                                                                        │
-       │   App.js ─┬─ TodayScreen      (Now/Next card, today's timeline of      │
-       │           │                    timed blocks, untimed todos; ADR-0028)  │
-       │           ├─ GoalsScreen      (weekly rate goals, from Today's header) │
-       │           ├─ ChatScreen       (the conversational surface: capture,    │
-       │           │                    edit, clarify chips, stale check-ins)   │
-       │           ├─ BriefingScreen   ReflectionScreen                         │
+       │   App.js ─┬─ AppTabs (bottom tab bar, ADR-0033):                       │
+       │           │   ├─ TodayScreen   (Now/Next card, today's timeline of     │
+       │           │   │                 timed blocks, untimed todos; ADR-0028) │
+       │           │   ├─ ChatScreen    (the conversational surface: capture,   │
+       │           │   │                 edit, clarify chips, stale check-ins)  │
+       │           │   ├─ GoalsScreen   (weekly rate goals)                     │
+       │           │   └─ ReflectScreen (BriefingScreen / ReflectionScreen)     │
        │           └─ LoginScreen      (Google sign-in via system browser)      │
        │                                                                        │
        │   On-device: expo-notifications (reminders + stale check-in),          │
@@ -260,7 +261,7 @@ Follow the vertical-slice playbook (ADR-0001 is the canonical version):
 | Change how a commitment is stored | [`models/commitment.py`](../backend/app/models/commitment.py) + `commitment_repository.py` + migration in `init_db()` |
 | Add a new chat intent | [`prompts/chat.py`](../backend/app/prompts/chat.py) + intent handler in `chat_service.py` |
 | Send a different kind of notification | [`mobile/src/lib/notifications.js`](../mobile/src/lib/notifications.js) — on-device, reconciled against the commitment list |
-| Add a new screen | New file in `mobile/src/screens/`, register it in the stack in `mobile/App.js` |
+| Add a new screen | New file in `mobile/src/screens/`, add it to the tab bar in `mobile/src/navigation/AppTabs.js`; style it with the tokens in `mobile/src/theme.js` (ADR-0033) |
 
 ---
 

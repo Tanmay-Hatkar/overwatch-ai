@@ -1,19 +1,10 @@
 import { useEffect, useState } from 'react'
-import {
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  TextInput,
-  View,
-} from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { Platform, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native'
 import DateTimePicker from '@react-native-community/datetimepicker'
-import { color, font, radius, spacing } from '../theme'
+import { Ionicons } from '@react-native-vector-icons/ionicons'
+import Sheet from './Sheet'
+import Button from './Button'
+import { color, font, radius, spacing, type } from '../theme'
 import { DURATION_PRESETS, formatDuration, parseDurationInput } from '../lib/duration'
 
 // The date/time picker and the focus guard are native-only; the web preview
@@ -43,9 +34,9 @@ const IS_WEB = Platform.OS === 'web'
  * When editing, a Delete action sits below Save/Cancel (`onDelete`) —
  * delete lives here rather than as an × on every list row.
  *
- * Wrapped in KeyboardAvoidingView + a ScrollView so the on-screen keyboard
- * doesn't cover the Save button when the text input is
- * focused — the sheet scrolls instead of being pushed off-screen.
+ * Rendered in the shared bottom Sheet (ADR-0033), which scrolls above the
+ * on-screen keyboard so it never covers the Save button. The options sit
+ * in one grouped card, settings-list style.
  *
  * On web the picker has no implementation, so the date/time buttons are
  * read-only there and a note says picking a time needs the Android app.
@@ -57,7 +48,6 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
   const [pickerMode, setPickerMode] = useState(null) // 'date' | 'time' | null
   const [durationText, setDurationText] = useState('')
   const [focus, setFocus] = useState(false)
-  const insets = useSafeAreaInsets()
 
   useEffect(() => {
     if (!visible) return
@@ -103,254 +93,241 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
     setDueAt(next)
   }
 
+  const canSave = !!text.trim() && !durationInvalid
+
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onCancel}>
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <Pressable style={styles.backdrop} onPress={onCancel}>
-          <Pressable style={styles.sheet} onPress={() => {}}>
-            <View style={styles.handle} />
-            <ScrollView
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={{ paddingBottom: spacing.lg + insets.bottom }}
-            >
-              <Text style={styles.title}>{initial ? 'Edit todo' : 'New todo'}</Text>
+    <Sheet visible={visible} title={initial ? 'Edit todo' : 'New todo'} onCancel={onCancel}>
+      <TextInput
+        value={text}
+        onChangeText={setText}
+        placeholder="What do you need to do?"
+        placeholderTextColor={color.textMuted}
+        style={styles.input}
+        autoFocus
+        multiline
+      />
 
-              <TextInput
-                value={text}
-                onChangeText={setText}
-                placeholder="What do you need to do?"
-                placeholderTextColor={color.textMuted}
-                style={styles.input}
-                autoFocus
-                multiline
+      <View style={styles.group}>
+        <OptionRow icon="calendar-outline" label="Due date">
+          <Switch
+            value={hasDueDate}
+            onValueChange={setHasDueDate}
+            trackColor={{ true: color.accent, false: color.borderStrong }}
+            thumbColor={color.thumbOff}
+            activeThumbColor={color.thumbOff}
+          />
+        </OptionRow>
+
+        {hasDueDate && (
+          <View style={styles.groupBody}>
+            <View style={styles.dueButtons}>
+              <Pressable
+                style={({ pressed }) => [styles.dueBtn, pressed && styles.dueBtnPressed]}
+                onPress={() => setPickerMode('date')}
+                disabled={IS_WEB}
+              >
+                <Ionicons name="calendar" size={16} color={color.accentText} />
+                <Text style={styles.dueBtnText}>
+                  {dueAt.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}
+                </Text>
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [styles.dueBtn, pressed && styles.dueBtnPressed]}
+                onPress={() => setPickerMode('time')}
+                disabled={IS_WEB}
+              >
+                <Ionicons name="time" size={16} color={color.accentText} />
+                <Text style={styles.dueBtnText}>
+                  {dueAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+                </Text>
+              </Pressable>
+            </View>
+            {IS_WEB && <Text style={styles.note}>Picking a date and time is in the Android app.</Text>}
+          </View>
+        )}
+
+        {hasDueDate && (
+          <>
+            <View style={styles.divider} />
+            <OptionRow icon="timer-outline" label="Duration">
+              <View style={styles.durationInputWrap}>
+                <TextInput
+                  value={durationText}
+                  onChangeText={setDurationText}
+                  placeholder="—"
+                  placeholderTextColor={color.textMuted}
+                  keyboardType="number-pad"
+                  maxLength={4}
+                  style={[styles.durationInput, durationInvalid && styles.durationInputInvalid]}
+                  accessibilityLabel="Duration in minutes"
+                />
+                <Text style={styles.durationUnit}>min</Text>
+              </View>
+            </OptionRow>
+            <View style={styles.groupBody}>
+              <View style={styles.durationChips}>
+                {DURATION_PRESETS.map((minutes) => {
+                  const active = durationMinutes === minutes
+                  return (
+                    <Pressable
+                      key={minutes}
+                      hitSlop={4}
+                      style={[styles.chip, active && styles.chipActive]}
+                      onPress={() => setDurationText(active ? '' : String(minutes))}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Duration ${formatDuration(minutes)}`}
+                    >
+                      <Text style={[styles.chipText, active && styles.chipTextActive]}>{formatDuration(minutes)}</Text>
+                    </Pressable>
+                  )
+                })}
+              </View>
+              {durationInvalid && <Text style={styles.hint}>Use whole minutes, up to 1440 (a day).</Text>}
+            </View>
+
+            <View style={styles.divider} />
+            <OptionRow icon="shield-checkmark-outline" label="Guard this block">
+              <Switch
+                value={focus}
+                onValueChange={setFocus}
+                trackColor={{ true: color.accent, false: color.borderStrong }}
+                thumbColor={color.thumbOff}
+                activeThumbColor={color.thumbOff}
+                accessibilityLabel="Guard this block"
               />
-
-              <View style={styles.dueRow}>
-                <Text style={styles.dueLabel}>Due date</Text>
-                <Switch
-                  value={hasDueDate}
-                  onValueChange={setHasDueDate}
-                  trackColor={{ true: color.accentMuted, false: color.border }}
-                  thumbColor={hasDueDate ? color.accent : '#9a9aa2'}
-                />
+            </OptionRow>
+            {IS_WEB && (
+              <View style={styles.groupBody}>
+                <Text style={styles.note}>The guard itself runs in the Android app.</Text>
               </View>
+            )}
+          </>
+        )}
+      </View>
 
-              {hasDueDate && (
-                <View style={styles.dueButtons}>
-                  <Pressable style={styles.dueBtn} onPress={() => setPickerMode('date')} disabled={IS_WEB}>
-                    <Text style={styles.dueBtnText}>
-                      {dueAt.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}
-                    </Text>
-                  </Pressable>
-                  <Pressable style={styles.dueBtn} onPress={() => setPickerMode('time')} disabled={IS_WEB}>
-                    <Text style={styles.dueBtnText}>
-                      {dueAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
-                    </Text>
-                  </Pressable>
-                </View>
-              )}
-              {hasDueDate && IS_WEB && (
-                <Text style={styles.note}>Picking a date and time is in the Android app.</Text>
-              )}
+      {pickerMode && !IS_WEB && (
+        <DateTimePicker
+          value={dueAt}
+          mode={pickerMode}
+          is24Hour={false}
+          display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+          onChange={onPickerChange}
+        />
+      )}
 
-              {hasDueDate && (
-                <View>
-                  <View style={styles.dueRow}>
-                    <Text style={styles.dueLabel}>Duration</Text>
-                    <View style={styles.durationInputWrap}>
-                      <TextInput
-                        value={durationText}
-                        onChangeText={setDurationText}
-                        placeholder="—"
-                        placeholderTextColor={color.textMuted}
-                        keyboardType="number-pad"
-                        maxLength={4}
-                        style={[styles.durationInput, durationInvalid && styles.durationInputInvalid]}
-                        accessibilityLabel="Duration in minutes"
-                      />
-                      <Text style={styles.durationUnit}>min</Text>
-                    </View>
-                  </View>
-                  <View style={styles.durationChips}>
-                    {DURATION_PRESETS.map((minutes) => {
-                      const active = durationMinutes === minutes
-                      return (
-                        <Pressable
-                          key={minutes}
-                          style={[styles.chip, active && styles.chipActive]}
-                          onPress={() => setDurationText(active ? '' : String(minutes))}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Duration ${formatDuration(minutes)}`}
-                        >
-                          <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                            {formatDuration(minutes)}
-                          </Text>
-                        </Pressable>
-                      )
-                    })}
-                  </View>
-                  {durationInvalid && (
-                    <Text style={styles.hint}>Use whole minutes, up to 1440 (a day).</Text>
-                  )}
-                  <View style={styles.dueRow}>
-                    <Text style={styles.dueLabel}>Guard this block</Text>
-                    <Switch
-                      value={focus}
-                      onValueChange={setFocus}
-                      trackColor={{ true: color.accentMuted, false: color.border }}
-                      thumbColor={focus ? color.accent : '#9a9aa2'}
-                      accessibilityLabel="Guard this block"
-                    />
-                  </View>
-                  {IS_WEB && <Text style={styles.note}>The guard itself runs in the Android app.</Text>}
-                </View>
-              )}
+      <View style={styles.actions}>
+        <Button label="Cancel" variant="secondary" size="lg" block onPress={onCancel} />
+        <Button label="Save" size="lg" block onPress={handleSave} disabled={!canSave} />
+      </View>
 
-              {pickerMode && !IS_WEB && (
-                <DateTimePicker
-                  value={dueAt}
-                  mode={pickerMode}
-                  is24Hour={false}
-                  display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-                  onChange={onPickerChange}
-                />
-              )}
+      {initial && onDelete && (
+        <Button
+          label="Delete todo"
+          icon="trash-outline"
+          variant="dangerGhost"
+          onPress={() => onDelete(initial)}
+          accessibilityLabel={`Delete ${initial.text}`}
+          style={styles.deleteBtn}
+        />
+      )}
+    </Sheet>
+  )
+}
 
-              <View style={styles.actions}>
-                <Pressable
-                  style={({ pressed }) => [styles.actionBtn, styles.cancelBtn, pressed && styles.pressed]}
-                  onPress={onCancel}
-                >
-                  <Text style={styles.cancelText}>Cancel</Text>
-                </Pressable>
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.actionBtn,
-                    styles.saveBtn,
-                    (!text.trim() || durationInvalid) && styles.saveBtnDisabled,
-                    pressed && text.trim() && styles.pressed,
-                  ]}
-                  onPress={handleSave}
-                  disabled={!text.trim() || durationInvalid}
-                >
-                  <Text style={styles.saveText}>Save</Text>
-                </Pressable>
-              </View>
-
-              {initial && onDelete && (
-                <Pressable
-                  style={({ pressed }) => [styles.deleteBtn, pressed && styles.pressed]}
-                  onPress={() => onDelete(initial)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Delete ${initial.text}`}
-                >
-                  <Text style={styles.deleteText}>Delete todo</Text>
-                </Pressable>
-              )}
-            </ScrollView>
-          </Pressable>
-        </Pressable>
-      </KeyboardAvoidingView>
-    </Modal>
+/**
+ * One row of the options card: an icon, a label, and a control on the right.
+ */
+function OptionRow({ icon, label, children }) {
+  return (
+    <View style={styles.optionRow}>
+      <View style={styles.optionIcon}>
+        <Ionicons name={icon} size={17} color={color.textSecondary} />
+      </View>
+      <Text style={styles.optionLabel}>{label}</Text>
+      {children}
+    </View>
   )
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  backdrop: { flex: 1, backgroundColor: color.backdrop, justifyContent: 'flex-end' },
-  sheet: {
-    backgroundColor: color.surfaceRaised,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
-    borderWidth: 1,
-    borderColor: color.border,
-    borderBottomWidth: 0,
-    paddingHorizontal: spacing.xl,
-    paddingTop: spacing.sm,
-    maxHeight: '88%',
-  },
-  handle: {
-    alignSelf: 'center',
-    width: 36,
-    height: 4,
-    borderRadius: radius.pill,
-    backgroundColor: color.borderStrong,
-    marginBottom: spacing.md,
-  },
-  title: { color: color.textPrimary, fontSize: font.xl, fontWeight: '700', marginBottom: spacing.lg },
   input: {
+    ...type.body,
     color: color.textPrimary,
-    fontSize: font.lg,
-    backgroundColor: color.surface,
-    borderWidth: 1,
-    borderColor: color.border,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    minHeight: 60,
+    backgroundColor: color.surfaceMuted,
+    borderRadius: radius.lg,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    minHeight: 64,
     textAlignVertical: 'top',
   },
-  dueRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+  group: {
     marginTop: spacing.lg,
-  },
-  dueLabel: { color: color.textSecondary, fontSize: font.md },
-  dueButtons: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
-  dueBtn: {
-    flex: 1,
-    backgroundColor: color.surface,
+    borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: color.border,
-    borderRadius: radius.sm,
-    paddingVertical: spacing.sm + 2,
-    alignItems: 'center',
+    backgroundColor: color.surface,
+    overflow: 'hidden',
   },
-  dueBtnText: { color: color.textPrimary, fontSize: font.sm + 1 },
-  durationInputWrap: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  groupBody: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: color.border, marginLeft: spacing.lg },
+  optionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    minHeight: 56,
+    paddingHorizontal: spacing.lg,
+  },
+  optionIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: radius.sm,
+    backgroundColor: color.surfaceMuted,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  optionLabel: { ...type.callout, flex: 1, color: color.textPrimary, fontWeight: '500' },
+  dueButtons: { flexDirection: 'row', gap: spacing.sm },
+  dueBtn: {
+    flex: 1,
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm - 2,
+    backgroundColor: color.accentSoft,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+  },
+  dueBtnPressed: { backgroundColor: color.accentBorder },
+  dueBtnText: { color: color.accentText, fontSize: font.md, fontWeight: '600' },
+  durationInputWrap: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs + 2 },
   durationInput: {
     color: color.textPrimary,
     fontSize: font.md,
-    backgroundColor: color.surface,
+    backgroundColor: color.surfaceMuted,
     borderWidth: 1,
-    borderColor: color.border,
+    borderColor: 'transparent',
     borderRadius: radius.sm,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-    minWidth: 64,
+    paddingHorizontal: spacing.sm + 2,
+    minHeight: 40,
+    width: 72,
     textAlign: 'right',
   },
   durationInputInvalid: { borderColor: color.danger },
   durationUnit: { color: color.textSecondary, fontSize: font.sm },
-  durationChips: { flexDirection: 'row', flexWrap: 'wrap', marginTop: spacing.sm },
-  hint: { color: color.danger, fontSize: font.sm, marginTop: spacing.xs },
-  note: { color: color.textMuted, fontSize: font.sm, marginTop: spacing.xs },
+  durationChips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  hint: { ...type.footnote, color: color.danger, marginTop: spacing.sm },
+  note: { ...type.footnote, color: color.textMuted, marginTop: spacing.sm },
   chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs + 2,
-    borderRadius: radius.xl,
-    backgroundColor: color.surface,
-    borderWidth: 1,
-    borderColor: color.border,
-    marginRight: spacing.sm,
+    minHeight: 36,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md + 2,
+    borderRadius: radius.pill,
+    backgroundColor: color.surfaceMuted,
   },
-  chipActive: { backgroundColor: color.accent, borderColor: color.accent },
+  chipActive: { backgroundColor: color.accent },
   chipText: { color: color.textSecondary, fontSize: font.sm, fontWeight: '600' },
   chipTextActive: { color: color.onAccent },
-  actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xxl - 2 },
-  pressed: { opacity: 0.8 },
-  actionBtn: { flex: 1, paddingVertical: spacing.md, borderRadius: radius.md, alignItems: 'center' },
-  cancelBtn: { backgroundColor: color.surface, borderWidth: 1, borderColor: color.border },
-  cancelText: { color: color.textSecondary, fontSize: font.md, fontWeight: '600' },
-  saveBtn: { backgroundColor: color.accent },
-  saveBtnDisabled: { opacity: 0.4 },
-  deleteBtn: { alignSelf: 'center', marginTop: spacing.lg, paddingVertical: spacing.sm, paddingHorizontal: spacing.lg },
-  deleteText: { color: color.danger, fontSize: font.md, fontWeight: '600' },
-  saveText: { color: color.onAccent, fontSize: font.md, fontWeight: '700' },
+  actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xxl },
+  deleteBtn: { alignSelf: 'center', marginTop: spacing.md },
 })

@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
 import { EXAMPLE_CHAT_MESSAGE, onboardingSteps } from '../onboarding/onboardingSteps'
-import { color, font, radius, spacing } from '../theme'
+import Button from './Button'
+import { color, elevation, font, radius, spacing, type } from '../theme'
 
 /**
  * OnboardingModal — the short first-run walkthrough of the core loop
@@ -37,13 +38,19 @@ export default function OnboardingModal({ visible, preview, onClose, onTryExampl
         <View style={styles.card} accessibilityViewIsModal>
           <View style={styles.topRow}>
             <Text style={styles.kicker}>How Overwatch works</Text>
-            <Pressable onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Skip walkthrough">
+            <Pressable
+              onPress={onClose}
+              hitSlop={8}
+              style={({ pressed }) => [styles.skipBtn, pressed && styles.skipPressed]}
+              accessibilityRole="button"
+              accessibilityLabel="Skip walkthrough"
+            >
               <Text style={styles.skip}>Skip</Text>
             </Pressable>
           </View>
 
           <View style={styles.glyph}>
-            <Ionicons name={step.icon} size={26} color={color.accent} />
+            <Ionicons name={step.icon} size={30} color={color.accent} />
           </View>
           <Text style={styles.title} accessibilityRole="header">
             {step.title}
@@ -57,7 +64,7 @@ export default function OnboardingModal({ visible, preview, onClose, onTryExampl
               accessibilityRole="button"
               accessibilityLabel="Try an example in chat"
             >
-              <Ionicons name="chatbubble-ellipses" size={16} color={color.accent} />
+              <Ionicons name="chatbubble-ellipses" size={16} color={color.accentText} />
               <Text style={styles.exampleText} numberOfLines={2}>
                 Try it: “{EXAMPLE_CHAT_MESSAGE}”
               </Text>
@@ -74,21 +81,14 @@ export default function OnboardingModal({ visible, preview, onClose, onTryExampl
             {isFirst ? (
               <View style={styles.spacer} />
             ) : (
-              <Pressable
-                style={({ pressed }) => [styles.button, styles.secondary, pressed && styles.pressed]}
-                onPress={() => setIndex(index - 1)}
-                accessibilityRole="button"
-              >
-                <Text style={styles.secondaryText}>Back</Text>
-              </Pressable>
+              <Button label="Back" variant="secondary" size="lg" block onPress={() => setIndex(index - 1)} />
             )}
-            <Pressable
-              style={({ pressed }) => [styles.button, styles.primary, pressed && styles.primaryPressed]}
+            <Button
+              label={isLast ? 'Got it' : 'Next'}
+              size="lg"
+              block
               onPress={isLast ? onClose : () => setIndex(index + 1)}
-              accessibilityRole="button"
-            >
-              <Text style={styles.primaryText}>{isLast ? 'Got it' : 'Next'}</Text>
-            </Pressable>
+            />
           </View>
         </View>
       </View>
@@ -107,34 +107,27 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 420,
-    backgroundColor: color.surfaceRaised,
-    borderRadius: radius.xl,
-    borderWidth: 1,
-    borderColor: color.borderStrong,
-    padding: spacing.xl,
+    backgroundColor: color.surface,
+    borderRadius: radius.xl + 6,
+    padding: spacing.xxl,
+    ...elevation.overlay,
   },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.xl },
-  kicker: {
-    color: color.textMuted,
-    fontSize: font.xs,
-    fontWeight: '700',
-    letterSpacing: 1.2,
-    textTransform: 'uppercase',
-  },
+  kicker: { ...type.eyebrow, color: color.textMuted },
+  skipBtn: { minHeight: 36, justifyContent: 'center', paddingHorizontal: spacing.md, borderRadius: radius.pill },
+  skipPressed: { backgroundColor: color.surfaceMuted },
   skip: { color: color.textSecondary, fontSize: font.md, fontWeight: '600' },
   glyph: {
-    width: 52,
-    height: 52,
-    borderRadius: radius.pill,
-    backgroundColor: color.focusTint,
-    borderWidth: 1,
-    borderColor: color.focusBorder,
+    width: 64,
+    height: 64,
+    borderRadius: radius.xl,
+    backgroundColor: color.accentSoft,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: spacing.lg,
+    marginBottom: spacing.xl,
   },
-  title: { color: color.textPrimary, fontSize: font.xxl, fontWeight: '800', letterSpacing: -0.3 },
-  body: { color: color.textSecondary, fontSize: font.lg, lineHeight: 22, marginTop: spacing.sm },
+  title: { ...type.title, color: color.textPrimary },
+  body: { ...type.body, color: color.textSecondary, marginTop: spacing.sm },
   example: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -142,22 +135,17 @@ const styles = StyleSheet.create({
     marginTop: spacing.lg,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
-    borderRadius: radius.pill,
-    backgroundColor: color.focusTint,
+    minHeight: 48,
+    borderRadius: radius.lg,
+    backgroundColor: color.accentSoft,
     borderWidth: 1,
-    borderColor: color.focusBorder,
+    borderColor: color.accentBorder,
   },
-  exampleText: { color: color.textPrimary, fontSize: font.md, fontWeight: '600', flexShrink: 1 },
-  dots: { flexDirection: 'row', justifyContent: 'center', gap: spacing.xs + 2, marginTop: spacing.xl },
-  dot: { width: 6, height: 6, borderRadius: radius.pill, backgroundColor: color.borderStrong },
-  dotActive: { width: 18, backgroundColor: color.accent },
+  exampleText: { color: color.accentText, fontSize: font.md, fontWeight: '600', flexShrink: 1 },
+  dots: { flexDirection: 'row', justifyContent: 'center', gap: spacing.xs + 2, marginTop: spacing.xxl },
+  dot: { width: 8, height: 8, borderRadius: radius.pill, backgroundColor: color.border },
+  dotActive: { width: 22, backgroundColor: color.accent },
   actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xl },
   spacer: { flex: 1 },
-  button: { flex: 1, height: 46, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
-  secondary: { borderWidth: 1, borderColor: color.borderStrong },
-  secondaryText: { color: color.textPrimary, fontSize: font.lg, fontWeight: '600' },
-  primary: { backgroundColor: color.accent },
-  primaryPressed: { backgroundColor: color.accentPressed },
-  primaryText: { color: color.onAccent, fontSize: font.lg, fontWeight: '700' },
   pressed: { opacity: 0.7 },
 })

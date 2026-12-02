@@ -42,14 +42,15 @@ export default function ChatScreen({ navigation, route }) {
   const [history, setHistory] = useState([])
   // The walkthrough's example button opens chat with a line already typed
   // (ADR-0032); it's only a draft, so nothing is sent until the user taps send.
-  // The tab stays mounted, so a draft arriving later replaces the input too.
+  // The tab stays mounted, so a draft arriving later replaces the input too;
+  // the param is cleared once applied so the same draft can be sent again.
   const draft = route?.params?.draft
   const [input, setInput] = useState(draft ?? '')
-  const [seenDraft, setSeenDraft] = useState(draft)
-  if (draft !== seenDraft) {
-    setSeenDraft(draft)
-    if (draft) setInput(draft)
-  }
+  useEffect(() => {
+    if (!draft) return
+    setInput(draft)
+    navigation?.setParams?.({ draft: undefined })
+  }, [draft, navigation])
   const [busy, setBusy] = useState(false)
   const [loadingHistory, setLoadingHistory] = useState(true)
   const listRef = useRef(null)

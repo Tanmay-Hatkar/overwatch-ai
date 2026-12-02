@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import ScreenHeader from '../components/ScreenHeader'
 import SegmentedControl from '../components/SegmentedControl'
@@ -21,7 +21,8 @@ const OPTIONS = [
  * Args (props):
  *   navigation: the tab navigation, handed to the brief and reflection
  *     so their "in chat" buttons can open the Chat tab.
- *   route: `route.params.mode` ('morning' | 'evening') picks a segment.
+ *   route: `route.params.mode` ('morning' | 'evening') picks a segment;
+ *     it is cleared once applied so asking again for the same note works.
  *
  * Returns:
  *   The header, the switch, and the picked note.
@@ -29,11 +30,11 @@ const OPTIONS = [
 export default function ReflectScreen({ navigation, route }) {
   const asked = route?.params?.mode
   const [mode, setMode] = useState(() => asked ?? dailyNoteFor(new Date()))
-  const [seenAsk, setSeenAsk] = useState(asked)
-  if (asked !== seenAsk) {
-    setSeenAsk(asked)
-    if (asked) setMode(asked)
-  }
+  useEffect(() => {
+    if (!asked) return
+    setMode(asked)
+    navigation?.setParams?.({ mode: undefined })
+  }, [asked, navigation])
 
   return (
     <View style={styles.container}>

@@ -22,6 +22,10 @@ jest.mock('../contexts/AuthContext', () => ({
 }))
 jest.mock('../lib/notifications', () => ({ syncCommitmentReminders: () => {} }))
 jest.mock('../lib/ringAlarm', () => ({ reconcileRingAlarms: () => {} }))
+jest.mock('../onboarding/onboardingStore', () => ({
+  hasSeenOnboarding: () => Promise.resolve(true),
+  markOnboardingSeen: () => Promise.resolve(),
+}))
 
 import { listCommitments } from '../api'
 import TodayScreen from './TodayScreen'

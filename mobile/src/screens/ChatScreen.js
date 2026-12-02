@@ -31,10 +31,12 @@ const HISTORY_FOR_PROMPT = 10
  * confirm_target, a yes/no or pick-one-of-a-few question) renders as
  * tap-only chips instead of forcing the user to type a free-text answer.
  */
-export default function ChatScreen({ navigation }) {
+export default function ChatScreen({ navigation, route }) {
   const insets = useSafeAreaInsets()
   const [history, setHistory] = useState([])
-  const [input, setInput] = useState('')
+  // The walkthrough's example button opens chat with a line already typed
+  // (ADR-0032); it's only a draft, so nothing is sent until the user taps send.
+  const [input, setInput] = useState(route?.params?.draft ?? '')
   const [busy, setBusy] = useState(false)
   const [loadingHistory, setLoadingHistory] = useState(true)
   const listRef = useRef(null)

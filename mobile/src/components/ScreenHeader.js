@@ -12,16 +12,14 @@ import { color, contentMaxWidth, spacing, type } from '../theme'
  *   eyebrow: optional small uppercase line above the title.
  *   subtitle: optional line under the title.
  *   right: optional node (icon buttons) aligned to the title row.
- *   inset: add the status-bar inset on top. Defaults to true; pass false
- *     when something above (the preview banner) already covers it.
  *
  * Returns:
  *   The header view; the title carries role "header".
  */
-export default function ScreenHeader({ title, eyebrow, subtitle, right, inset = true }) {
+export default function ScreenHeader({ title, eyebrow, subtitle, right }) {
   const insets = useSafeAreaInsets()
   return (
-    <View style={[styles.outer, { paddingTop: (inset ? insets.top : 0) + spacing.lg }]}>
+    <View style={[styles.outer, { paddingTop: insets.top + spacing.lg }]}>
       <View style={styles.header}>
         <View style={styles.textCol}>
           {!!eyebrow && <Text style={styles.eyebrow}>{eyebrow}</Text>}

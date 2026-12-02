@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
 import { EXAMPLE_CHAT_MESSAGE, onboardingSteps } from '../onboarding/onboardingSteps'
@@ -20,10 +20,12 @@ import { color, font, radius, spacing } from '../theme'
 export default function OnboardingModal({ visible, preview, onClose, onTryExample }) {
   const steps = onboardingSteps({ preview })
   const [index, setIndex] = useState(0)
+  const [wasVisible, setWasVisible] = useState(visible)
 
-  useEffect(() => {
+  if (visible !== wasVisible) {
+    setWasVisible(visible)
     if (visible) setIndex(0)
-  }, [visible])
+  }
 
   const step = steps[index]
   const isFirst = index === 0

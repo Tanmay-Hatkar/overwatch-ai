@@ -44,5 +44,18 @@ describe('OnboardingModal', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
     await press(screen, 'Skip')
     expect(onClose).toHaveBeenCalledTimes(2)
+
+    await act(async () => {
+      await screen.rerender(
+        <OnboardingModal visible={false} preview={false} onClose={onClose} onTryExample={onTryExample} />,
+      )
+    })
+    await act(async () => {
+      await screen.rerender(
+        <OnboardingModal visible preview={false} onClose={onClose} onTryExample={onTryExample} />,
+      )
+    })
+    expect(screen.getByText('Say what you’ll do')).toBeTruthy()
+    expect(screen.queryByText('Get pulled back on time')).toBeNull()
   })
 })

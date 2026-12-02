@@ -53,7 +53,7 @@ export function onboardingSteps({ preview = false } = {}) {
       title: 'Get pulled back on time',
       body: preview
         ? 'In the Android app, Overwatch reminds you at the time you said, so plans don’t fade from neglect. The web preview can’t send reminders.'
-        : 'Overwatch reminds you at the time you said, so plans don’t fade from neglect. Allow notifications when Android asks so reminders can reach you.',
+        : 'Overwatch reminds you at the time you said, so plans don’t fade from neglect. Reminders need notifications turned on. If you turned them off, switch them back on for Overwatch in your phone’s settings.',
     },
   ]
 }

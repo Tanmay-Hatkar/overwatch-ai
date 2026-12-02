@@ -54,7 +54,7 @@ describe('AuthContext — web preview', () => {
     )
     await waitFor(() => expect(screen.getByText('signed out')).toBeTruthy())
     expect(auth.canPreview).toBe(true)
-    global.fetch.mockClear()
+    expect(global.fetch).not.toHaveBeenCalled()
 
     await act(() => auth.enterPreview())
     expect(screen.getByText('Preview')).toBeTruthy()
@@ -64,5 +64,19 @@ describe('AuthContext — web preview', () => {
     expect(screen.getByText('signed out')).toBeTruthy()
     expect(auth.preview).toBe(false)
     expect(global.fetch).not.toHaveBeenCalled()
+  })
+})
+
+describe('AuthContext — native', () => {
+  it('still checks the session with the backend on mount', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android')
+    const screen = await render(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>,
+    )
+    await waitFor(() => expect(screen.getByText('signed out')).toBeTruthy())
+    expect(auth.canPreview).toBe(false)
+    expect(global.fetch).toHaveBeenCalledWith('https://api.test/auth/me', expect.anything())
   })
 })

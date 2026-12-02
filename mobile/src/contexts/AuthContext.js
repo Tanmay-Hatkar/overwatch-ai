@@ -38,6 +38,10 @@ export function AuthProvider({ children }) {
   }, [])
 
   useEffect(() => {
+    if (canUsePreview()) {
+      setLoading(false)
+      return
+    }
     refresh()
   }, [refresh])
 

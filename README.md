@@ -40,6 +40,9 @@ cd mobile && npm ci
 npx expo run:android
 ```
 
+No Android build handy? Every PR (and `main`) gets a Vercel link to a
+read-only web preview of the app with sample data (ADR-0030).
+
 ## Documentation
 
 **Start here:** [`docs/HANDBOOK.md`](docs/HANDBOOK.md) — bird's-eye view, reading order, request walkthrough.

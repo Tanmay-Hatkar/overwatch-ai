@@ -11,6 +11,7 @@ import GoalsScreen from './src/screens/GoalsScreen'
 import ChatScreen from './src/screens/ChatScreen'
 import BriefingScreen from './src/screens/BriefingScreen'
 import ReflectionScreen from './src/screens/ReflectionScreen'
+import PreviewBanner from './src/components/PreviewBanner'
 import { ensureNotificationPermission, initNotificationActions } from './src/lib/notifications'
 import { initRingActionListener } from './src/lib/ringAlarm'
 import { color } from './src/theme'
@@ -23,7 +24,7 @@ const darkTheme = {
 const Stack = createNativeStackNavigator()
 
 function Root() {
-  const { user, loading } = useAuth()
+  const { user, loading, preview, logout } = useAuth()
 
   // Register the Snooze/Done response listener + ask for permission once
   // signed in. Best-effort: notifications never block the rest of the app.
@@ -51,7 +52,7 @@ function Root() {
 
   if (!user) return <LoginScreen />
 
-  return (
+  const screens = (
     <Stack.Navigator screenOptions={{ headerShown: false }}>
       <Stack.Screen name="Today" component={TodayScreen} />
       <Stack.Screen name="Goals" component={GoalsScreen} />
@@ -59,6 +60,15 @@ function Root() {
       <Stack.Screen name="Briefing" component={BriefingScreen} options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="Reflection" component={ReflectionScreen} options={{ animation: 'slide_from_bottom' }} />
     </Stack.Navigator>
+  )
+  if (!preview) return screens
+
+  // Web preview (ADR-0030): keep the "sample data" banner above every screen.
+  return (
+    <View style={styles.fill}>
+      <PreviewBanner onExit={logout} />
+      {screens}
+    </View>
   )
 }
 
@@ -76,5 +86,6 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
+  fill: { flex: 1, backgroundColor: color.background },
   center: { flex: 1, backgroundColor: color.background, alignItems: 'center', justifyContent: 'center' },
 })

@@ -217,7 +217,8 @@ Hit `http://localhost:8000/health` — should return `{"status":"ok"}`.
 cd mobile
 npm ci
 npx expo run:android      # dev build on a device/emulator (needs the Android SDK)
-npx expo start --web      # quick browser preview; native modules are stubbed
+npx expo start --web      # browser preview; native modules are stubbed
+npm run build:web         # static web export to dist/ (what Vercel deploys, ADR-0030)
 ```
 
 The app talks to `expo.extra.apiBaseUrl` in `mobile/app.json` (production

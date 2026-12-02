@@ -26,7 +26,9 @@ JWT obtained via Google sign-in in the system browser, deep-linked back as
 notification are scheduled **on the device**; the server's only background
 job is the StaleCheckScheduler, which records the one-time check-in as a
 conversation turn. See `HANDBOOK.md` §3–4 for the component map and a
-request walkthrough.
+request walkthrough. A browser build of the same app is deployed by Vercel
+as a read-only sample-data preview; it never calls the backend (ADR-0030,
+§7).
 
 ## 2. Layered architecture
 
@@ -180,6 +182,15 @@ the providers remain, so a mobile connect flow can plug in later. Provider patte
 Backend on Railway with a SQLite volume (see `DEPLOYMENT.md`). The mobile
 app is built with Expo (`expo run:android` / EAS) and points at the backend
 via `expo.extra.apiBaseUrl` in `mobile/app.json`.
+
+The same app is also exported as a static web site
+(`npm run build:web` → `mobile/dist/`) and deployed by Vercel, with the
+project's Root Directory set to `mobile` and the build configured in
+`mobile/vercel.json`. Every PR gets a preview URL. The web build is a read-only
+preview (ADR-0030): its login screen offers "Explore the preview", and while
+that runs `apiFetch` answers from an in-memory `PreviewBackend`
+(`mobile/src/preview/`) instead of the network. It never signs in or reaches
+the backend.
 
 ## 8. Logging & observability
 

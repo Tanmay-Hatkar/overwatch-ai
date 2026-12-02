@@ -16,6 +16,10 @@ import DateTimePicker from '@react-native-community/datetimepicker'
 import { color, font, radius, spacing } from '../theme'
 import { DURATION_PRESETS, formatDuration, parseDurationInput } from '../lib/duration'
 
+// The date/time picker and the focus guard are native-only; the web preview
+// (ADR-0030) shows a short note in their place instead.
+const IS_WEB = Platform.OS === 'web'
+
 /**
  * Structured create/edit form for a single commitment.
  *
@@ -42,6 +46,9 @@ import { DURATION_PRESETS, formatDuration, parseDurationInput } from '../lib/dur
  * Wrapped in KeyboardAvoidingView + a ScrollView so the on-screen keyboard
  * doesn't cover the Save button when the text input is
  * focused — the sheet scrolls instead of being pushed off-screen.
+ *
+ * On web the picker has no implementation, so the date/time buttons are
+ * read-only there and a note says picking a time needs the Android app.
  */
 export default function AddEditTodoModal({ visible, initial, onSave, onCancel, onDelete }) {
   const [text, setText] = useState('')
@@ -134,17 +141,20 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
 
               {hasDueDate && (
                 <View style={styles.dueButtons}>
-                  <Pressable style={styles.dueBtn} onPress={() => setPickerMode('date')}>
+                  <Pressable style={styles.dueBtn} onPress={() => setPickerMode('date')} disabled={IS_WEB}>
                     <Text style={styles.dueBtnText}>
                       {dueAt.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}
                     </Text>
                   </Pressable>
-                  <Pressable style={styles.dueBtn} onPress={() => setPickerMode('time')}>
+                  <Pressable style={styles.dueBtn} onPress={() => setPickerMode('time')} disabled={IS_WEB}>
                     <Text style={styles.dueBtnText}>
                       {dueAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
                     </Text>
                   </Pressable>
                 </View>
+              )}
+              {hasDueDate && IS_WEB && (
+                <Text style={styles.note}>Picking a date and time is in the Android app.</Text>
               )}
 
               {hasDueDate && (
@@ -196,10 +206,11 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
                       accessibilityLabel="Guard this block"
                     />
                   </View>
+                  {IS_WEB && <Text style={styles.note}>The guard itself runs in the Android app.</Text>}
                 </View>
               )}
 
-              {pickerMode && (
+              {pickerMode && !IS_WEB && (
                 <DateTimePicker
                   value={dueAt}
                   mode={pickerMode}
@@ -317,6 +328,7 @@ const styles = StyleSheet.create({
   durationUnit: { color: color.textSecondary, fontSize: font.sm },
   durationChips: { flexDirection: 'row', flexWrap: 'wrap', marginTop: spacing.sm },
   hint: { color: color.danger, fontSize: font.sm, marginTop: spacing.xs },
+  note: { color: color.textMuted, fontSize: font.sm, marginTop: spacing.xs },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',

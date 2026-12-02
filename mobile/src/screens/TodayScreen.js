@@ -29,6 +29,8 @@ import TimelineBlock, { NowLine } from '../components/TimelineBlock'
 import NowNextCard from '../components/NowNextCard'
 import AddEditTodoModal from '../components/AddEditTodoModal'
 import ConfirmModal from '../components/ConfirmModal'
+import OnboardingModal from '../components/OnboardingModal'
+import { useOnboarding } from '../onboarding/useOnboarding'
 import { color, font, radius, spacing } from '../theme'
 
 /**
@@ -43,9 +45,13 @@ import { color, font, radius, spacing } from '../theme'
  * Carried-over items read "from earlier" in amber, never "overdue" in red
  * (ADR-0025, PRD §5 principle 3). Weekly goals live on their own screen,
  * one tap away in the header.
+ *
+ * A new device gets a short walkthrough of the core loop on top of this
+ * screen once; "How it works" in the header replays it (ADR-0032).
  */
 export default function TodayScreen({ navigation }) {
-  const { user, logout } = useAuth()
+  const { user, logout, preview } = useAuth()
+  const onboarding = useOnboarding()
   const insets = useSafeAreaInsets()
   const now = useNow()
   const [commitments, setCommitments] = useState([])
@@ -130,6 +136,11 @@ export default function TodayScreen({ navigation }) {
     setModalVisible(true)
   }
 
+  function tryExample(message) {
+    onboarding.close()
+    navigation.navigate('Chat', { draft: message })
+  }
+
   async function handleSave(fields) {
     setModalVisible(false)
     try {
@@ -176,6 +187,7 @@ export default function TodayScreen({ navigation }) {
           </Text>
         </View>
         <View style={styles.headerActions}>
+          <HeaderIcon icon="help-circle-outline" label="How it works" onPress={onboarding.replay} />
           <HeaderIcon icon="partly-sunny-outline" label="Morning brief" onPress={() => navigation.navigate('Briefing')} />
           <HeaderIcon icon="repeat" label="Weekly goals" onPress={() => navigation.navigate('Goals')} />
           <HeaderIcon icon="moon-outline" label="Evening reflection" onPress={() => navigation.navigate('Reflection')} />
@@ -264,6 +276,13 @@ export default function TodayScreen({ navigation }) {
         destructive
         onConfirm={confirmDelete}
         onCancel={() => setPendingDelete(null)}
+      />
+
+      <OnboardingModal
+        visible={onboarding.visible}
+        preview={preview}
+        onClose={onboarding.close}
+        onTryExample={tryExample}
       />
 
       <ConfirmModal

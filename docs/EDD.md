@@ -30,6 +30,11 @@ request walkthrough. A browser build of the same app is deployed by Vercel
 as a read-only sample-data preview; it never calls the backend (ADR-0030,
 §7).
 
+On first launch on a device (app or preview), Today shows a short,
+skippable walkthrough of the core loop; a "How it works" button replays it.
+Whether it was seen is a device-local flag (SecureStore on Android,
+`localStorage` on web) in `mobile/src/onboarding/` (ADR-0032).
+
 ## 2. Layered architecture
 
 ```

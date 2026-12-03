@@ -145,6 +145,6 @@ const useStyles = makeStyles(({ color }) => ({
   },
   hint: { ...type.footnote, color: color.textMuted, marginTop: spacing.md, textAlign: 'center' },
   actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xxl },
-  pressed: { backgroundColor: color.accentBorder },
+  pressed: { backgroundColor: color.surfacePressed },
   footer: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md },
 }))

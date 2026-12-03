@@ -1,7 +1,7 @@
 # 0033: A calm black, orange and white look, light and dark, with a bottom tab bar
 
 - **Status:** Accepted
-- **Date:** 2026-12-02 (revised 2026-12-03 after owner review of the preview)
+- **Date:** 2026-12-02 (revised the same day after owner review of the preview)
 - **Deciders:** Tanmay Hatkar
 
 ## Context
@@ -92,7 +92,7 @@ We looked at planners known for calm, friendly UI:
    `useTheme()` and build styles with `makeStyles(({ color, elevation }) =>
    …)`, which creates each StyleSheet once per scheme.
 6. **Shared components** in `mobile/src/components/`: `Button` (primary,
-   secondary, soft, outline, ghost, danger), `IconButton` (44dp, always
+   secondary, ghost, danger), `IconButton` (44dp, always
    labelled), `ScreenHeader` (large title, eyebrow, actions), `Sheet` (the
    bottom sheet the todo and goal editors share), `SegmentedControl` and
    `EmptyState`.

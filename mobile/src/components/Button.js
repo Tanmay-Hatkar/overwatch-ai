@@ -7,12 +7,6 @@ function variantsFor(color) {
   return {
     primary: { box: { backgroundColor: color.accent }, pressed: { backgroundColor: color.accentPressed }, text: color.onAccent },
     secondary: { box: { backgroundColor: color.surfaceMuted }, pressed: { backgroundColor: color.surfacePressed }, text: color.textPrimary },
-    soft: { box: { backgroundColor: color.accentSoft }, pressed: { backgroundColor: color.accentBorder }, text: color.accentText },
-    outline: {
-      box: { borderWidth: 1, borderColor: color.borderStrong },
-      pressed: { backgroundColor: color.surfaceMuted },
-      text: color.textPrimary,
-    },
     ghost: { box: {}, pressed: { backgroundColor: color.surfaceMuted }, text: color.textSecondary },
     danger: { box: { backgroundColor: color.danger }, pressed: { opacity: 0.85 }, text: color.onDanger },
     dangerGhost: { box: {}, pressed: { backgroundColor: color.dangerSoft }, text: color.danger },
@@ -27,7 +21,7 @@ const VARIANTS = { light: variantsFor(themes.light.color), dark: variantsFor(the
  * Args (props):
  *   label: button text.
  *   onPress: press handler.
- *   variant: 'primary' | 'secondary' | 'soft' | 'outline' | 'ghost' |
+ *   variant: 'primary' | 'secondary' | 'ghost' |
  *     'danger' | 'dangerGhost'. Defaults to 'primary'.
  *   size: 'md' (44dp) or 'lg' (52dp). Defaults to 'md'.
  *   icon: optional Ionicons name shown before the label.

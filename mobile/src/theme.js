@@ -51,7 +51,6 @@ const light = {
   // "Still open from earlier": a quiet warm grey, never alarm red, and
   // distinct from the orange accent
   earlier: '#6B5B4E',
-  earlierSoft: '#F1ECE5',
 
   // Destructive actions only (delete, sign out)
   danger: '#B42318',
@@ -88,7 +87,6 @@ const dark = {
   nowTrack: '#4A3426',
 
   earlier: '#CDBFB1',
-  earlierSoft: '#26221F',
 
   danger: '#F87171',
   dangerSoft: '#3A1D1D',

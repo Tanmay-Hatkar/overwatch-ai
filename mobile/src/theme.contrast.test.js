@@ -24,7 +24,6 @@ const TEXT_PAIRS = [
   ['nowTextSecondary', 'nowSurface'],
   ['nowAccent', 'nowSurface'],
   ['earlier', 'background'],
-  ['earlier', 'earlierSoft'],
   ['danger', 'surface'],
   ['danger', 'dangerSoft'],
   ['onDanger', 'danger'],

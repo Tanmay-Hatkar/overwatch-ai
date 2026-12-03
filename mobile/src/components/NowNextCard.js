@@ -1,15 +1,12 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
 import { relativeTime } from '../lib/focus'
 import { clockTime } from '../lib/today'
 import { formatDuration } from '../lib/duration'
-import { color, font, radius, spacing } from '../theme'
+import Button from './Button'
+import { font, makeStyles, radius, spacing, type, useTheme } from '../theme'
 
-const EYEBROW = {
-  now: { label: 'NOW', icon: 'radio-button-on' },
-  next: { label: 'UP NEXT', icon: 'flash-outline' },
-  earlier: { label: 'STILL ON?', icon: 'time-outline' },
-}
+const EYEBROW = { now: 'NOW', next: 'UP NEXT', earlier: 'STILL ON?' }
 
 /**
  * The Today screen's Now/Next card (ADR-0028) — "what should I be doing
@@ -22,6 +19,10 @@ const EYEBROW = {
  * card asks "still on?" and offers to move it — never a red "overdue"
  * (PRD §5 principle 3). A guarded block (focus, ADR-0027) carries a shield.
  *
+ * It is the one strong block on Today (ADR-0033): an inverse panel with
+ * an orange eyebrow and progress bar, a single primary action (Done), and
+ * quiet text actions for moving the block or talking it through.
+ *
  * Props:
  *   focus     — result of pickNowNext(): { kind, commitment, start, end, minutesLeft, then }
  *   now       — Date used for the relative time (injected for tests)
@@ -30,50 +31,55 @@ const EYEBROW = {
  *   onTalk    — open chat to talk it through
  */
 export default function NowNextCard({ focus, now = new Date(), onDone, onMove, onTalk }) {
+  const styles = useStyles()
+  const { color } = useTheme()
   const { commitment, kind } = focus
   const isEarlier = kind === 'earlier'
-  const eyebrow = EYEBROW[kind]
 
   return (
-    <View style={[styles.card, isEarlier && styles.cardEarlier]}>
+    <View style={styles.card}>
       <View style={styles.eyebrowRow}>
-        <Ionicons name={eyebrow.icon} size={13} color={isEarlier ? color.earlier : color.accent} />
-        <Text style={[styles.eyebrow, isEarlier && styles.eyebrowEarlier]}>{eyebrow.label}</Text>
-        {!!commitment.focus && <GuardBadge />}
-        <Text style={styles.when}>{whenLine(focus, now)}</Text>
+        <Text style={[styles.eyebrow, isEarlier && styles.eyebrowEarlier]}>{EYEBROW[kind]}</Text>
+        {!!commitment.focus && (
+          <Ionicons
+            name="shield-checkmark"
+            size={14}
+            color={color.nowTextSecondary}
+            accessibilityLabel="Guarded block"
+          />
+        )}
       </View>
 
       <Text style={styles.title} numberOfLines={3}>
         {commitment.text}
       </Text>
+      <Text style={styles.when}>{whenLine(focus, now)}</Text>
       <Subline focus={focus} />
+      {kind === 'now' && <Progress focus={focus} now={now} />}
 
       <View style={styles.actions}>
-        <Pressable
-          style={({ pressed }) => [styles.primary, pressed && styles.pressed]}
+        <Button
+          label="Done"
+          icon="checkmark"
           onPress={() => onDone(commitment)}
-          accessibilityRole="button"
           accessibilityLabel={`Mark ${commitment.text} done`}
-        >
-          <Ionicons name="checkmark" size={16} color={color.onAccent} />
-          <Text style={styles.primaryText}>Done</Text>
-        </Pressable>
+        />
         <Pressable
-          style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}
           onPress={() => onMove(commitment)}
           accessibilityRole="button"
           accessibilityLabel={`Move ${commitment.text}`}
+          style={({ pressed }) => [styles.textAction, pressed && styles.pressed]}
         >
-          <Text style={styles.secondaryText}>Move it</Text>
+          <Text style={styles.textActionLabel}>Move it</Text>
         </Pressable>
         <Pressable
-          style={({ pressed }) => [styles.ghost, pressed && styles.pressed]}
           onPress={onTalk}
+          hitSlop={4}
           accessibilityRole="button"
           accessibilityLabel="Talk it through in chat"
-          hitSlop={6}
+          style={({ pressed }) => [styles.talk, pressed && styles.pressed]}
         >
-          <Ionicons name="chatbubble-ellipses-outline" size={18} color={color.textSecondary} />
+          <Ionicons name="chatbubble-ellipses-outline" size={20} color={color.nowTextSecondary} />
         </Pressable>
       </View>
     </View>
@@ -81,7 +87,22 @@ export default function NowNextCard({ focus, now = new Date(), onDone, onMove, o
 }
 
 /**
- * Right-aligned time line: "35 min left · ends 3:30 PM" for a running
+ * How far through the running block we are, as a thin bar.
+ */
+function Progress({ focus, now }) {
+  const styles = useStyles()
+  const { start, end } = focus
+  const total = end - start
+  const done = total > 0 ? Math.min(1, Math.max(0, (now - start) / total)) : 0
+  return (
+    <View style={styles.track}>
+      <View style={[styles.fill, { width: `${Math.round(done * 100)}%` }]} />
+    </View>
+  )
+}
+
+/**
+ * The time line under the title: "35 min left · ends 3:30 PM" for a running
  * block, otherwise "2:30 PM · in 45 min" / "11:00 AM · 3 hr ago".
  */
 function whenLine({ kind, start, end, minutesLeft }, now) {
@@ -90,9 +111,10 @@ function whenLine({ kind, start, end, minutesLeft }, now) {
 }
 
 function Subline({ focus }) {
+  const styles = useStyles()
   const { kind, commitment, then } = focus
   if (kind === 'earlier') {
-    return <Text style={styles.phrase}>This slipped by. Still the plan, or has the day changed?</Text>
+    return <Text style={styles.phrase}>Still the plan, or has the day changed?</Text>
   }
   if (kind === 'now') {
     if (!then) return null
@@ -106,77 +128,48 @@ function Subline({ focus }) {
   return (
     <>
       {!!commitment.reminder_phrase && (
-        <Text style={styles.phrase} numberOfLines={2}>
+        <Text style={styles.phrase} numberOfLines={1}>
           {commitment.reminder_phrase}
         </Text>
       )}
-      {!!length && <Text style={styles.length}>{length}</Text>}
+      {!!length && <Text style={styles.phrase}>{length}</Text>}
     </>
   )
 }
 
-function GuardBadge() {
-  return (
-    <View style={styles.guard} accessibilityLabel="Guarded block">
-      <Ionicons name="shield-checkmark" size={11} color={color.accent} />
-      <Text style={styles.guardText}>Guarded</Text>
-    </View>
-  )
-}
-
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, elevation }) => ({
   card: {
-    marginTop: spacing.lg,
-    padding: spacing.lg,
+    marginTop: spacing.sm,
+    marginBottom: spacing.xs,
+    padding: spacing.xl,
     borderRadius: radius.xl,
-    backgroundColor: color.focusTint,
-    borderWidth: 1,
-    borderColor: color.focusBorder,
+    backgroundColor: color.nowSurface,
+    ...elevation.raised,
   },
-  cardEarlier: { backgroundColor: color.earlierTint, borderColor: color.earlierBorder },
-  eyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  eyebrow: { color: color.accent, fontSize: font.xs, fontWeight: '800', letterSpacing: 1.2 },
-  eyebrowEarlier: { color: color.earlier },
-  guard: { flexDirection: 'row', alignItems: 'center', gap: 3, marginLeft: spacing.xs },
-  guardText: { color: color.accent, fontSize: font.xs, fontWeight: '600' },
-  when: { color: color.textSecondary, fontSize: font.sm, marginLeft: 'auto' },
-  title: {
-    color: color.textPrimary,
-    fontSize: font.xxl - 2,
-    fontWeight: '700',
-    lineHeight: 26,
-    marginTop: spacing.md,
-    letterSpacing: -0.2,
-  },
-  phrase: { color: color.textSecondary, fontSize: font.md, lineHeight: 20, marginTop: spacing.xs + 2 },
-  length: { color: color.textMuted, fontSize: font.sm, marginTop: spacing.xs + 2 },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.lg },
-  primary: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: color.accent,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm + 2,
+  eyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  eyebrow: { ...type.eyebrow, color: color.nowAccent },
+  eyebrowEarlier: { color: color.nowTextSecondary },
+  title: { ...type.title, color: color.nowText, marginTop: spacing.sm },
+  when: { ...type.callout, color: color.nowText, fontWeight: '600', marginTop: spacing.xs },
+  phrase: { ...type.footnote, color: color.nowTextSecondary, marginTop: spacing.xs },
+  track: {
+    height: 4,
     borderRadius: radius.pill,
+    backgroundColor: color.nowTrack,
+    marginTop: spacing.lg,
+    overflow: 'hidden',
   },
-  primaryText: { color: color.onAccent, fontWeight: '700', fontSize: font.md },
-  secondary: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm + 2,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: color.borderStrong,
-  },
-  secondaryText: { color: color.textPrimary, fontWeight: '600', fontSize: font.md },
-  ghost: {
+  fill: { height: '100%', borderRadius: radius.pill, backgroundColor: color.accent },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginTop: spacing.xl },
+  textAction: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.md, borderRadius: radius.pill },
+  textActionLabel: { color: color.nowText, fontSize: font.md, fontWeight: '600' },
+  talk: {
     marginLeft: 'auto',
-    width: 38,
-    height: 38,
+    width: 44,
+    height: 44,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: color.surfaceRaised,
   },
-  pressed: { opacity: 0.75 },
-})
+  pressed: { backgroundColor: color.nowTrack },
+}))

@@ -5,12 +5,11 @@ import {
   Pressable,
   RefreshControl,
   SectionList,
-  StyleSheet,
+  
   Text,
   View,
 } from 'react-native'
 import { useFocusEffect } from '@react-navigation/native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
 import {
   createCommitment,
@@ -19,7 +18,7 @@ import {
   updateCommitment,
 } from '../api'
 import { useAuth } from '../contexts/AuthContext'
-import { firstNameOf, greetingFor } from '../lib/focus'
+import { dailyNoteFor, firstNameOf, greetingFor } from '../lib/focus'
 import { pickNowNext, planToday, todaySections } from '../lib/today'
 import { useNow } from '../lib/useNow'
 import { syncCommitmentReminders } from '../lib/notifications'
@@ -29,7 +28,18 @@ import TimelineBlock, { NowLine } from '../components/TimelineBlock'
 import NowNextCard from '../components/NowNextCard'
 import AddEditTodoModal from '../components/AddEditTodoModal'
 import ConfirmModal from '../components/ConfirmModal'
-import { color, font, radius, spacing } from '../theme'
+import OnboardingModal from '../components/OnboardingModal'
+import ScreenHeader from '../components/ScreenHeader'
+import IconButton from '../components/IconButton'
+import EmptyState from '../components/EmptyState'
+import { useOnboarding } from '../onboarding/useOnboarding'
+import { contentMaxWidth, font, makeStyles, radius, spacing, type, useTheme } from '../theme'
+
+// The Today shortcut to the day's note on the Reflect tab (ADR-0033).
+const DAILY_NOTE_SHORTCUT = {
+  morning: { icon: 'partly-sunny-outline', label: 'Morning brief' },
+  evening: { icon: 'moon-outline', label: 'Evening reflection' },
+}
 
 /**
  * TodayScreen — the home screen: planning this one day (ADR-0028).
@@ -40,13 +50,19 @@ import { color, font, radius, spacing } from '../theme'
  * done. Bucketing and Now/Next selection are pure (lib/today.js); this
  * screen only fetches, renders, and wires actions.
  *
- * Carried-over items read "from earlier" in amber, never "overdue" in red
- * (ADR-0025, PRD §5 principle 3). Weekly goals live on their own screen,
- * one tap away in the header.
+ * Carried-over items read "from earlier" in a quiet warm grey, never "overdue" in red
+ * (ADR-0025, PRD §5 principle 3). Weekly goals, chat and the daily notes
+ * are tabs of their own (ADR-0033); a card under the greeting opens the
+ * morning brief or evening reflection, whichever fits the time of day.
+ *
+ * A new device gets a short walkthrough of the core loop on top of this
+ * screen once; "How it works" in the header replays it (ADR-0032).
  */
 export default function TodayScreen({ navigation }) {
-  const { user, logout } = useAuth()
-  const insets = useSafeAreaInsets()
+  const styles = useStyles()
+  const { color } = useTheme()
+  const { user, logout, preview } = useAuth()
+  const onboarding = useOnboarding()
   const now = useNow()
   const [commitments, setCommitments] = useState([])
   const [loading, setLoading] = useState(true)
@@ -130,6 +146,11 @@ export default function TodayScreen({ navigation }) {
     setModalVisible(true)
   }
 
+  function tryExample(message) {
+    onboarding.close()
+    navigation.navigate('Chat', { draft: message })
+  }
+
   async function handleSave(fields) {
     setModalVisible(false)
     try {
@@ -150,6 +171,7 @@ export default function TodayScreen({ navigation }) {
   const firstName = firstNameOf(user)
   const initial = (firstName || '?').charAt(0).toUpperCase()
   const today = now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })
+  const noteMode = dailyNoteFor(now)
 
   if (loading) {
     return (
@@ -159,93 +181,105 @@ export default function TodayScreen({ navigation }) {
     )
   }
 
-  function renderItem({ item }) {
+  function renderItem({ item, index, section }) {
     if (item.kind === 'now-line') return <NowLine now={now} />
-    if (item.kind === 'block') return <TimelineBlock block={item.block} onToggle={handleToggle} onPress={openEdit} />
+    if (item.kind === 'block') {
+      return (
+        <TimelineBlock
+          block={item.block}
+          onToggle={handleToggle}
+          onPress={openEdit}
+          isFirst={index === 0}
+          isLast={index === section.data.length - 1}
+        />
+      )
+    }
     return <TodoItem commitment={item.commitment} onToggle={handleToggle} onPress={openEdit} />
   }
 
   return (
     <View style={styles.container}>
-      <View style={[styles.header, { paddingTop: insets.top + spacing.lg }]}>
-        <View style={styles.headerText}>
-          <Text style={styles.date}>{today}</Text>
-          <Text style={styles.greeting} numberOfLines={2}>
-            {greetingFor(now)}
-            {firstName ? `, ${firstName}` : ''}
-          </Text>
-        </View>
-        <View style={styles.headerActions}>
-          <HeaderIcon icon="partly-sunny-outline" label="Morning brief" onPress={() => navigation.navigate('Briefing')} />
-          <HeaderIcon icon="repeat" label="Weekly goals" onPress={() => navigation.navigate('Goals')} />
-          <HeaderIcon icon="moon-outline" label="Evening reflection" onPress={() => navigation.navigate('Reflection')} />
-          <Pressable
-            style={({ pressed }) => [styles.avatar, pressed && styles.pressed]}
-            onPress={() => setSignOutVisible(true)}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Account"
-          >
-            <Text style={styles.avatarText}>{initial}</Text>
-          </Pressable>
-        </View>
-      </View>
+      <ScreenHeader
+        eyebrow={today}
+        title={`${greetingFor(now)}${firstName ? `, ${firstName}` : ''}`}
+        right={
+          <>
+            <IconButton icon="help-circle-outline" label="How it works" onPress={onboarding.replay} />
+            <Pressable
+              style={({ pressed }) => [styles.avatar, pressed && styles.avatarPressed]}
+              onPress={() => setSignOutVisible(true)}
+              hitSlop={4}
+              accessibilityRole="button"
+              accessibilityLabel="Account"
+            >
+              <Text style={styles.avatarText}>{initial}</Text>
+            </Pressable>
+          </>
+        }
+      />
 
       <SectionList
         sections={sections}
         keyExtractor={(item) => item.key}
         ListHeaderComponent={
-          focus && (
-            <NowNextCard
-              focus={focus}
-              now={now}
-              onDone={handleDone}
-              onMove={openEdit}
-              onTalk={() => navigation.navigate('Chat')}
-            />
-          )
+          <>
+            <DailyNoteShortcut mode={noteMode} onPress={() => navigation.navigate('Reflect', { mode: noteMode })} />
+            {focus && (
+              <NowNextCard
+                focus={focus}
+                now={now}
+                onDone={handleDone}
+                onMove={openEdit}
+                onTalk={() => navigation.navigate('Chat')}
+              />
+            )}
+          </>
         }
         stickySectionHeadersEnabled={false}
         renderItem={renderItem}
         renderSectionHeader={({ section }) => (
           <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionHeader}>{section.title}</Text>
+            <Text style={styles.sectionHeader} accessibilityRole="header">
+              {section.title}
+            </Text>
             <Text style={styles.sectionCount}>{section.count}</Text>
           </View>
         )}
-        contentContainerStyle={[styles.listContent, { paddingBottom: 110 + insets.bottom }]}
+        contentContainerStyle={styles.listContent}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={color.accent} />}
         ListEmptyComponent={
-          <View style={styles.emptyWrap}>
-            <View style={styles.emptyGlyph}>
-              <Ionicons name="sparkles-outline" size={22} color={color.accent} />
-            </View>
-            <Text style={styles.empty}>Nothing planned yet</Text>
-            <Text style={styles.emptySub}>Tell Overwatch what you'll do today. It'll check in at the time you said.</Text>
-          </View>
+          <EmptyState
+            icon="sparkles-outline"
+            title="Nothing planned yet"
+            body="Tell Overwatch what you'll do today. It'll check in at the time you said."
+          />
         }
       />
 
-      <View style={[styles.captureBar, { paddingBottom: spacing.md + insets.bottom }]}>
-        <Pressable
-          style={({ pressed }) => [styles.captureInput, pressed && styles.capturePressed]}
-          onPress={() => navigation.navigate('Chat')}
-          accessibilityRole="button"
-          accessibilityLabel="Chat with Overwatch"
-        >
-          <Ionicons name="chatbubble-ellipses" size={18} color={color.accent} />
-          <Text style={styles.capturePlaceholder} numberOfLines={1}>
-            Tell Overwatch what you'll do…
-          </Text>
-        </Pressable>
-        <Pressable
-          style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}
-          onPress={openCreate}
-          accessibilityRole="button"
-          accessibilityLabel="Add a todo manually"
-        >
-          <Ionicons name="add" size={24} color={color.textPrimary} />
-        </Pressable>
+      <View style={styles.captureWrap}>
+        <View style={styles.captureBar}>
+          <Pressable
+            style={({ pressed }) => [styles.captureInput, pressed && styles.capturePressed]}
+            onPress={() => navigation.navigate('Chat')}
+            accessibilityRole="button"
+            accessibilityLabel="Chat with Overwatch"
+          >
+            <View style={styles.captureIcon}>
+              <Ionicons name="sparkles" size={16} color={color.onAccent} />
+            </View>
+            <Text style={styles.capturePlaceholder} numberOfLines={1}>
+              Tell Overwatch what you'll do…
+            </Text>
+          </Pressable>
+          <Pressable
+            style={({ pressed }) => [styles.addButton, pressed && styles.capturePressed]}
+            onPress={openCreate}
+            accessibilityRole="button"
+            accessibilityLabel="Add a todo manually"
+          >
+            <Ionicons name="add" size={26} color={color.textPrimary} />
+          </Pressable>
+        </View>
       </View>
 
       <AddEditTodoModal
@@ -266,6 +300,13 @@ export default function TodayScreen({ navigation }) {
         onCancel={() => setPendingDelete(null)}
       />
 
+      <OnboardingModal
+        visible={onboarding.visible}
+        preview={preview}
+        onClose={onboarding.close}
+        onTryExample={tryExample}
+      />
+
       <ConfirmModal
         visible={signOutVisible}
         title="Signed in"
@@ -282,121 +323,123 @@ export default function TodayScreen({ navigation }) {
   )
 }
 
-function HeaderIcon({ icon, label, onPress }) {
+/**
+ * A quiet link under the greeting that opens the morning brief (before mid
+ * afternoon) or the evening reflection (after) on the Reflect tab.
+ */
+function DailyNoteShortcut({ mode, onPress }) {
+  const styles = useStyles()
+  const { color } = useTheme()
+  const { icon, label } = DAILY_NOTE_SHORTCUT[mode]
   return (
     <Pressable
-      style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.shortcut, pressed && styles.shortcutPressed]}
       onPress={onPress}
-      hitSlop={8}
       accessibilityRole="button"
       accessibilityLabel={label}
     >
-      <Ionicons name={icon} size={18} color={color.textSecondary} />
+      <Ionicons name={icon} size={17} color={color.textSecondary} />
+      <Text style={styles.shortcutLabel}>{label}</Text>
+      <Ionicons name="chevron-forward" size={15} color={color.textMuted} />
     </Pressable>
   )
 }
 
-const styles = StyleSheet.create({
+const CAPTURE_HEIGHT = 52
+
+const useStyles = makeStyles(({ color, elevation, scheme }) => ({
   container: { flex: 1, backgroundColor: color.background },
   center: { flex: 1, backgroundColor: color.background, alignItems: 'center', justifyContent: 'center' },
-  pressed: { opacity: 0.7 },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.xl,
-    paddingBottom: spacing.xs,
-    gap: spacing.md,
-  },
-  headerText: { flex: 1 },
-  greeting: { color: color.textPrimary, fontSize: font.xxl + 2, fontWeight: '800', letterSpacing: -0.5, marginTop: 2 },
-  date: {
-    color: color.textMuted,
-    fontSize: font.xs,
-    fontWeight: '700',
-    letterSpacing: 1.2,
-    textTransform: 'uppercase',
-  },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  iconButton: {
-    width: 38,
-    height: 38,
-    borderRadius: radius.pill,
-    backgroundColor: color.surface,
-    borderWidth: 1,
-    borderColor: color.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   avatar: {
-    width: 38,
-    height: 38,
+    width: 44,
+    height: 44,
     borderRadius: radius.pill,
-    backgroundColor: color.accentMuted,
+    backgroundColor: color.surfaceMuted,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: { color: '#fed7aa', fontSize: font.lg, fontWeight: '800' },
+  avatarPressed: { backgroundColor: color.surfacePressed },
+  avatarText: { color: color.textPrimary, fontSize: font.lg, fontWeight: '700' },
+  shortcut: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: spacing.sm,
+    minHeight: 44,
+    marginBottom: spacing.sm,
+    paddingHorizontal: spacing.md,
+    marginLeft: -spacing.md,
+    borderRadius: radius.pill,
+  },
+  shortcutPressed: { backgroundColor: color.surfaceMuted },
+  shortcutLabel: { ...type.callout, color: color.textSecondary, fontWeight: '600' },
   sectionHeaderRow: {
     flexDirection: 'row',
     alignItems: 'baseline',
     gap: spacing.sm,
-    marginTop: spacing.xl,
+    marginTop: spacing.xxxl,
     marginBottom: spacing.sm,
   },
-  sectionHeader: { color: color.textSecondary, fontSize: font.md, fontWeight: '700' },
-  sectionCount: { color: color.textMuted, fontSize: font.sm },
-  listContent: { paddingHorizontal: spacing.lg },
-  emptyWrap: { alignItems: 'center', marginTop: 72, paddingHorizontal: spacing.xxl },
-  emptyGlyph: {
-    width: 56,
-    height: 56,
-    borderRadius: radius.pill,
-    backgroundColor: color.focusTint,
-    borderWidth: 1,
-    borderColor: color.focusBorder,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.lg,
+  sectionHeader: { ...type.headline, color: color.textPrimary },
+  sectionCount: { ...type.callout, color: color.textMuted },
+  listContent: {
+    paddingHorizontal: spacing.lg,
+    paddingBottom: CAPTURE_HEIGHT + spacing.xxxl * 2,
+    width: '100%',
+    maxWidth: contentMaxWidth,
+    alignSelf: 'center',
   },
-  empty: { color: color.textPrimary, fontSize: font.xl, fontWeight: '700' },
-  emptySub: { color: color.textMuted, fontSize: font.md, marginTop: spacing.xs + 2, textAlign: 'center', lineHeight: 20 },
-  captureBar: {
+  // box-none: taps between the pills fall through to the list underneath.
+  captureWrap: {
     position: 'absolute',
     left: 0,
     right: 0,
-    bottom: 0,
+    bottom: spacing.md,
+    alignItems: 'center',
+    pointerEvents: 'box-none',
+  },
+  captureBar: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    backgroundColor: color.background,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: color.border,
+    width: '100%',
+    maxWidth: contentMaxWidth,
+    pointerEvents: 'box-none',
   },
   captureInput: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm + 2,
-    height: 50,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radius.pill,
-    backgroundColor: color.surfaceRaised,
-    borderWidth: 1,
-    borderColor: color.borderStrong,
-  },
-  capturePressed: { backgroundColor: color.surface },
-  capturePlaceholder: { color: color.textSecondary, fontSize: font.lg, flexShrink: 1 },
-  addButton: {
-    width: 50,
-    height: 50,
+    gap: spacing.md,
+    height: CAPTURE_HEIGHT,
+    paddingLeft: spacing.sm,
+    paddingRight: spacing.lg,
     borderRadius: radius.pill,
     backgroundColor: color.surface,
-    borderWidth: 1,
+    borderWidth: scheme === 'dark' ? 1 : 0,
     borderColor: color.border,
+    ...elevation.raised,
+  },
+  captureIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: radius.pill,
+    backgroundColor: color.accent,
     alignItems: 'center',
     justifyContent: 'center',
   },
-})
+  capturePressed: { backgroundColor: color.surfaceMuted },
+  capturePlaceholder: { ...type.body, color: color.textSecondary, flexShrink: 1 },
+  addButton: {
+    width: CAPTURE_HEIGHT,
+    height: CAPTURE_HEIGHT,
+    borderRadius: radius.pill,
+    backgroundColor: color.surface,
+    borderWidth: scheme === 'dark' ? 1 : 0,
+    borderColor: color.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...elevation.raised,
+  },
+}))

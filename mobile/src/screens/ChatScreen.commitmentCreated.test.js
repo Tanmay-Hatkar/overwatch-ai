@@ -27,7 +27,7 @@ describe('ChatScreen — structured clarify chips', () => {
     await sendViaInput(screen, 'call mom tomorrow at 3pm')
 
     await waitFor(() => {
-      expect(screen.getByText('✓ Added: Call mom')).toBeTruthy()
+      expect(screen.getByText('Added: Call mom')).toBeTruthy()
     })
   })
 })

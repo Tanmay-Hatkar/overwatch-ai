@@ -151,7 +151,8 @@ where it's deliberately headed next, not the original MVP guess.
   contradiction of principle #3 ("no streak tyranny," §5) if ever shipped
   (ADR-0023).
 - Multiple calendar providers (Outlook, Apple) — moot while calendar has no UI
-- A full desktop app or web client (web client removed, ADR-0024). The
+- A full desktop app or web client (web client removed, ADR-0024; the
+  browser build is only a read-only sample-data preview, ADR-0030). The
   one laptop-side exception is a Chrome/Edge browser extension for
   distraction guarding, which is in scope and in progress (see the
   distraction-intervention item above, ADR-0029)

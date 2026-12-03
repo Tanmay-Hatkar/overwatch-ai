@@ -11,10 +11,14 @@
  * once here globally rather than per test file.
  */
 jest.mock('react-native-safe-area-context', () => {
+  const { createContext } = require('react')
   const insets = { top: 0, right: 0, bottom: 0, left: 0 }
   const frame = { x: 0, y: 0, width: 320, height: 640 }
   return {
     SafeAreaProvider: ({ children }) => children,
+    // The bottom tab navigator (ADR-0033) reads insets and frame from context.
+    SafeAreaInsetsContext: createContext(insets),
+    SafeAreaFrameContext: createContext(frame),
     useSafeAreaInsets: () => insets,
     useSafeAreaFrame: () => frame,
     initialWindowMetrics: { insets, frame },

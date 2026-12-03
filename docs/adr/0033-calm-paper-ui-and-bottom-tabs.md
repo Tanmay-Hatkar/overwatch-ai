@@ -92,7 +92,7 @@ We looked at planners known for calm, friendly UI:
    `useTheme()` and build styles with `makeStyles(({ color, elevation }) =>
    …)`, which creates each StyleSheet once per scheme.
 6. **Shared components** in `mobile/src/components/`: `Button` (primary,
-   secondary, ghost, danger), `IconButton` (44dp, always
+   secondary, ghost, danger, dangerGhost), `IconButton` (44dp, always
    labelled), `ScreenHeader` (large title, eyebrow, actions), `Sheet` (the
    bottom sheet the todo and goal editors share), `SegmentedControl` and
    `EmptyState`.

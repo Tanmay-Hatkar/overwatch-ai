@@ -1,4 +1,4 @@
-import { StyleSheet, View } from 'react-native'
+import { StyleSheet } from 'react-native'
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
@@ -6,7 +6,7 @@ import TodayScreen from '../screens/TodayScreen'
 import ChatScreen from '../screens/ChatScreen'
 import GoalsScreen from '../screens/GoalsScreen'
 import ReflectScreen from '../screens/ReflectScreen'
-import { color, font, radius, spacing } from '../theme'
+import { font, makeStyles, spacing, useTheme } from '../theme'
 
 const Tab = createBottomTabNavigator()
 
@@ -24,13 +24,15 @@ const TAB_BAR_HEIGHT = 64
 /**
  * The app's bottom tab bar (ADR-0033): Today, Chat, Goals and Reflect, so
  * every part of the core loop is one tap away instead of hiding behind
- * small icons in the Today header. The selected tab gets a soft accent
- * pill behind its icon.
+ * small icons in the Today header. The selected tab turns orange and its
+ * icon fills in (ADR-0033).
  *
  * Returns:
  *   The tab navigator; must be rendered inside a NavigationContainer.
  */
 export default function AppTabs() {
+  const styles = useStyles()
+  const { color } = useTheme()
   const insets = useSafeAreaInsets()
   return (
     <Tab.Navigator
@@ -52,9 +54,7 @@ export default function AppTabs() {
           component={component}
           options={{
             tabBarIcon: ({ focused, color: tint }) => (
-              <View style={[styles.iconPill, focused && styles.iconPillActive]}>
-                <Ionicons name={focused ? iconFocused : icon} size={22} color={tint} />
-              </View>
+              <Ionicons name={focused ? iconFocused : icon} size={23} color={tint} />
             ),
           }}
         />
@@ -63,7 +63,7 @@ export default function AppTabs() {
   )
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color }) => ({
   scene: { backgroundColor: color.background },
   bar: {
     backgroundColor: color.surface,
@@ -74,6 +74,4 @@ const styles = StyleSheet.create({
   },
   item: { paddingVertical: 0 },
   label: { fontSize: font.xs, fontWeight: '600', marginTop: spacing.xxs },
-  iconPill: { width: 56, height: 30, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
-  iconPillActive: { backgroundColor: color.accentSoft },
-})
+}))

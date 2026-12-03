@@ -1,6 +1,6 @@
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { color, elevation, radius, spacing, type } from '../theme'
+import { makeStyles, radius, spacing, type } from '../theme'
 
 /**
  * The bottom sheet shared by the todo and goal editors (ADR-0033): a
@@ -17,6 +17,7 @@ import { color, elevation, radius, spacing, type } from '../theme'
  *   A transparent, slide-up Modal.
  */
 export default function Sheet({ visible, title, onCancel, children }) {
+  const styles = useStyles()
   const insets = useSafeAreaInsets()
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onCancel}>
@@ -41,7 +42,7 @@ export default function Sheet({ visible, title, onCancel, children }) {
   )
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, elevation }) => ({
   flex: { flex: 1 },
   backdrop: { flex: 1, backgroundColor: color.backdrop, justifyContent: 'flex-end' },
   sheet: {
@@ -65,4 +66,4 @@ const styles = StyleSheet.create({
     marginBottom: spacing.lg,
   },
   title: { ...type.title, color: color.textPrimary, marginBottom: spacing.lg },
-})
+}))

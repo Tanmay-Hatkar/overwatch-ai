@@ -1,6 +1,6 @@
-import { StyleSheet, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { color, contentMaxWidth, spacing, type } from '../theme'
+import { contentMaxWidth, makeStyles, spacing, type } from '../theme'
 
 /**
  * The large-title header at the top of every tab (ADR-0033): a small
@@ -17,6 +17,7 @@ import { color, contentMaxWidth, spacing, type } from '../theme'
  *   The header view; the title carries role "header".
  */
 export default function ScreenHeader({ title, eyebrow, subtitle, right }) {
+  const styles = useStyles()
   const insets = useSafeAreaInsets()
   return (
     <View style={[styles.outer, { paddingTop: insets.top + spacing.lg }]}>
@@ -34,7 +35,7 @@ export default function ScreenHeader({ title, eyebrow, subtitle, right }) {
   )
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color }) => ({
   outer: { paddingHorizontal: spacing.xl, paddingBottom: spacing.md, backgroundColor: color.background },
   header: {
     flexDirection: 'row',
@@ -49,4 +50,4 @@ const styles = StyleSheet.create({
   title: { ...type.largeTitle, color: color.textPrimary },
   subtitle: { ...type.callout, color: color.textSecondary, marginTop: spacing.xxs },
   right: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingBottom: spacing.xxs },
-})
+}))

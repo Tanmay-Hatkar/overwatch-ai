@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { View } from 'react-native'
 import ScreenHeader from '../components/ScreenHeader'
 import SegmentedControl from '../components/SegmentedControl'
 import BriefingScreen from './BriefingScreen'
 import ReflectionScreen from './ReflectionScreen'
 import { dailyNoteFor } from '../lib/focus'
-import { color, contentMaxWidth, spacing } from '../theme'
+import { contentMaxWidth, makeStyles, spacing } from '../theme'
 
 const OPTIONS = [
   { value: 'morning', label: 'Morning', icon: 'partly-sunny-outline' },
@@ -28,6 +28,7 @@ const OPTIONS = [
  *   The header, the switch, and the picked note.
  */
 export default function ReflectScreen({ navigation, route }) {
+  const styles = useStyles()
   const asked = route?.params?.mode
   const [mode, setMode] = useState(() => asked ?? dailyNoteFor(new Date()))
   useEffect(() => {
@@ -38,7 +39,7 @@ export default function ReflectScreen({ navigation, route }) {
 
   return (
     <View style={styles.container}>
-      <ScreenHeader title="Reflect" subtitle="Plan the morning, look back at night" />
+      <ScreenHeader title="Reflect" />
       <View style={styles.switch}>
         <SegmentedControl options={OPTIONS} value={mode} onChange={setMode} />
       </View>
@@ -47,7 +48,7 @@ export default function ReflectScreen({ navigation, route }) {
   )
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color }) => ({
   container: { flex: 1, backgroundColor: color.background },
   switch: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xs, width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
-})
+}))

@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
-import { ActivityIndicator, StyleSheet, View } from 'react-native'
+import { ActivityIndicator, View } from 'react-native'
 import { StatusBar } from 'expo-status-bar'
-import { NavigationContainer, DefaultTheme } from '@react-navigation/native'
+import { NavigationContainer, DarkTheme, DefaultTheme } from '@react-navigation/native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { AuthProvider, useAuth } from './src/contexts/AuthContext'
 import LoginScreen from './src/screens/LoginScreen'
@@ -9,23 +9,34 @@ import AppTabs from './src/navigation/AppTabs'
 import PreviewBanner from './src/components/PreviewBanner'
 import { ensureNotificationPermission, initNotificationActions } from './src/lib/notifications'
 import { initRingActionListener } from './src/lib/ringAlarm'
-import { color } from './src/theme'
+import { makeStyles, themes, useTheme } from './src/theme'
 
-// Light "paper" theme (ADR-0033); navigation surfaces match theme.js.
-const navTheme = {
-  ...DefaultTheme,
-  colors: {
-    ...DefaultTheme.colors,
-    primary: color.accent,
-    background: color.background,
-    card: color.surface,
-    text: color.textPrimary,
-    border: color.border,
-  },
+/**
+ * The navigation theme for the current light/dark scheme, so navigation
+ * surfaces match theme.js (ADR-0033).
+ */
+function navThemeFor({ scheme, color }) {
+  const base = scheme === 'dark' ? DarkTheme : DefaultTheme
+  return {
+    ...base,
+    dark: scheme === 'dark',
+    colors: {
+      ...base.colors,
+      primary: color.accent,
+      background: color.background,
+      card: color.surface,
+      text: color.textPrimary,
+      border: color.border,
+    },
+  }
 }
+
+const NAV_THEMES = { light: navThemeFor(themes.light), dark: navThemeFor(themes.dark) }
 
 function Root() {
   const { user, loading, preview, logout } = useAuth()
+  const { color } = useTheme()
+  const styles = useStyles()
 
   // Register the Snooze/Done response listener + ask for permission once
   // signed in. Best-effort: notifications never block the rest of the app.
@@ -67,11 +78,12 @@ function Root() {
 }
 
 export default function App() {
+  const { scheme } = useTheme()
   return (
     <SafeAreaProvider>
       <AuthProvider>
-        <NavigationContainer theme={navTheme}>
-          <StatusBar style="dark" />
+        <NavigationContainer theme={NAV_THEMES[scheme]}>
+          <StatusBar style="auto" />
           <Root />
         </NavigationContainer>
       </AuthProvider>
@@ -79,7 +91,7 @@ export default function App() {
   )
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color }) => ({
   fill: { flex: 1, backgroundColor: color.background },
   center: { flex: 1, backgroundColor: color.background, alignItems: 'center', justifyContent: 'center' },
-})
+}))

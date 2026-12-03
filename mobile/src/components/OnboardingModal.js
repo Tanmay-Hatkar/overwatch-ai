@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Modal, Pressable, Text, View } from 'react-native'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
 import { EXAMPLE_CHAT_MESSAGE, onboardingSteps } from '../onboarding/onboardingSteps'
 import Button from './Button'
-import { color, elevation, font, radius, spacing, type } from '../theme'
+import { font, makeStyles, radius, spacing, type, useTheme } from '../theme'
 
 /**
  * OnboardingModal — the short first-run walkthrough of the core loop
@@ -19,6 +19,8 @@ import { color, elevation, font, radius, spacing, type } from '../theme'
  *     the example button; the caller closes the walkthrough and opens chat.
  */
 export default function OnboardingModal({ visible, preview, onClose, onTryExample }) {
+  const styles = useStyles()
+  const { color } = useTheme()
   const steps = onboardingSteps({ preview })
   const [index, setIndex] = useState(0)
   const [wasVisible, setWasVisible] = useState(visible)
@@ -50,7 +52,7 @@ export default function OnboardingModal({ visible, preview, onClose, onTryExampl
           </View>
 
           <View style={styles.glyph}>
-            <Ionicons name={step.icon} size={30} color={color.accent} />
+            <Ionicons name={step.icon} size={30} color={color.accentText} />
           </View>
           <Text style={styles.title} accessibilityRole="header">
             {step.title}
@@ -64,7 +66,7 @@ export default function OnboardingModal({ visible, preview, onClose, onTryExampl
               accessibilityRole="button"
               accessibilityLabel="Try an example in chat"
             >
-              <Ionicons name="chatbubble-ellipses" size={16} color={color.accentText} />
+              <Ionicons name="chatbubble-ellipses" size={16} color={color.textSecondary} />
               <Text style={styles.exampleText} numberOfLines={2}>
                 Try it: “{EXAMPLE_CHAT_MESSAGE}”
               </Text>
@@ -96,7 +98,7 @@ export default function OnboardingModal({ visible, preview, onClose, onTryExampl
   )
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, elevation }) => ({
   backdrop: {
     flex: 1,
     backgroundColor: color.backdrop,
@@ -137,15 +139,13 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
     minHeight: 48,
     borderRadius: radius.lg,
-    backgroundColor: color.accentSoft,
-    borderWidth: 1,
-    borderColor: color.accentBorder,
+    backgroundColor: color.surfaceMuted,
   },
-  exampleText: { color: color.accentText, fontSize: font.md, fontWeight: '600', flexShrink: 1 },
+  exampleText: { color: color.textPrimary, fontSize: font.md, fontWeight: '600', flexShrink: 1 },
   dots: { flexDirection: 'row', justifyContent: 'center', gap: spacing.xs + 2, marginTop: spacing.xxl },
-  dot: { width: 8, height: 8, borderRadius: radius.pill, backgroundColor: color.border },
-  dotActive: { width: 22, backgroundColor: color.accent },
+  dot: { width: 8, height: 8, borderRadius: radius.pill, backgroundColor: color.borderStrong },
+  dotActive: { width: 22, backgroundColor: color.textPrimary },
   actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xl },
   spacer: { flex: 1 },
   pressed: { opacity: 0.7 },
-})
+}))

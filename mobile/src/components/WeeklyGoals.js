@@ -1,9 +1,9 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
 import { goalCheckInPrompt, goalFraction, goalStatusLine, weekLabel } from '../lib/goals'
 import Button from './Button'
 import EmptyState from './EmptyState'
-import { color, elevation, font, radius, spacing, type } from '../theme'
+import { font, makeStyles, radius, spacing, type, useTheme } from '../theme'
 
 /**
  * "This week" — weekly rate goals on the Goals screen (ADR-0026, ADR-0028).
@@ -21,6 +21,7 @@ import { color, elevation, font, radius, spacing, type } from '../theme'
  *   onAdd     — () => void, open the create sheet
  */
 export default function WeeklyGoals({ goals, onLog, onOpen, onDecide, onAdd }) {
+  const styles = useStyles()
   if (!goals.length) {
     return (
       <EmptyState icon="flag-outline" title="No weekly goals yet" body="Add a weekly goal, like 10 applications or gym 4×">
@@ -38,7 +39,7 @@ export default function WeeklyGoals({ goals, onLog, onOpen, onDecide, onAdd }) {
           </Text>
           <Text style={styles.week}>{weekLabel(goals)}</Text>
         </View>
-        <Button label="New" icon="add" variant="soft" onPress={onAdd} accessibilityLabel="Add a weekly goal" />
+        <Button label="New" icon="add" variant="secondary" onPress={onAdd} accessibilityLabel="Add a weekly goal" />
       </View>
       {goals.map((goal) => (
         <GoalCard key={goal.id} goal={goal} onLog={onLog} onOpen={onOpen} onDecide={onDecide} />
@@ -48,6 +49,8 @@ export default function WeeklyGoals({ goals, onLog, onOpen, onDecide, onAdd }) {
 }
 
 function GoalCard({ goal, onLog, onOpen, onDecide }) {
+  const styles = useStyles()
+  const { color } = useTheme()
   const met = goal.state === 'met'
   const settled = goal.state === 'settled'
   const checkIn = goalCheckInPrompt(goal)
@@ -85,7 +88,7 @@ function GoalCard({ goal, onLog, onOpen, onDecide }) {
           accessibilityLabel={`Log one for ${goal.text}`}
         >
           {met ? (
-            <Ionicons name="checkmark" size={20} color={color.accentText} />
+            <Ionicons name="checkmark" size={20} color={color.textPrimary} />
           ) : (
             <Text style={[styles.plusText, settled && styles.plusTextQuiet]}>+1</Text>
           )}
@@ -117,10 +120,10 @@ function GoalCard({ goal, onLog, onOpen, onDecide }) {
 }
 
 function CheckInButton({ label, onPress, primary = false }) {
-  return <Button label={label} onPress={onPress} variant={primary ? 'primary' : 'outline'} accessibilityLabel={label} />
+  return <Button label={label} onPress={onPress} variant={primary ? 'primary' : 'secondary'} accessibilityLabel={label} />
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, elevation }) => ({
   wrap: { marginTop: spacing.sm },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
   headerText: { flex: 1 },
@@ -129,8 +132,6 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: color.surface,
     borderRadius: radius.xl,
-    borderWidth: 1,
-    borderColor: color.border,
     padding: spacing.lg,
     marginBottom: spacing.md,
     ...elevation.card,
@@ -140,7 +141,7 @@ const styles = StyleSheet.create({
   titleCol: { flex: 1 },
   title: { ...type.body, color: color.textPrimary, fontWeight: '600' },
   status: { ...type.footnote, color: color.textMuted, marginTop: spacing.xxs },
-  statusMet: { color: color.accentText, fontWeight: '600' },
+  statusMet: { color: color.textPrimary, fontWeight: '600' },
   count: { color: color.textPrimary, fontSize: font.xxl + 2, fontWeight: '700', letterSpacing: -0.5 },
   countTarget: { color: color.textMuted, fontSize: font.lg, fontWeight: '600' },
   plus: {
@@ -152,27 +153,20 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   // Met or called good: logging still works, it just stops asking for attention.
-  plusQuiet: { backgroundColor: color.accentSoft },
+  plusQuiet: { backgroundColor: color.surfaceMuted },
   plusText: { color: color.onAccent, fontSize: font.lg, fontWeight: '700' },
-  plusTextQuiet: { color: color.accentText },
+  plusTextQuiet: { color: color.textPrimary },
   track: {
-    height: 8,
+    height: 6,
     borderRadius: radius.pill,
     backgroundColor: color.surfaceMuted,
     marginTop: spacing.md,
     overflow: 'hidden',
   },
-  fill: { height: '100%', borderRadius: radius.pill, backgroundColor: color.accent },
+  fill: { height: '100%', borderRadius: radius.pill, backgroundColor: color.textPrimary },
   fillSettled: { backgroundColor: color.borderStrong },
-  checkIn: {
-    marginTop: spacing.lg,
-    padding: spacing.md + 2,
-    borderRadius: radius.lg,
-    backgroundColor: color.earlierSoft,
-    borderWidth: 1,
-    borderColor: color.earlierBorder,
-  },
+  checkIn: { marginTop: spacing.lg },
   checkInText: { ...type.callout, color: color.textPrimary },
   checkInActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md },
   pressed: { opacity: 0.75 },
-})
+}))

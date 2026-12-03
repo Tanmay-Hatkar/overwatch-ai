@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
 import { useAuth } from '../contexts/AuthContext'
 import Button from '../components/Button'
-import { color, elevation, radius, spacing, type } from '../theme'
+import { makeStyles, radius, spacing, type, useTheme } from '../theme'
 
 /**
  * LoginScreen — Google sign-in on Android. On web, where the sign-in
@@ -11,6 +11,7 @@ import { color, elevation, radius, spacing, type } from '../theme'
  * the read-only sample-data preview instead (ADR-0030).
  */
 export default function LoginScreen() {
+  const styles = useStyles()
   const { login, error, loading, canPreview, enterPreview } = useAuth()
   const [signingIn, setSigningIn] = useState(false)
 
@@ -44,6 +45,7 @@ export default function LoginScreen() {
 }
 
 function PreviewLogin({ onEnter, disabled }) {
+  const styles = useStyles()
   return (
     <View style={styles.container}>
       <View style={styles.column}>
@@ -62,6 +64,8 @@ function PreviewLogin({ onEnter, disabled }) {
  * The welcome block: app glyph, wordmark and tagline (ADR-0033).
  */
 function Hero() {
+  const styles = useStyles()
+  const { color } = useTheme()
   return (
     <View style={styles.hero}>
       <View style={styles.glyph}>
@@ -75,7 +79,7 @@ function Hero() {
   )
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, elevation }) => ({
   container: {
     flex: 1,
     backgroundColor: color.background,
@@ -99,4 +103,4 @@ const styles = StyleSheet.create({
   tagline: { ...type.body, color: color.textSecondary, marginTop: spacing.sm, textAlign: 'center' },
   note: { ...type.footnote, color: color.textMuted, marginTop: spacing.xl, textAlign: 'center' },
   error: { ...type.footnote, color: color.danger, marginTop: spacing.xl, textAlign: 'center' },
-})
+}))

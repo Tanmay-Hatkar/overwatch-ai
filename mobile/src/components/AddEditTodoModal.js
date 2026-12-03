@@ -4,7 +4,7 @@ import DateTimePicker from '@react-native-community/datetimepicker'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
 import Sheet from './Sheet'
 import Button from './Button'
-import { color, font, radius, spacing, type } from '../theme'
+import { font, makeStyles, radius, spacing, type, useTheme } from '../theme'
 import { DURATION_PRESETS, formatDuration, parseDurationInput } from '../lib/duration'
 
 // The date/time picker and the focus guard are native-only; the web preview
@@ -42,6 +42,8 @@ const IS_WEB = Platform.OS === 'web'
  * read-only there and a note says picking a time needs the Android app.
  */
 export default function AddEditTodoModal({ visible, initial, onSave, onCancel, onDelete }) {
+  const styles = useStyles()
+  const { color } = useTheme()
   const [text, setText] = useState('')
   const [hasDueDate, setHasDueDate] = useState(false)
   const [dueAt, setDueAt] = useState(new Date())
@@ -126,7 +128,7 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
                 onPress={() => setPickerMode('date')}
                 disabled={IS_WEB}
               >
-                <Ionicons name="calendar" size={16} color={color.accentText} />
+                <Ionicons name="calendar" size={16} color={color.textSecondary} />
                 <Text style={styles.dueBtnText}>
                   {dueAt.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}
                 </Text>
@@ -136,7 +138,7 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
                 onPress={() => setPickerMode('time')}
                 disabled={IS_WEB}
               >
-                <Ionicons name="time" size={16} color={color.accentText} />
+                <Ionicons name="time" size={16} color={color.textSecondary} />
                 <Text style={styles.dueBtnText}>
                   {dueAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
                 </Text>
@@ -238,6 +240,8 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
  * One row of the options card: an icon, a label, and a control on the right.
  */
 function OptionRow({ icon, label, children }) {
+  const styles = useStyles()
+  const { color } = useTheme()
   return (
     <View style={styles.optionRow}>
       <View style={styles.optionIcon}>
@@ -249,7 +253,7 @@ function OptionRow({ icon, label, children }) {
   )
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color }) => ({
   input: {
     ...type.body,
     color: color.textPrimary,
@@ -263,9 +267,7 @@ const styles = StyleSheet.create({
   group: {
     marginTop: spacing.lg,
     borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: color.border,
-    backgroundColor: color.surface,
+    backgroundColor: color.background,
     overflow: 'hidden',
   },
   groupBody: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md },
@@ -294,12 +296,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.sm - 2,
-    backgroundColor: color.accentSoft,
+    backgroundColor: color.surfaceMuted,
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
   },
-  dueBtnPressed: { backgroundColor: color.accentBorder },
-  dueBtnText: { color: color.accentText, fontSize: font.md, fontWeight: '600' },
+  dueBtnPressed: { backgroundColor: color.surfacePressed },
+  dueBtnText: { color: color.textPrimary, fontSize: font.md, fontWeight: '600' },
   durationInputWrap: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs + 2 },
   durationInput: {
     color: color.textPrimary,
@@ -325,9 +327,9 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     backgroundColor: color.surfaceMuted,
   },
-  chipActive: { backgroundColor: color.accent },
+  chipActive: { backgroundColor: color.textPrimary },
   chipText: { color: color.textSecondary, fontSize: font.sm, fontWeight: '600' },
-  chipTextActive: { color: color.onAccent },
+  chipTextActive: { color: color.background },
   actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xxl },
   deleteBtn: { alignSelf: 'center', marginTop: spacing.md },
-})
+}))

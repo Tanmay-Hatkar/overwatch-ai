@@ -1,6 +1,6 @@
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Modal, Pressable, Text, View } from 'react-native'
 import Button from './Button'
-import { color, elevation, radius, spacing, type } from '../theme'
+import { makeStyles, radius, spacing, type } from '../theme'
 
 /**
  * Themed replacement for `Alert.alert` confirmations.
@@ -20,6 +20,7 @@ export default function ConfirmModal({
   onConfirm,
   onCancel,
 }) {
+  const styles = useStyles()
   return (
     <Modal visible={visible} animationType="fade" transparent onRequestClose={onCancel}>
       <Pressable style={styles.backdrop} onPress={onCancel}>
@@ -39,7 +40,7 @@ export default function ConfirmModal({
   )
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, elevation }) => ({
   backdrop: {
     flex: 1,
     backgroundColor: color.backdrop,
@@ -58,4 +59,4 @@ const styles = StyleSheet.create({
   title: { ...type.headline, color: color.textPrimary },
   message: { ...type.callout, color: color.textSecondary, marginTop: spacing.sm },
   actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xxl },
-})
+}))

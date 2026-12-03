@@ -5,13 +5,13 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  StyleSheet,
+  
   Text,
   TextInput,
   View,
 } from 'react-native'
 import { sendChatMessage, getChatHistory } from '../api'
-import { color, contentMaxWidth, elevation, font, radius, spacing, type } from '../theme'
+import { contentMaxWidth, font, makeStyles, radius, spacing, type, useTheme } from '../theme'
 import ScreenHeader from '../components/ScreenHeader'
 import EmptyState from '../components/EmptyState'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
@@ -39,6 +39,8 @@ const FOCUS_RELOAD_MIN_MS = 2000
  * screen it replaced did on every open.
  */
 export default function ChatScreen({ navigation, route }) {
+  const styles = useStyles()
+  const { color } = useTheme()
   const [history, setHistory] = useState([])
   // The walkthrough's example button opens chat with a line already typed
   // (ADR-0032); it's only a draft, so nothing is sent until the user taps send.
@@ -147,7 +149,7 @@ export default function ChatScreen({ navigation, route }) {
 
   return (
     <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScreenHeader title="Chat" subtitle="Plan out loud, in plain words" />
+      <ScreenHeader title="Chat" />
 
       {loadingHistory ? (
         <View style={styles.center}>
@@ -248,6 +250,7 @@ function makeId() {
  * no fixed options and fall back to the plain bubble, same as today.
  */
 function ChatBubble({ turn, isLatest, onChipTap, disabled }) {
+  const styles = useStyles()
   const isUser = turn.role === 'user'
   const showChips = isLatest && !isUser && turn.clarifyOptions && turn.clarifyOptions.length > 0
 
@@ -292,9 +295,11 @@ function ChatBubble({ turn, isLatest, onChipTap, disabled }) {
  * A small confirmation under an assistant reply: what chat just changed.
  */
 function ResultTag({ icon, text }) {
+  const styles = useStyles()
+  const { color } = useTheme()
   return (
     <View style={styles.tag}>
-      <Ionicons name={icon} size={14} color={color.accentText} />
+      <Ionicons name={icon} size={14} color={color.textSecondary} />
       <Text style={styles.tagText} numberOfLines={2}>
         {text}
       </Text>
@@ -302,7 +307,7 @@ function ResultTag({ icon, text }) {
   )
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, elevation, scheme }) => ({
   container: { flex: 1, backgroundColor: color.background },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   listContent: {
@@ -318,46 +323,34 @@ const styles = StyleSheet.create({
   bubbleRowUser: { alignSelf: 'flex-end', alignItems: 'flex-end' },
   bubbleRowAssistant: { alignSelf: 'flex-start', alignItems: 'flex-start' },
   bubble: { paddingHorizontal: spacing.lg - 2, paddingVertical: spacing.sm + 2, borderRadius: radius.xl },
-  bubbleUser: { backgroundColor: color.accent, borderBottomRightRadius: spacing.xs + 2 },
+  bubbleUser: { backgroundColor: color.textPrimary, borderBottomRightRadius: spacing.xs + 2 },
   bubbleAssistant: {
     backgroundColor: color.surface,
-    borderWidth: 1,
-    borderColor: color.border,
     borderBottomLeftRadius: spacing.xs + 2,
     ...elevation.card,
   },
-  bubbleError: {
-    backgroundColor: color.dangerSoft,
-    borderWidth: 1,
-    borderColor: color.danger,
-    borderBottomLeftRadius: spacing.xs + 2,
-  },
+  bubbleError: { backgroundColor: color.dangerSoft, borderBottomLeftRadius: spacing.xs + 2 },
   bubbleText: { ...type.callout, color: color.textPrimary },
-  bubbleTextUser: { color: color.onAccent },
+  bubbleTextUser: { color: color.background },
   tag: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs + 2,
     marginTop: spacing.sm - 2,
-    paddingHorizontal: spacing.sm + 2,
-    paddingVertical: spacing.xs + 1,
-    borderRadius: radius.pill,
-    backgroundColor: color.accentSoft,
+    paddingHorizontal: spacing.xs,
   },
-  tagText: { color: color.accentText, fontSize: font.sm, fontWeight: '600', flexShrink: 1 },
+  tagText: { color: color.textSecondary, fontSize: font.sm, fontWeight: '600', flexShrink: 1 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.sm },
   clarifyChip: {
     minHeight: 44,
     justifyContent: 'center',
     paddingHorizontal: spacing.lg,
     borderRadius: radius.pill,
-    backgroundColor: color.surface,
-    borderWidth: 1.5,
-    borderColor: color.accent,
+    backgroundColor: color.surfaceMuted,
   },
-  clarifyChipPressed: { backgroundColor: color.accentSoft },
+  clarifyChipPressed: { backgroundColor: color.surfacePressed },
   clarifyChipDisabled: { opacity: 0.5 },
-  clarifyChipText: { color: color.accentText, fontSize: font.md, fontWeight: '600' },
+  clarifyChipText: { color: color.textPrimary, fontSize: font.md, fontWeight: '600' },
   typingRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -368,8 +361,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.xl,
     borderBottomLeftRadius: spacing.xs + 2,
     backgroundColor: color.surface,
-    borderWidth: 1,
-    borderColor: color.border,
   },
   typingText: { color: color.textMuted, fontSize: font.sm },
   composerBar: {
@@ -390,7 +381,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xs + 2,
     borderRadius: radius.xl + 4,
     backgroundColor: color.surface,
-    borderWidth: 1,
+    borderWidth: scheme === 'dark' ? 1 : 0,
     borderColor: color.border,
     ...elevation.raised,
   },
@@ -412,4 +403,4 @@ const styles = StyleSheet.create({
   },
   sendPressed: { backgroundColor: color.accentPressed },
   sendButtonDisabled: { backgroundColor: color.surfaceMuted },
-})
+}))

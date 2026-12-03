@@ -1,16 +1,16 @@
-import { StyleSheet, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
 import Button from './Button'
-import { color, elevation, font, radius, serif, spacing, type } from '../theme'
+import { font, makeStyles, radius, serif, spacing, type, useTheme } from '../theme'
 
 /**
  * The body shared by the morning brief and evening reflection: a date
  * line, the LLM-written prose (already plain, spoken-register text), a
- * row of quiet count pills, and one next step that hands off to chat —
+ * row of quiet counts, and one next step that hands off to chat —
  * the brief is a planning prompt, the reflection a renegotiation prompt,
  * and chat is where either actually happens.
  *
- * The prose sits on a paper card in a serif, like a short letter
+ * The prose sits on a plain card in a serif, like a short letter
  * (ADR-0033).
  *
  * Props:
@@ -21,26 +21,24 @@ import { color, elevation, font, radius, serif, spacing, type } from '../theme'
  *   onAction    — called when the call-to-action is tapped
  */
 export default function DailyNote({ icon, content, stats, actionLabel, onAction }) {
+  const styles = useStyles()
+  const { color } = useTheme()
   const today = new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })
   return (
     <View>
       <View style={styles.card}>
         <View style={styles.cardTop}>
+          {!!icon && <Ionicons name={icon} size={16} color={color.textMuted} />}
           <Text style={styles.date}>{today}</Text>
-          {!!icon && (
-            <View style={styles.glyph}>
-              <Ionicons name={icon} size={20} color={color.earlier} />
-            </View>
-          )}
         </View>
         <Text style={styles.body}>{content}</Text>
 
         {stats.length > 0 && (
           <View style={styles.statsRow}>
             {stats.map((s) => (
-              <View key={s} style={styles.stat}>
-                <Text style={styles.statText}>{s}</Text>
-              </View>
+              <Text key={s} style={styles.statText}>
+                {s}
+              </Text>
             ))}
           </View>
         )}
@@ -62,33 +60,17 @@ export function statsFor(data, pairs) {
   return pairs.filter(([key]) => data?.[key] > 0).map(([key, label]) => `${data[key]} ${label}`)
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, elevation }) => ({
   card: {
     padding: spacing.xl,
     borderRadius: radius.xl,
     backgroundColor: color.surface,
-    borderWidth: 1,
-    borderColor: color.border,
     ...elevation.card,
   },
-  cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.md },
+  cardTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
   date: { ...type.eyebrow, color: color.textMuted },
-  glyph: {
-    width: 36,
-    height: 36,
-    borderRadius: radius.md,
-    backgroundColor: color.earlierSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   body: { fontFamily: serif, color: color.textPrimary, fontSize: font.xl + 1, lineHeight: 30 },
-  statsRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xl, flexWrap: 'wrap' },
-  stat: {
-    backgroundColor: color.surfaceMuted,
-    borderRadius: radius.pill,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs + 1,
-  },
+  statsRow: { flexDirection: 'row', columnGap: spacing.lg, rowGap: spacing.xs, marginTop: spacing.lg, flexWrap: 'wrap' },
   statText: { color: color.textSecondary, fontSize: font.sm, fontWeight: '600' },
   action: { marginTop: spacing.xl },
-})
+}))

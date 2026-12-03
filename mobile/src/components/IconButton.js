@@ -1,6 +1,6 @@
-import { Pressable, StyleSheet } from 'react-native'
+import { Pressable } from 'react-native'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
-import { color, radius, touchTarget } from '../theme'
+import { makeStyles, radius, touchTarget, useTheme } from '../theme'
 
 /**
  * A round, icon-only button with a full 44dp touch target and a required
@@ -10,7 +10,7 @@ import { color, radius, touchTarget } from '../theme'
  *   icon: Ionicons name.
  *   label: accessibility label (required; the icon has no text).
  *   onPress: press handler.
- *   tone: 'plain' (no fill), 'muted' (paper fill) or 'accent' (filled).
+ *   tone: 'plain' (no fill), 'muted' (soft grey fill) or 'accent' (orange).
  *   size: icon size in dp. Defaults to 20.
  *   style: extra container style.
  *
@@ -18,6 +18,8 @@ import { color, radius, touchTarget } from '../theme'
  *   A Pressable with role "button".
  */
 export default function IconButton({ icon, label, onPress, tone = 'muted', size = 20, style }) {
+  const styles = useStyles()
+  const { color } = useTheme()
   const iconColor = tone === 'accent' ? color.onAccent : color.textSecondary
   return (
     <Pressable
@@ -32,7 +34,7 @@ export default function IconButton({ icon, label, onPress, tone = 'muted', size 
   )
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color }) => ({
   base: {
     width: touchTarget,
     height: touchTarget,
@@ -42,8 +44,8 @@ const styles = StyleSheet.create({
   },
   plain: {},
   plainPressed: { backgroundColor: color.surfaceMuted },
-  muted: { backgroundColor: color.surface, borderWidth: 1, borderColor: color.border },
-  mutedPressed: { backgroundColor: color.surfaceMuted },
+  muted: { backgroundColor: color.surfaceMuted },
+  mutedPressed: { backgroundColor: color.surfacePressed },
   accent: { backgroundColor: color.accent },
   accentPressed: { backgroundColor: color.accentPressed },
-})
+}))

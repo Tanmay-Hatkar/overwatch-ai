@@ -1,9 +1,9 @@
 import { useCallback, useState } from 'react'
-import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, RefreshControl, ScrollView, Text, View } from 'react-native'
 import { useFocusEffect } from '@react-navigation/native'
 import { getEveningReflection } from '../api'
 import DailyNote, { statsFor } from '../components/DailyNote'
-import { color, contentMaxWidth, font, spacing } from '../theme'
+import { contentMaxWidth, font, makeStyles, spacing, useTheme } from '../theme'
 
 /**
  * ReflectionScreen — the evening reflection, generated + cached
@@ -14,6 +14,8 @@ import { color, contentMaxWidth, font, spacing } from '../theme'
  * (ADR-0033), so it has no header of its own.
  */
 export default function ReflectionScreen({ navigation }) {
+  const styles = useStyles()
+  const { color } = useTheme()
   const [reflection, setReflection] = useState(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -71,7 +73,7 @@ export default function ReflectionScreen({ navigation }) {
   )
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color }) => ({
   container: { flex: 1, backgroundColor: color.background },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   content: {
@@ -83,4 +85,4 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   error: { color: color.danger, fontSize: font.md, padding: spacing.md },
-})
+}))

@@ -261,7 +261,7 @@ Follow the vertical-slice playbook (ADR-0001 is the canonical version):
 | Change how a commitment is stored | [`models/commitment.py`](../backend/app/models/commitment.py) + `commitment_repository.py` + migration in `init_db()` |
 | Add a new chat intent | [`prompts/chat.py`](../backend/app/prompts/chat.py) + intent handler in `chat_service.py` |
 | Send a different kind of notification | [`mobile/src/lib/notifications.js`](../mobile/src/lib/notifications.js) — on-device, reconciled against the commitment list |
-| Add a new screen | New file in `mobile/src/screens/`, add it to the tab bar in `mobile/src/navigation/AppTabs.js`; style it with the tokens in `mobile/src/theme.js` (ADR-0033) |
+| Add a new screen | New file in `mobile/src/screens/`, add it to the tab bar in `mobile/src/navigation/AppTabs.js`; style it with `makeStyles()` and `useTheme()` from `mobile/src/theme.js`, so it works in light and dark mode (ADR-0033) |
 
 ---
 

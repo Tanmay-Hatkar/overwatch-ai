@@ -1,9 +1,9 @@
-import { StyleSheet, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
-import { color, radius, spacing, type } from '../theme'
+import { makeStyles, radius, spacing, type, useTheme } from '../theme'
 
 /**
- * A friendly empty state: an icon in a soft tile, a short title and one
+ * A friendly empty state: an icon in a quiet tile, a short title and one
  * line of help, optionally followed by an action (ADR-0033).
  *
  * Args (props):
@@ -16,10 +16,12 @@ import { color, radius, spacing, type } from '../theme'
  *   A centred column.
  */
 export default function EmptyState({ icon, title, body, children }) {
+  const styles = useStyles()
+  const { color } = useTheme()
   return (
     <View style={styles.wrap}>
       <View style={styles.glyph}>
-        <Ionicons name={icon} size={26} color={color.accent} />
+        <Ionicons name={icon} size={26} color={color.textSecondary} />
       </View>
       <Text style={styles.title}>{title}</Text>
       {!!body && <Text style={styles.body}>{body}</Text>}
@@ -28,13 +30,13 @@ export default function EmptyState({ icon, title, body, children }) {
   )
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color }) => ({
   wrap: { alignItems: 'center', paddingHorizontal: spacing.xxl, paddingVertical: spacing.xxxl + spacing.lg },
   glyph: {
     width: 64,
     height: 64,
     borderRadius: radius.xl,
-    backgroundColor: color.accentSoft,
+    backgroundColor: color.surfaceMuted,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: spacing.lg,
@@ -42,4 +44,4 @@ const styles = StyleSheet.create({
   title: { ...type.headline, color: color.textPrimary, textAlign: 'center' },
   body: { ...type.callout, color: color.textSecondary, marginTop: spacing.xs + 2, textAlign: 'center', maxWidth: 320 },
   actions: { marginTop: spacing.xl, flexDirection: 'row', gap: spacing.sm },
-})
+}))

@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Pressable, Text, TextInput, View } from 'react-native'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
 import Sheet from './Sheet'
 import Button from './Button'
-import { color, font, radius, spacing, type } from '../theme'
+import { font, makeStyles, radius, spacing, type, useTheme } from '../theme'
 
 // Mirrors the backend's GoalCreate bounds (settings.goal_max_target).
 const MIN_TARGET = 1
@@ -20,6 +20,8 @@ const DEFAULT_TARGET = 5
  *   onCancel, onUndo(goal), onDelete(goal)
  */
 export default function GoalModal({ visible, initial, onSave, onCancel, onUndo, onDelete }) {
+  const styles = useStyles()
+  const { color } = useTheme()
   const [text, setText] = useState('')
   const [target, setTarget] = useState(DEFAULT_TARGET)
 
@@ -93,6 +95,8 @@ export default function GoalModal({ visible, initial, onSave, onCancel, onUndo, 
 }
 
 function StepButton({ icon, label, onPress }) {
+  const styles = useStyles()
+  const { color } = useTheme()
   return (
     <Pressable
       style={({ pressed }) => [styles.stepBtn, pressed && styles.pressed]}
@@ -101,12 +105,12 @@ function StepButton({ icon, label, onPress }) {
       accessibilityRole="button"
       accessibilityLabel={label}
     >
-      <Ionicons name={icon} size={22} color={color.accentText} />
+      <Ionicons name={icon} size={22} color={color.textPrimary} />
     </Pressable>
   )
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color }) => ({
   input: {
     ...type.body,
     color: color.textPrimary,
@@ -119,8 +123,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.lg,
     paddingVertical: spacing.lg,
     borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: color.border,
+    backgroundColor: color.background,
     alignItems: 'center',
   },
   label: { ...type.footnote, color: color.textSecondary, fontWeight: '600' },
@@ -129,7 +132,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: radius.pill,
-    backgroundColor: color.accentSoft,
+    backgroundColor: color.surfaceMuted,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -144,4 +147,4 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xxl },
   pressed: { backgroundColor: color.accentBorder },
   footer: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md },
-})
+}))

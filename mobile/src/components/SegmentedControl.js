@@ -1,6 +1,6 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
-import { color, elevation, font, radius, spacing } from '../theme'
+import { font, makeStyles, radius, spacing, useTheme } from '../theme'
 
 /**
  * A two-or-more-way switch drawn as a pill track with a raised selection,
@@ -16,6 +16,8 @@ import { color, elevation, font, radius, spacing } from '../theme'
  *   A row of tab-role buttons with `selected` state.
  */
 export default function SegmentedControl({ options, value, onChange }) {
+  const styles = useStyles()
+  const { color } = useTheme()
   return (
     <View style={styles.track} accessibilityRole="tablist">
       {options.map((option) => {
@@ -41,7 +43,7 @@ export default function SegmentedControl({ options, value, onChange }) {
   )
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, elevation }) => ({
   track: {
     flexDirection: 'row',
     padding: spacing.xs,
@@ -61,4 +63,4 @@ const styles = StyleSheet.create({
   selected: { backgroundColor: color.surface, ...elevation.card },
   label: { color: color.textSecondary, fontSize: font.md, fontWeight: '600' },
   labelSelected: { color: color.textPrimary },
-})
+}))

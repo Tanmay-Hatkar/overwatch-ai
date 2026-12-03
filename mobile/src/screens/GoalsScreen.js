@@ -1,12 +1,12 @@
 import { useCallback, useState } from 'react'
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
+import { RefreshControl, ScrollView, View } from 'react-native'
 import { useFocusEffect } from '@react-navigation/native'
 import ScreenHeader from '../components/ScreenHeader'
 import WeeklyGoals from '../components/WeeklyGoals'
 import GoalModal from '../components/GoalModal'
 import ConfirmModal from '../components/ConfirmModal'
 import { useWeeklyGoals } from '../lib/useWeeklyGoals'
-import { color, contentMaxWidth, spacing } from '../theme'
+import { contentMaxWidth, makeStyles, spacing, useTheme } from '../theme'
 
 /**
  * GoalsScreen — weekly rate goals (ADR-0026), the Goals tab (ADR-0033).
@@ -15,6 +15,8 @@ import { color, contentMaxWidth, spacing } from '../theme'
  * before.
  */
 export default function GoalsScreen() {
+  const styles = useStyles()
+  const { color } = useTheme()
   const weekly = useWeeklyGoals()
   const [refreshing, setRefreshing] = useState(false)
   const [goalSheet, setGoalSheet] = useState(null) // { goal } — goal null = new; null = closed
@@ -52,7 +54,7 @@ export default function GoalsScreen() {
 
   return (
     <View style={styles.container}>
-      <ScreenHeader title="Goals" subtitle="Weekly counts that reset every Monday" />
+      <ScreenHeader title="Goals" />
       <ScrollView
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={color.accent} />}
@@ -91,7 +93,7 @@ export default function GoalsScreen() {
   )
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color }) => ({
   container: { flex: 1, backgroundColor: color.background },
   content: {
     paddingHorizontal: spacing.lg,
@@ -100,4 +102,4 @@ const styles = StyleSheet.create({
     maxWidth: contentMaxWidth,
     alignSelf: 'center',
   },
-})
+}))

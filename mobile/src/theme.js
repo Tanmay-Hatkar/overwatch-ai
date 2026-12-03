@@ -1,52 +1,154 @@
-import { Platform } from 'react-native'
+import { Platform, StyleSheet, useColorScheme } from 'react-native'
 
 /**
- * theme.js — the design tokens for every screen and component (ADR-0033).
+ * theme.js — the design tokens for every screen and component (ADR-0033,
+ * building on ADR-0033).
  *
- * Direction: a calm, warm "paper" planner. A light off-white canvas, white
- * cards with soft shadows, one quiet indigo accent for "now" and primary
- * actions, warm amber kept only for "from earlier", and red only for
- * destructive actions (PRD §5 principle 3: recall, never judgment).
+ * Direction: black, orange and white, tuned for eye comfort. The light
+ * theme is a warm off-white canvas (never pure white) with near-black text
+ * (never pure black); the dark theme is a near-black canvas (#121212, not
+ * pure black) with off-white text. Orange is the single accent, kept for
+ * primary actions, the active tab and the Now card. Orange text only
+ * appears in its darker `accentText` shade, and labels on an orange fill
+ * are near-black, because white on #F97316 is only 2.8:1.
+ *
+ * The app follows the device light/dark setting: components read the
+ * palette through `useTheme()` and build their styles with `makeStyles()`.
  *
  * Every text/background pair used for readable text meets WCAG AA (4.5:1)
- * on the surfaces it sits on; see ADR-0033 for the measured ratios.
+ * in both themes; ADR-0033 lists the measured ratios.
  */
 
-export const color = {
+const light = {
   // Canvas and surfaces
-  background: '#F7F5F1', // warm paper canvas behind everything
-  surface: '#FFFFFF', // cards, sheets, bars
-  surfaceMuted: '#EFECE6', // inputs, segmented tracks, quiet buttons
-  surfacePressed: '#E8E4DC',
-  border: '#E6E2DA',
-  borderStrong: '#D3CEC4',
+  background: '#F6F3EE', // warm off-white canvas behind everything
+  surface: '#FFFDF9', // sheets, the capture bar, the tab bar
+  surfaceMuted: '#EEEAE3', // inputs, segmented tracks, quiet buttons
+  surfacePressed: '#E6E1D9',
+  border: '#E7E2DA',
+  borderStrong: '#CFC8BD',
 
   // Text
-  textPrimary: '#1F1D1A',
-  textSecondary: '#5C5750',
-  textMuted: '#6E6961',
-  onAccent: '#FFFFFF',
+  textPrimary: '#1C1917',
+  textSecondary: '#57524C',
+  textMuted: '#6B655E',
 
-  // Accent: "now", primary actions, the active tab
-  accent: '#5B5BD6',
-  accentPressed: '#4A4AC2',
-  accentText: '#4B4BC4', // accent used as text on white/paper
-  accentSoft: '#EEEEFB', // tinted backgrounds (now card, chips)
-  accentBorder: '#D5D5F6',
+  // Accent: primary actions, the active tab, the Now card
+  accent: '#F97316',
+  accentPressed: '#EA580C',
+  onAccent: '#1C1917', // labels on an orange fill
+  accentText: '#B43B0B', // orange used as text on the canvas or a tint
+  accentSoft: '#FDEBDD',
+  accentBorder: '#F9CDA8',
 
-  // "Still open from earlier": warm amber, never alarm red
-  earlier: '#9A5800',
-  earlierSoft: '#FFF5E3',
-  earlierBorder: '#F1D9A8',
+  // The Now card: an inverse panel, the one strong block on Today
+  nowSurface: '#1C1917',
+  nowText: '#FAF7F2',
+  nowTextSecondary: '#C9C2B8',
+  nowAccent: '#FB923C',
+  nowTrack: '#3A332E',
+
+  // "Still open from earlier": a quiet warm grey, never alarm red, and
+  // distinct from the orange accent
+  earlier: '#6B5B4E',
+  earlierSoft: '#F1ECE5',
 
   // Destructive actions only (delete, sign out)
-  danger: '#C62F2F',
-  dangerSoft: '#FDECEC',
+  danger: '#B42318',
+  dangerSoft: '#FCE8E6',
+  onDanger: '#FFFDF9',
 
-  // Switch thumb when off
-  thumbOff: '#FFFFFF',
+  thumbOff: '#FFFDF9',
+  backdrop: 'rgba(28, 25, 23, 0.45)',
+}
 
-  backdrop: 'rgba(31, 29, 26, 0.45)',
+const dark = {
+  background: '#121212',
+  surface: '#1C1B1A',
+  surfaceMuted: '#262524',
+  surfacePressed: '#302E2C',
+  border: '#2C2A28',
+  borderStrong: '#46423E',
+
+  textPrimary: '#F2EEE8',
+  textSecondary: '#BEB7AE',
+  textMuted: '#9E978F',
+
+  accent: '#F97316',
+  accentPressed: '#FB8A3C',
+  onAccent: '#121212',
+  accentText: '#FB923C',
+  accentSoft: '#33231A',
+  accentBorder: '#5A3518',
+
+  nowSurface: '#2B1F17',
+  nowText: '#F2EEE8',
+  nowTextSecondary: '#C9C0B5',
+  nowAccent: '#FB923C',
+  nowTrack: '#4A3426',
+
+  earlier: '#CDBFB1',
+  earlierSoft: '#26221F',
+
+  danger: '#F87171',
+  dangerSoft: '#3A1D1D',
+  onDanger: '#121212',
+
+  thumbOff: '#E7E2DA',
+  backdrop: 'rgba(0, 0, 0, 0.6)',
+}
+
+/** Soft shadows, as cross-platform boxShadow (Android new arch and web). */
+const lightElevation = {
+  card: { boxShadow: '0px 1px 2px rgba(28, 25, 23, 0.05)' },
+  raised: { boxShadow: '0px 6px 18px rgba(28, 25, 23, 0.10)' },
+  overlay: { boxShadow: '0px 16px 40px rgba(28, 25, 23, 0.20)' },
+}
+
+// On a dark canvas shadows barely read; surfaces step up in lightness instead.
+const darkElevation = {
+  card: {},
+  raised: { boxShadow: '0px 6px 18px rgba(0, 0, 0, 0.45)' },
+  overlay: { boxShadow: '0px 16px 40px rgba(0, 0, 0, 0.6)' },
+}
+
+/** Both themes, keyed by colour scheme. */
+export const themes = {
+  light: { scheme: 'light', color: light, elevation: lightElevation },
+  dark: { scheme: 'dark', color: dark, elevation: darkElevation },
+}
+
+/**
+ * The theme for the device's current light/dark setting.
+ *
+ * Returns:
+ *   { scheme, color, elevation } — `scheme` is 'light' or 'dark'.
+ */
+export function useTheme() {
+  return useColorScheme() === 'dark' ? themes.dark : themes.light
+}
+
+/**
+ * Build a component's styles from the theme, once per scheme.
+ *
+ * Args:
+ *   factory: ({ color, elevation, scheme }) => style object, as passed to
+ *     StyleSheet.create.
+ *
+ * Returns:
+ *   A hook, `useStyles()`, returning the StyleSheet for the current scheme.
+ */
+export function makeStyles(factory) {
+  const cache = new Map()
+  return function useStyles() {
+    const theme = useTheme()
+    let styles = cache.get(theme.scheme)
+    if (!styles) {
+      styles = StyleSheet.create(factory(theme))
+      cache.set(theme.scheme, styles)
+    }
+    return styles
+  }
 }
 
 export const spacing = {
@@ -92,13 +194,6 @@ export const type = {
   footnote: { fontSize: font.sm, lineHeight: 18 },
   caption: { fontSize: font.xs, lineHeight: 16 },
   eyebrow: { fontSize: font.xs, lineHeight: 16, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase' },
-}
-
-/** Soft shadows, as cross-platform boxShadow (Android new arch and web). */
-export const elevation = {
-  card: { boxShadow: '0px 1px 3px rgba(31, 29, 26, 0.06), 0px 1px 2px rgba(31, 29, 26, 0.04)' },
-  raised: { boxShadow: '0px 6px 20px rgba(31, 29, 26, 0.10)' },
-  overlay: { boxShadow: '0px 16px 40px rgba(31, 29, 26, 0.20)' },
 }
 
 /** Widest a screen's content column grows on a tablet or desktop browser. */

@@ -38,9 +38,12 @@ Whether it was seen is a device-local flag (SecureStore on Android,
 The app's screens sit in a bottom tab bar: Today, Chat, Goals and Reflect,
 where Reflect holds the morning brief and the evening reflection behind a
 Morning/Evening switch (`mobile/src/navigation/AppTabs.js`). Colours, type,
-spacing, radii and shadows come only from `mobile/src/theme.js`, and the
-shared pieces (button, icon button, large-title header, bottom sheet,
-segmented control, empty state) live in `mobile/src/components/` (ADR-0033).
+spacing, radii and shadows come only from `mobile/src/theme.js`, which holds
+a light and a dark palette (black, orange and white) and follows the
+device's light/dark setting: components read colours with `useTheme()` and
+build styles with `makeStyles()`. The shared pieces (button, icon button,
+large-title header, bottom sheet, segmented control, empty state) live in
+`mobile/src/components/` (ADR-0033).
 
 ## 2. Layered architecture
 

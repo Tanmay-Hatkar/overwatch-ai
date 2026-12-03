@@ -5,7 +5,7 @@ import {
   Pressable,
   RefreshControl,
   SectionList,
-  StyleSheet,
+  
   Text,
   View,
 } from 'react-native'
@@ -33,12 +33,12 @@ import ScreenHeader from '../components/ScreenHeader'
 import IconButton from '../components/IconButton'
 import EmptyState from '../components/EmptyState'
 import { useOnboarding } from '../onboarding/useOnboarding'
-import { color, contentMaxWidth, elevation, font, radius, spacing, type } from '../theme'
+import { contentMaxWidth, font, makeStyles, radius, spacing, type, useTheme } from '../theme'
 
 // The Today shortcut to the day's note on the Reflect tab (ADR-0033).
 const DAILY_NOTE_SHORTCUT = {
-  morning: { icon: 'partly-sunny-outline', label: 'Morning brief', hint: 'Start the day with a quick read' },
-  evening: { icon: 'moon-outline', label: 'Evening reflection', hint: 'Look back on the day' },
+  morning: { icon: 'partly-sunny-outline', label: 'Morning brief' },
+  evening: { icon: 'moon-outline', label: 'Evening reflection' },
 }
 
 /**
@@ -50,7 +50,7 @@ const DAILY_NOTE_SHORTCUT = {
  * done. Bucketing and Now/Next selection are pure (lib/today.js); this
  * screen only fetches, renders, and wires actions.
  *
- * Carried-over items read "from earlier" in amber, never "overdue" in red
+ * Carried-over items read "from earlier" in a quiet warm grey, never "overdue" in red
  * (ADR-0025, PRD §5 principle 3). Weekly goals, chat and the daily notes
  * are tabs of their own (ADR-0033); a card under the greeting opens the
  * morning brief or evening reflection, whichever fits the time of day.
@@ -59,6 +59,8 @@ const DAILY_NOTE_SHORTCUT = {
  * screen once; "How it works" in the header replays it (ADR-0032).
  */
 export default function TodayScreen({ navigation }) {
+  const styles = useStyles()
+  const { color } = useTheme()
   const { user, logout, preview } = useAuth()
   const onboarding = useOnboarding()
   const now = useNow()
@@ -240,9 +242,7 @@ export default function TodayScreen({ navigation }) {
             <Text style={styles.sectionHeader} accessibilityRole="header">
               {section.title}
             </Text>
-            <View style={styles.countPill}>
-              <Text style={styles.sectionCount}>{section.count}</Text>
-            </View>
+            <Text style={styles.sectionCount}>{section.count}</Text>
           </View>
         )}
         contentContainerStyle={styles.listContent}
@@ -324,11 +324,13 @@ export default function TodayScreen({ navigation }) {
 }
 
 /**
- * A slim card under the greeting that opens the morning brief (before mid
+ * A quiet link under the greeting that opens the morning brief (before mid
  * afternoon) or the evening reflection (after) on the Reflect tab.
  */
 function DailyNoteShortcut({ mode, onPress }) {
-  const { icon, label, hint } = DAILY_NOTE_SHORTCUT[mode]
+  const styles = useStyles()
+  const { color } = useTheme()
+  const { icon, label } = DAILY_NOTE_SHORTCUT[mode]
   return (
     <Pressable
       style={({ pressed }) => [styles.shortcut, pressed && styles.shortcutPressed]}
@@ -336,78 +338,50 @@ function DailyNoteShortcut({ mode, onPress }) {
       accessibilityRole="button"
       accessibilityLabel={label}
     >
-      <View style={styles.shortcutIcon}>
-        <Ionicons name={icon} size={18} color={color.earlier} />
-      </View>
-      <View style={styles.shortcutText}>
-        <Text style={styles.shortcutLabel}>{label}</Text>
-        <Text style={styles.shortcutHint} numberOfLines={1}>
-          {hint}
-        </Text>
-      </View>
-      <Ionicons name="chevron-forward" size={18} color={color.textMuted} />
+      <Ionicons name={icon} size={17} color={color.textSecondary} />
+      <Text style={styles.shortcutLabel}>{label}</Text>
+      <Ionicons name="chevron-forward" size={15} color={color.textMuted} />
     </Pressable>
   )
 }
 
 const CAPTURE_HEIGHT = 52
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, elevation, scheme }) => ({
   container: { flex: 1, backgroundColor: color.background },
   center: { flex: 1, backgroundColor: color.background, alignItems: 'center', justifyContent: 'center' },
   avatar: {
     width: 44,
     height: 44,
     borderRadius: radius.pill,
-    backgroundColor: color.accent,
+    backgroundColor: color.surfaceMuted,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarPressed: { backgroundColor: color.accentPressed },
-  avatarText: { color: color.onAccent, fontSize: font.lg, fontWeight: '700' },
+  avatarPressed: { backgroundColor: color.surfacePressed },
+  avatarText: { color: color.textPrimary, fontSize: font.lg, fontWeight: '700' },
   shortcut: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
-    marginTop: spacing.xs,
-    marginBottom: spacing.md,
+    alignSelf: 'flex-start',
+    gap: spacing.sm,
+    minHeight: 44,
+    marginBottom: spacing.sm,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
-    minHeight: 56,
-    borderRadius: radius.lg,
-    backgroundColor: color.surface,
-    borderWidth: 1,
-    borderColor: color.border,
+    marginLeft: -spacing.md,
+    borderRadius: radius.pill,
   },
   shortcutPressed: { backgroundColor: color.surfaceMuted },
-  shortcutIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: radius.md,
-    backgroundColor: color.earlierSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  shortcutText: { flex: 1 },
-  shortcutLabel: { ...type.callout, color: color.textPrimary, fontWeight: '600' },
-  shortcutHint: { ...type.footnote, color: color.textMuted },
+  shortcutLabel: { ...type.callout, color: color.textSecondary, fontWeight: '600' },
   sectionHeaderRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'baseline',
     gap: spacing.sm,
-    marginTop: spacing.xxl,
-    marginBottom: spacing.md,
+    marginTop: spacing.xxxl,
+    marginBottom: spacing.sm,
   },
   sectionHeader: { ...type.headline, color: color.textPrimary },
-  countPill: {
-    minWidth: 24,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xxs,
-    borderRadius: radius.pill,
-    backgroundColor: color.surfaceMuted,
-    alignItems: 'center',
-  },
-  sectionCount: { color: color.textSecondary, fontSize: font.xs, fontWeight: '700' },
+  sectionCount: { ...type.callout, color: color.textMuted },
   listContent: {
     paddingHorizontal: spacing.lg,
     paddingBottom: CAPTURE_HEIGHT + spacing.xxxl * 2,
@@ -443,7 +417,7 @@ const styles = StyleSheet.create({
     paddingRight: spacing.lg,
     borderRadius: radius.pill,
     backgroundColor: color.surface,
-    borderWidth: 1,
+    borderWidth: scheme === 'dark' ? 1 : 0,
     borderColor: color.border,
     ...elevation.raised,
   },
@@ -462,10 +436,10 @@ const styles = StyleSheet.create({
     height: CAPTURE_HEIGHT,
     borderRadius: radius.pill,
     backgroundColor: color.surface,
-    borderWidth: 1,
+    borderWidth: scheme === 'dark' ? 1 : 0,
     borderColor: color.border,
     alignItems: 'center',
     justifyContent: 'center',
     ...elevation.raised,
   },
-})
+}))

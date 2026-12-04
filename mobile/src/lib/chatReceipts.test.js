@@ -1,0 +1,50 @@
+/**
+ * chatReceipts.test.js — the receipts under chat replies, and which ones
+ * can be undone.
+ */
+import { describe, it, expect } from '@jest/globals'
+import { commitmentDetail, receiptFor } from './chatReceipts'
+import { clockTime } from './today'
+
+const NOW = new Date(2026, 9, 13, 14, 0)
+const at = (h, m = 0, dayOffset = 0) => new Date(2026, 9, 13 + dayOffset, h, m)
+
+describe('receiptFor', () => {
+  it('offers Undo for a todo chat just added', () => {
+    const r = receiptFor({ intent: 'add_commitment', commitment: { id: 'c1', text: 'Call mom' } }, NOW)
+    expect(r).toMatchObject({ kind: 'added', title: 'Added: Call mom', detail: null })
+    expect(r.undo).toEqual({ type: 'commitment', id: 'c1' })
+  })
+
+  it('has no Undo for an update or a new goal, which it cannot reverse exactly', () => {
+    const updated = receiptFor({ intent: 'modify_commitment', commitment: { id: 'c1', text: 'Finish the deck' } }, NOW)
+    expect(updated).toMatchObject({ kind: 'updated', title: 'Updated: Finish the deck', undo: null })
+    const goal = receiptFor({ intent: 'add_goal', goal: { id: 'g1', text: 'Gym', target_count: 4 } }, NOW)
+    expect(goal).toMatchObject({ title: 'Weekly goal: Gym', detail: '4 a week', undo: null })
+  })
+
+  it('shows logged progress with a ring fraction and an Undo of that log', () => {
+    const r = receiptFor(
+      { intent: 'log_goal', goal: { id: 'g1', text: 'Job applications', done_this_week: 6, target_count: 10 } },
+      NOW,
+    )
+    expect(r).toMatchObject({ title: 'Job applications', detail: '6 of 10 this week', progress: 0.6 })
+    expect(r.undo).toEqual({ type: 'goalLog', id: 'g1' })
+  })
+
+  it('is null for a reply that changed nothing', () => {
+    expect(receiptFor({ intent: 'clarify', reply: 'What time?' }, NOW)).toBeNull()
+    expect(receiptFor({ intent: 'add_commitment', commitment: null }, NOW)).toBeNull()
+  })
+})
+
+describe('commitmentDetail', () => {
+  it('reads the span and guard for a block today, and the weekday for another day', () => {
+    const block = { due_at: at(19).toISOString(), duration_minutes: 90, focus: true }
+    expect(commitmentDetail(block, NOW)).toBe(`${clockTime(at(19))} – ${clockTime(at(20, 30))} · Guarded`)
+    const tomorrow = { due_at: at(15, 0, 1).toISOString() }
+    expect(commitmentDetail(tomorrow, NOW)).toBe(
+      `${at(15, 0, 1).toLocaleDateString([], { weekday: 'short' })} ${clockTime(at(15, 0, 1))}`,
+    )
+  })
+})

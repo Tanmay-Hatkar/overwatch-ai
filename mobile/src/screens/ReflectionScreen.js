@@ -1,9 +1,16 @@
 import { useCallback, useState } from 'react'
-import { ActivityIndicator, RefreshControl, ScrollView, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
 import { useFocusEffect } from '@react-navigation/native'
-import { getEveningReflection } from '../api'
+import { Ionicons } from '@react-native-vector-icons/ionicons'
+import { getEveningReflection, listCommitments, updateCommitment } from '../api'
 import DailyNote, { statsFor } from '../components/DailyNote'
-import { contentMaxWidth, font, makeStyles, spacing, useTheme } from '../theme'
+import ConfirmModal from '../components/ConfirmModal'
+import { planToday } from '../lib/today'
+import { tomorrowFor } from '../lib/when'
+import { contentMaxWidth, font, makeStyles, radius, spacing, type, useTheme, weight } from '../theme'
+
+// The open-items list shows at most this many; the rest are on Today.
+export const OPEN_ITEMS_LIMIT = 5
 
 /**
  * ReflectionScreen — the evening reflection, generated + cached
@@ -12,27 +19,49 @@ import { contentMaxWidth, font, makeStyles, spacing, useTheme } from '../theme'
  *
  * Shown under the Reflect tab's header when its evening segment is picked
  * (ADR-0033), so it has no header of its own.
+ *
+ * Under the note, "Still open" lists what's open from today and earlier
+ * days (Stitch "journal" design), each with two calm choices: Move to
+ * tomorrow (same clock time, or 9 AM if it had none) or Let it go, which
+ * marks it abandoned after a confirm — a choice, never a failure
+ * (PRD §5 principle 3).
  */
 export default function ReflectionScreen({ navigation }) {
   const styles = useStyles()
   const { color } = useTheme()
   const [reflection, setReflection] = useState(null)
+  const [openItems, setOpenItems] = useState([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState(null)
+  const [lettingGo, setLettingGo] = useState(null) // commitment awaiting the confirm
 
-  const load = useCallback(async (forceRegenerate = false) => {
+  const loadOpenItems = useCallback(async () => {
     try {
-      const data = await getEveningReflection({ forceRegenerate })
-      setReflection(data)
-      setError(null)
-    } catch (err) {
-      setError(err.message || 'Could not load your reflection.')
-    } finally {
-      setLoading(false)
-      setRefreshing(false)
+      const plan = planToday(await listCommitments(), new Date())
+      const today = plan.timeline.filter((b) => b.commitment.status === 'open').map((b) => b.commitment)
+      setOpenItems([...plan.earlier, ...today, ...plan.untimed])
+    } catch {
+      // Best-effort: the reflection still shows; pull-to-refresh retries.
     }
   }, [])
+
+  const load = useCallback(
+    async (forceRegenerate = false) => {
+      try {
+        const data = await getEveningReflection({ forceRegenerate })
+        setReflection(data)
+        setError(null)
+      } catch (err) {
+        setError(err.message || 'Could not load your reflection.')
+      } finally {
+        setLoading(false)
+        setRefreshing(false)
+      }
+      loadOpenItems()
+    },
+    [loadOpenItems],
+  )
 
   useFocusEffect(
     useCallback(() => {
@@ -43,6 +72,25 @@ export default function ReflectionScreen({ navigation }) {
   async function handleRefresh() {
     setRefreshing(true)
     await load(true)
+  }
+
+  async function change(commitment, fields) {
+    setOpenItems((prev) => prev.filter((c) => c.id !== commitment.id))
+    try {
+      await updateCommitment(commitment.id, fields)
+    } catch {
+      loadOpenItems()
+    }
+  }
+
+  function moveToTomorrow(commitment) {
+    change(commitment, { due_at: tomorrowFor(commitment, new Date()).toISOString() })
+  }
+
+  function confirmLetGo() {
+    const commitment = lettingGo
+    setLettingGo(null)
+    if (commitment) change(commitment, { status: 'abandoned' })
   }
 
   return (
@@ -61,28 +109,126 @@ export default function ReflectionScreen({ navigation }) {
           ) : (
             <DailyNote
               icon="moon-outline"
+              label="Evening note"
               content={reflection?.content}
               stats={statsFor(reflection, [['done_count', 'done'], ['open_count', 'still open'], ['abandoned_count', 'let go']])}
               actionLabel="Renegotiate in chat"
               onAction={() => navigation.navigate('Chat')}
-            />
+            >
+              {openItems.length > 0 && (
+                <OpenItems items={openItems} onMove={moveToTomorrow} onLetGo={setLettingGo} />
+              )}
+            </DailyNote>
           )}
         </ScrollView>
       )}
+
+      <ConfirmModal
+        visible={!!lettingGo}
+        title="Let it go?"
+        message={lettingGo ? `“${lettingGo.text}” comes off your list. That's a fine choice to make.` : null}
+        confirmLabel="Let it go"
+        onConfirm={confirmLetGo}
+        onCancel={() => setLettingGo(null)}
+      />
     </View>
   )
 }
 
-const useStyles = makeStyles(({ color }) => ({
+/**
+ * "Still open": up to OPEN_ITEMS_LIMIT open items, each with Move to
+ * tomorrow and Let it go.
+ */
+function OpenItems({ items, onMove, onLetGo }) {
+  const styles = useStyles()
+  const { color } = useTheme()
+  const shown = items.slice(0, OPEN_ITEMS_LIMIT)
+  const more = items.length - shown.length
+  return (
+    <View style={styles.open}>
+      <View style={styles.openHeader}>
+        <Text style={styles.openTitle} accessibilityRole="header">
+          Still open
+        </Text>
+        <Text style={styles.openCount}>{items.length}</Text>
+      </View>
+      {shown.map((c) => (
+        <View key={c.id} style={styles.item}>
+          <Text style={styles.itemText} numberOfLines={2}>
+            {c.text}
+          </Text>
+          <View style={styles.itemActions}>
+            <Pressable
+              onPress={() => onMove(c)}
+              accessibilityRole="button"
+              accessibilityLabel={`Move ${c.text} to tomorrow`}
+              style={({ pressed }) => [styles.move, pressed && styles.movePressed]}
+            >
+              <Ionicons name="calendar-outline" size={15} color={color.textPrimary} />
+              <Text style={styles.moveText}>Move to tomorrow</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => onLetGo(c)}
+              accessibilityRole="button"
+              accessibilityLabel={`Let ${c.text} go`}
+              style={({ pressed }) => [styles.letGo, pressed && styles.movePressed]}
+            >
+              <Text style={styles.letGoText}>Let it go</Text>
+            </Pressable>
+          </View>
+        </View>
+      ))}
+      {more > 0 && <Text style={styles.more}>{more} more on Today</Text>}
+    </View>
+  )
+}
+
+const useStyles = makeStyles(({ color, elevation, scheme }) => ({
   container: { flex: 1, backgroundColor: color.background },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   content: {
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.xl,
     paddingTop: spacing.md,
     paddingBottom: spacing.xxxl,
     width: '100%',
     maxWidth: contentMaxWidth,
     alignSelf: 'center',
   },
-  error: { color: color.danger, fontSize: font.md, padding: spacing.md },
+  error: { color: color.danger, fontSize: font.md, padding: spacing.md, ...weight() },
+  open: { marginTop: spacing.xxl },
+  openHeader: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: spacing.md, paddingHorizontal: spacing.xs },
+  openTitle: { ...type.headline, color: color.textPrimary },
+  openCount: { ...type.label, color: color.textMuted },
+  item: {
+    padding: spacing.lg,
+    borderRadius: radius.xl,
+    backgroundColor: color.surface,
+    marginBottom: spacing.md,
+    ...(scheme === 'dark' ? { borderWidth: 1, borderColor: color.border } : {}),
+    ...elevation.card,
+  },
+  itemText: { ...type.rowTitle, color: color.textPrimary },
+  itemActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: spacing.md,
+    paddingTop: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: color.border,
+  },
+  move: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs + 2,
+    minHeight: 40,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+    backgroundColor: color.surfaceMuted,
+  },
+  movePressed: { backgroundColor: color.surfacePressed },
+  moveText: { color: color.textPrimary, fontSize: font.sm, ...weight('600') },
+  letGo: { minHeight: 40, justifyContent: 'center', paddingHorizontal: spacing.md, borderRadius: radius.pill },
+  letGoText: { color: color.textSecondary, fontSize: font.sm, ...weight('600') },
+  more: { ...type.footnote, color: color.textMuted, textAlign: 'center' },
 }))

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   FlatList,
+  ScrollView,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -10,10 +11,12 @@ import {
   TextInput,
   View,
 } from 'react-native'
-import { sendChatMessage, getChatHistory } from '../api'
-import { contentMaxWidth, font, makeStyles, radius, spacing, type, useTheme } from '../theme'
+import { deleteCommitment, getChatHistory, sendChatMessage, undoGoalLog } from '../api'
+import { contentMaxWidth, font, makeStyles, radius, spacing, type, useTheme, weight } from '../theme'
 import ScreenHeader from '../components/ScreenHeader'
 import EmptyState from '../components/EmptyState'
+import ProgressRing from '../components/ProgressRing'
+import { receiptFor } from '../lib/chatReceipts'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
 
 const MAX_HISTORY_TURNS = 20
@@ -21,6 +24,8 @@ const HISTORY_FOR_PROMPT = 10
 // Coming back to the Chat tab reloads history (server-written turns such
 // as stale check-ins), unless it was loaded this recently.
 const FOCUS_RELOAD_MIN_MS = 2000
+// Starters under an empty composer; tapping one only types it in.
+export const SUGGESTIONS = ['Plan my evening', 'Log progress', "What's next?"]
 
 /**
  * ChatScreen — the primary AI capture surface. Natural language (typed for
@@ -37,6 +42,13 @@ const FOCUS_RELOAD_MIN_MS = 2000
  * Chat is a tab (ADR-0033), so it stays mounted between visits; it reloads
  * the history each time the tab comes back into focus, as the pushed
  * screen it replaced did on every open.
+ *
+ * Laid out after the Stitch "receipts" design (ADR-0033): near-black user
+ * bubbles, assistant replies with a small sparkle, and under a reply a
+ * slim receipt of what it changed (lib/chatReceipts.js), with Undo where
+ * that can be done exactly. Suggestion chips over an empty composer type a
+ * starter in; nothing is sent until the user taps send. There is no voice
+ * input yet, so the design's mic is left out.
  */
 export default function ChatScreen({ navigation, route }) {
   const styles = useStyles()
@@ -125,9 +137,7 @@ export default function ChatScreen({ navigation, route }) {
         content: result.reply,
         clarifyKind: result.intent === 'clarify' ? result.clarify_kind : undefined,
         clarifyOptions: result.intent === 'clarify' ? result.clarify_options : undefined,
-        commitmentCreated: result.intent === 'add_commitment' && result.commitment ? result.commitment.text : undefined,
-        commitmentUpdated: result.intent === 'modify_commitment' && result.commitment ? result.commitment.text : undefined,
-        goalTag: goalTagFor(result),
+        receipt: receiptFor(result) ?? undefined,
       }
       setHistory((prev) => [...prev, assistantTurn].slice(-MAX_HISTORY_TURNS))
     } catch (err) {
@@ -146,6 +156,26 @@ export default function ChatScreen({ navigation, route }) {
   }
 
   const canSend = !busy && !!input.trim()
+  const lastTurn = history[history.length - 1]
+  const clarifying = !!lastTurn?.clarifyOptions?.length
+  const showSuggestions = !loadingHistory && !busy && !input && !clarifying
+
+  /**
+   * Take back what a receipt recorded, then mark the receipt undone. A
+   * failed undo leaves the receipt as it was and says so on the receipt.
+   */
+  async function undoReceipt(turnId, receipt) {
+    const mark = (state) =>
+      setHistory((prev) => prev.map((t) => (t.id === turnId ? { ...t, receipt: { ...t.receipt, undoState: state } } : t)))
+    mark('busy')
+    try {
+      if (receipt.undo.type === 'commitment') await deleteCommitment(receipt.undo.id)
+      else await undoGoalLog(receipt.undo.id)
+      mark('done')
+    } catch {
+      mark('failed')
+    }
+  }
 
   return (
     <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -165,6 +195,7 @@ export default function ChatScreen({ navigation, route }) {
               turn={item}
               isLatest={index === history.length - 1}
               onChipTap={sendMessage}
+              onUndo={(receipt) => undoReceipt(item.id, receipt)}
               disabled={busy}
             />
           )}
@@ -189,6 +220,27 @@ export default function ChatScreen({ navigation, route }) {
       )}
 
       <View style={styles.composerBar}>
+        {showSuggestions && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            style={styles.suggestionsScroll}
+            contentContainerStyle={styles.suggestions}
+          >
+            {SUGGESTIONS.map((text) => (
+              <Pressable
+                key={text}
+                onPress={() => setInput(text)}
+                accessibilityRole="button"
+                accessibilityLabel={`Type: ${text}`}
+                style={({ pressed }) => [styles.suggestion, pressed && styles.suggestionPressed]}
+              >
+                <Text style={styles.suggestionText}>{text}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        )}
         <View style={styles.composer}>
           <TextInput
             value={input}
@@ -198,6 +250,8 @@ export default function ChatScreen({ navigation, route }) {
             style={styles.input}
             editable={!busy}
             multiline
+            // Web textareas default to two rows; Android sizes to content.
+            numberOfLines={Platform.OS === 'web' ? 1 : undefined}
             onSubmitEditing={() => sendMessage(input)}
             blurOnSubmit={false}
           />
@@ -217,7 +271,7 @@ export default function ChatScreen({ navigation, route }) {
             {busy ? (
               <ActivityIndicator size="small" color={color.textSecondary} />
             ) : (
-              <Ionicons name="arrow-up" size={20} color={canSend ? color.onAccent : color.textMuted} />
+              <Ionicons name="arrow-up" size={22} color={canSend ? color.onAccent : color.textMuted} />
             )}
           </Pressable>
         </View>
@@ -227,14 +281,6 @@ export default function ChatScreen({ navigation, route }) {
 }
 
 let idCounter = 0
-// Small confirmation under the reply when chat changed a weekly goal (ADR-0026).
-function goalTagFor(result) {
-  if (!result.goal) return undefined
-  const { text, done_this_week, target_count } = result.goal
-  if (result.intent === 'add_goal') return `Weekly goal: ${text} · ${target_count}/week`
-  if (result.intent === 'log_goal') return `${text}: ${done_this_week} of ${target_count} this week`
-  return undefined
-}
 
 function makeId() {
   idCounter += 1
@@ -249,8 +295,9 @@ function makeId() {
  * pipeline as typing it, no new endpoint. 'time'/'open' clarify_kinds have
  * no fixed options and fall back to the plain bubble, same as today.
  */
-function ChatBubble({ turn, isLatest, onChipTap, disabled }) {
+function ChatBubble({ turn, isLatest, onChipTap, onUndo, disabled }) {
   const styles = useStyles()
+  const { color } = useTheme()
   const isUser = turn.role === 'user'
   const showChips = isLatest && !isUser && turn.clarifyOptions && turn.clarifyOptions.length > 0
 
@@ -262,11 +309,14 @@ function ChatBubble({ turn, isLatest, onChipTap, disabled }) {
           isUser ? styles.bubbleUser : turn.error ? styles.bubbleError : styles.bubbleAssistant,
         ]}
       >
+        {!isUser && !turn.error && (
+          <View style={styles.spark}>
+            <Ionicons name="sparkles" size={13} color={color.accentText} />
+          </View>
+        )}
         <Text style={[styles.bubbleText, isUser && styles.bubbleTextUser]}>{turn.content}</Text>
       </View>
-      {turn.commitmentCreated && <ResultTag icon="checkmark-circle" text={`Added: ${turn.commitmentCreated}`} />}
-      {turn.goalTag && <ResultTag icon="flag" text={turn.goalTag} />}
-      {turn.commitmentUpdated && <ResultTag icon="create" text={`Updated: ${turn.commitmentUpdated}`} />}
+      {!!turn.receipt && <Receipt receipt={turn.receipt} onUndo={() => onUndo(turn.receipt)} />}
       {showChips && (
         <View style={styles.chipRow}>
           {turn.clarifyOptions.map((option) => (
@@ -292,17 +342,47 @@ function ChatBubble({ turn, isLatest, onChipTap, disabled }) {
 }
 
 /**
- * A small confirmation under an assistant reply: what chat just changed.
+ * A slim row under a reply saying what chat just changed, with an orange
+ * edge, and Undo when it can be taken back (lib/chatReceipts.js).
  */
-function ResultTag({ icon, text }) {
+function Receipt({ receipt, onUndo }) {
   const styles = useStyles()
   const { color } = useTheme()
+  const { undoState } = receipt
+  const undone = undoState === 'done'
   return (
-    <View style={styles.tag}>
-      <Ionicons name={icon} size={14} color={color.textSecondary} />
-      <Text style={styles.tagText} numberOfLines={2}>
-        {text}
-      </Text>
+    <View style={[styles.receipt, undone && styles.receiptUndone]}>
+      {receipt.progress !== undefined ? (
+        <ProgressRing progress={receipt.progress} size={32} stroke={4} color={color.accent} trackColor={color.surfaceMuted} />
+      ) : (
+        <Ionicons name={receipt.icon} size={20} color={color.accentText} />
+      )}
+      <View style={styles.receiptText}>
+        <Text style={[styles.receiptTitle, undone && styles.receiptTitleUndone]} numberOfLines={2}>
+          {receipt.title}
+        </Text>
+        {!!receipt.detail && <Text style={styles.receiptDetail}>{receipt.detail}</Text>}
+        {undoState === 'failed' && <Text style={styles.receiptError}>Couldn't undo. Try again.</Text>}
+      </View>
+      {!!receipt.undo &&
+        (undone ? (
+          <Text style={styles.undoneText}>Undone</Text>
+        ) : (
+          <Pressable
+            onPress={onUndo}
+            disabled={undoState === 'busy'}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel={`Undo ${receipt.title}`}
+            style={({ pressed }) => [styles.undo, pressed && styles.undoPressed]}
+          >
+            {undoState === 'busy' ? (
+              <ActivityIndicator size="small" color={color.accentText} />
+            ) : (
+              <Text style={styles.undoText}>Undo</Text>
+            )}
+          </Pressable>
+        ))}
     </View>
   )
 }
@@ -311,64 +391,114 @@ const useStyles = makeStyles(({ color, elevation, scheme }) => ({
   container: { flex: 1, backgroundColor: color.background },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   listContent: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.lg,
     paddingBottom: spacing.xl,
     flexGrow: 1,
     width: '100%',
     maxWidth: contentMaxWidth,
     alignSelf: 'center',
   },
-  bubbleRow: { marginBottom: spacing.md, maxWidth: '85%' },
+  bubbleRow: { marginBottom: spacing.lg, maxWidth: '88%' },
   bubbleRowUser: { alignSelf: 'flex-end', alignItems: 'flex-end' },
-  bubbleRowAssistant: { alignSelf: 'flex-start', alignItems: 'flex-start' },
-  bubble: { paddingHorizontal: spacing.lg - 2, paddingVertical: spacing.sm + 2, borderRadius: radius.xl },
-  bubbleUser: { backgroundColor: color.textPrimary, borderBottomRightRadius: spacing.xs + 2 },
+  bubbleRowAssistant: { alignSelf: 'flex-start', alignItems: 'stretch' },
+  bubble: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md - 2,
+    borderRadius: radius.xl,
+  },
+  bubbleUser: { backgroundColor: color.textPrimary, borderBottomRightRadius: spacing.xs },
   bubbleAssistant: {
+    alignSelf: 'flex-start',
     backgroundColor: color.surface,
-    borderBottomLeftRadius: spacing.xs + 2,
+    borderBottomLeftRadius: spacing.xs,
+    ...(scheme === 'dark' ? { borderWidth: 1, borderColor: color.border } : {}),
     ...elevation.card,
   },
-  bubbleError: { backgroundColor: color.dangerSoft, borderBottomLeftRadius: spacing.xs + 2 },
-  bubbleText: { ...type.callout, color: color.textPrimary },
+  bubbleError: { alignSelf: 'flex-start', backgroundColor: color.dangerSoft, borderBottomLeftRadius: spacing.xs },
+  spark: {
+    width: 22,
+    height: 22,
+    borderRadius: radius.pill,
+    backgroundColor: color.accentSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+  },
+  bubbleText: { ...type.body, color: color.textPrimary, flexShrink: 1 },
   bubbleTextUser: { color: color.background },
-  tag: {
+  receipt: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xs + 2,
-    marginTop: spacing.sm - 2,
-    paddingHorizontal: spacing.xs,
+    gap: spacing.md,
+    marginTop: spacing.sm,
+    paddingVertical: spacing.md,
+    paddingLeft: spacing.md + 2,
+    paddingRight: spacing.sm,
+    borderRadius: radius.md,
+    borderLeftWidth: 4,
+    borderLeftColor: color.accent,
+    backgroundColor: color.surface,
+    ...(scheme === 'dark' ? { borderWidth: 1, borderColor: color.border, borderLeftWidth: 4, borderLeftColor: color.accent } : {}),
+    ...elevation.card,
   },
-  tagText: { color: color.textSecondary, fontSize: font.sm, fontWeight: '600', flexShrink: 1 },
+  receiptUndone: { borderLeftColor: color.borderStrong },
+  receiptText: { flex: 1 },
+  receiptTitle: { color: color.textPrimary, fontSize: font.md, lineHeight: 20, ...weight('700') },
+  receiptTitleUndone: { color: color.textMuted, textDecorationLine: 'line-through' },
+  receiptDetail: { ...type.footnote, color: color.textSecondary, marginTop: 1 },
+  receiptError: { ...type.footnote, color: color.danger, marginTop: 2 },
+  undo: { minHeight: 44, minWidth: 56, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.sm, borderRadius: radius.pill },
+  undoPressed: { backgroundColor: color.accentSoft },
+  undoText: { color: color.accentText, fontSize: font.md, ...weight('700') },
+  undoneText: { ...type.footnote, color: color.textMuted, paddingHorizontal: spacing.sm },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.sm },
   clarifyChip: {
     minHeight: 44,
     justifyContent: 'center',
     paddingHorizontal: spacing.lg,
     borderRadius: radius.pill,
-    backgroundColor: color.surfaceMuted,
+    backgroundColor: color.surface,
+    borderWidth: 1,
+    borderColor: color.border,
   },
-  clarifyChipPressed: { backgroundColor: color.surfacePressed },
+  clarifyChipPressed: { backgroundColor: color.surfaceMuted },
   clarifyChipDisabled: { opacity: 0.5 },
-  clarifyChipText: { color: color.textPrimary, fontSize: font.md, fontWeight: '600' },
+  clarifyChipText: { color: color.textPrimary, fontSize: font.md, ...weight('600') },
   typingRow: {
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
     gap: spacing.sm,
-    paddingHorizontal: spacing.lg - 2,
-    paddingVertical: spacing.sm + 2,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md - 2,
     borderRadius: radius.xl,
-    borderBottomLeftRadius: spacing.xs + 2,
+    borderBottomLeftRadius: spacing.xs,
     backgroundColor: color.surface,
   },
-  typingText: { color: color.textMuted, fontSize: font.sm },
+  typingText: { color: color.textMuted, fontSize: font.sm, ...weight() },
   composerBar: {
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.xl,
     paddingTop: spacing.sm,
     paddingBottom: spacing.md,
     backgroundColor: color.background,
   },
+  suggestionsScroll: { flexGrow: 0, width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center', marginBottom: spacing.sm },
+  suggestions: { gap: spacing.sm },
+  suggestion: {
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.pill,
+    backgroundColor: color.surface,
+    borderWidth: 1,
+    borderColor: color.border,
+  },
+  suggestionPressed: { backgroundColor: color.surfaceMuted },
+  suggestionText: { color: color.textPrimary, fontSize: font.sm, ...weight('600') },
   composer: {
     flexDirection: 'row',
     alignItems: 'flex-end',
@@ -376,26 +506,28 @@ const useStyles = makeStyles(({ color, elevation, scheme }) => ({
     width: '100%',
     maxWidth: contentMaxWidth,
     alignSelf: 'center',
-    paddingLeft: spacing.lg,
+    paddingLeft: spacing.xl,
     paddingRight: spacing.xs + 2,
     paddingVertical: spacing.xs + 2,
-    borderRadius: radius.xl + 4,
+    borderRadius: radius.pill,
     backgroundColor: color.surface,
-    borderWidth: scheme === 'dark' ? 1 : 0,
+    borderWidth: 1,
     borderColor: color.border,
     ...elevation.raised,
   },
   input: {
     flex: 1,
-    minHeight: 40,
+    minHeight: 44,
     maxHeight: 120,
-    paddingVertical: spacing.sm + 1,
+    paddingVertical: spacing.sm + 3,
     color: color.textPrimary,
     fontSize: font.lg,
+    lineHeight: 22,
+    ...weight(),
   },
   sendButton: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     borderRadius: radius.pill,
     backgroundColor: color.accent,
     alignItems: 'center',

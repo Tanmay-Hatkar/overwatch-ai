@@ -3,7 +3,7 @@ import { ActivityIndicator, RefreshControl, ScrollView, Text, View } from 'react
 import { useFocusEffect } from '@react-navigation/native'
 import { getMorningBriefing } from '../api'
 import DailyNote, { statsFor } from '../components/DailyNote'
-import { contentMaxWidth, font, makeStyles, spacing, useTheme } from '../theme'
+import { contentMaxWidth, font, makeStyles, spacing, useTheme, weight } from '../theme'
 
 /**
  * BriefingScreen — the morning brief, generated + cached server-side per
@@ -62,6 +62,7 @@ export default function BriefingScreen({ navigation }) {
           ) : (
             <DailyNote
               icon="partly-sunny-outline"
+              label="Morning brief"
               content={briefing?.content}
               stats={statsFor(briefing, [['today_count', 'today'], ['overdue_count', 'from earlier'], ['floating_count', 'anytime']])}
               actionLabel="Plan the day in chat"
@@ -78,12 +79,12 @@ const useStyles = makeStyles(({ color }) => ({
   container: { flex: 1, backgroundColor: color.background },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   content: {
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.xl,
     paddingTop: spacing.md,
     paddingBottom: spacing.xxxl,
     width: '100%',
     maxWidth: contentMaxWidth,
     alignSelf: 'center',
   },
-  error: { color: color.danger, fontSize: font.md, padding: spacing.md },
+  error: { color: color.danger, fontSize: font.md, padding: spacing.md, ...weight() },
 }))

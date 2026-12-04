@@ -13,9 +13,11 @@ jest.mock('../api', () => ({
   updateCommitment: jest.fn(),
   deleteCommitment: jest.fn(),
 }))
-jest.mock('../contexts/AuthContext', () => ({
-  useAuth: () => ({ user: { name: 'Ada Lovelace', email: 'ada@example.com' }, logout: () => {}, preview: true }),
-}))
+jest.mock('../contexts/AuthContext', () => {
+  const auth = { user: { name: 'Ada Lovelace', email: 'ada@example.com' }, logout: () => {}, preview: true }
+  // The header's account avatar reads the same state (ADR-0033).
+  return { useAuth: () => auth, useOptionalAuth: () => auth }
+})
 jest.mock('../lib/notifications', () => ({ syncCommitmentReminders: () => {} }))
 jest.mock('../lib/ringAlarm', () => ({ reconcileRingAlarms: () => {} }))
 jest.mock('../onboarding/onboardingStore', () => ({

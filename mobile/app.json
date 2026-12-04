@@ -43,7 +43,8 @@
           "color": "#f97316"
         }
       ],
-      "@react-native-vector-icons/ionicons"
+      "@react-native-vector-icons/ionicons",
+      "expo-font"
     ]
   }
 }

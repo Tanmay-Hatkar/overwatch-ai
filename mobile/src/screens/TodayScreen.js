@@ -1,14 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  RefreshControl,
-  SectionList,
-  
-  Text,
-  View,
-} from 'react-native'
+import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
 import { useFocusEffect } from '@react-navigation/native'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
 import {
@@ -19,11 +10,13 @@ import {
 } from '../api'
 import { useAuth } from '../contexts/AuthContext'
 import { dailyNoteFor, firstNameOf, greetingFor } from '../lib/focus'
-import { pickNowNext, planToday, todaySections } from '../lib/today'
+import { daySummary, pickNowNext, planToday, todaySections } from '../lib/today'
+import { formatDuration } from '../lib/duration'
 import { useNow } from '../lib/useNow'
 import { syncCommitmentReminders } from '../lib/notifications'
 import { reconcileRingAlarms } from '../lib/ringAlarm'
 import TodoItem from '../components/TodoItem'
+import SwipeRow from '../components/SwipeRow'
 import TimelineBlock, { NowLine } from '../components/TimelineBlock'
 import NowNextCard from '../components/NowNextCard'
 import AddEditTodoModal from '../components/AddEditTodoModal'
@@ -33,7 +26,7 @@ import ScreenHeader from '../components/ScreenHeader'
 import IconButton from '../components/IconButton'
 import EmptyState from '../components/EmptyState'
 import { useOnboarding } from '../onboarding/useOnboarding'
-import { contentMaxWidth, font, makeStyles, radius, spacing, type, useTheme } from '../theme'
+import { contentMaxWidth, makeStyles, radius, spacing, type, useTheme, weight } from '../theme'
 
 // The Today shortcut to the day's note on the Reflect tab (ADR-0033).
 const DAILY_NOTE_SHORTCUT = {
@@ -45,10 +38,13 @@ const DAILY_NOTE_SHORTCUT = {
  * TodayScreen — the home screen: planning this one day (ADR-0028).
  *
  * Top to bottom: the Now/Next card (the block in progress, or the next
- * one), today's timeline of timed blocks, untimed todos for today, then
- * what's carried over from earlier days, what's coming up, and what's
- * done. Bucketing and Now/Next selection are pure (lib/today.js); this
- * screen only fetches, renders, and wires actions.
+ * one), a one-line "x of y done" summary of today's plan, today's
+ * timeline of timed blocks, untimed todos for today, then what's carried
+ * over from earlier days, what's coming up, and what's done — each
+ * section on a card of its own (ADR-0033, Stitch "bold hero"). Bucketing,
+ * Now/Next selection and the summary are pure (lib/today.js); this screen
+ * only fetches, renders, and wires actions. Any row can be swiped right
+ * to mark it done.
  *
  * Carried-over items read "from earlier" in a quiet warm grey, never "overdue" in red
  * (ADR-0025, PRD §5 principle 3). Weekly goals, chat and the daily notes
@@ -61,7 +57,7 @@ const DAILY_NOTE_SHORTCUT = {
 export default function TodayScreen({ navigation }) {
   const styles = useStyles()
   const { color } = useTheme()
-  const { user, logout, preview } = useAuth()
+  const { user, preview } = useAuth()
   const onboarding = useOnboarding()
   const now = useNow()
   const [commitments, setCommitments] = useState([])
@@ -70,7 +66,6 @@ export default function TodayScreen({ navigation }) {
   const [modalVisible, setModalVisible] = useState(false)
   const [editing, setEditing] = useState(null) // commitment being edited, or null for "new"
   const [pendingDelete, setPendingDelete] = useState(null) // commitment awaiting delete confirmation
-  const [signOutVisible, setSignOutVisible] = useState(false)
 
   const load = useCallback(async () => {
     try {
@@ -165,11 +160,12 @@ export default function TodayScreen({ navigation }) {
     }
   }
 
-  const sections = useMemo(() => todaySections(planToday(commitments, now)), [commitments, now])
+  const plan = useMemo(() => planToday(commitments, now), [commitments, now])
+  const sections = useMemo(() => todaySections(plan), [plan])
+  const summary = daySummary(plan)
   const focus = pickNowNext(commitments, now)
 
   const firstName = firstNameOf(user)
-  const initial = (firstName || '?').charAt(0).toUpperCase()
   const today = now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })
   const noteMode = dailyNoteFor(now)
 
@@ -181,11 +177,12 @@ export default function TodayScreen({ navigation }) {
     )
   }
 
-  function renderItem({ item, index, section }) {
-    if (item.kind === 'now-line') return <NowLine now={now} />
+  function renderRow(item, index, section) {
+    if (item.kind === 'now-line') return <NowLine key={item.key} now={now} />
     if (item.kind === 'block') {
       return (
         <TimelineBlock
+          key={item.key}
           block={item.block}
           onToggle={handleToggle}
           onPress={openEdit}
@@ -194,7 +191,12 @@ export default function TodayScreen({ navigation }) {
         />
       )
     }
-    return <TodoItem commitment={item.commitment} onToggle={handleToggle} onPress={openEdit} />
+    const { commitment } = item
+    return (
+      <SwipeRow key={item.key} done={commitment.status === 'done'} onComplete={() => handleToggle(commitment)}>
+        <TodoItem commitment={commitment} onToggle={handleToggle} onPress={openEdit} />
+      </SwipeRow>
+    )
   }
 
   return (
@@ -202,59 +204,45 @@ export default function TodayScreen({ navigation }) {
       <ScreenHeader
         eyebrow={today}
         title={`${greetingFor(now)}${firstName ? `, ${firstName}` : ''}`}
-        right={
-          <>
-            <IconButton icon="help-circle-outline" label="How it works" onPress={onboarding.replay} />
-            <Pressable
-              style={({ pressed }) => [styles.avatar, pressed && styles.avatarPressed]}
-              onPress={() => setSignOutVisible(true)}
-              hitSlop={4}
-              accessibilityRole="button"
-              accessibilityLabel="Account"
-            >
-              <Text style={styles.avatarText}>{initial}</Text>
-            </Pressable>
-          </>
-        }
+        right={<IconButton icon="help-circle-outline" label="How it works" tone="plain" size={24} onPress={onboarding.replay} />}
       />
 
-      <SectionList
-        sections={sections}
-        keyExtractor={(item) => item.key}
-        ListHeaderComponent={
-          <>
-            <DailyNoteShortcut mode={noteMode} onPress={() => navigation.navigate('Reflect', { mode: noteMode })} />
-            {focus && (
-              <NowNextCard
-                focus={focus}
-                now={now}
-                onDone={handleDone}
-                onMove={openEdit}
-                onTalk={() => navigation.navigate('Chat')}
-              />
-            )}
-          </>
-        }
-        stickySectionHeadersEnabled={false}
-        renderItem={renderItem}
-        renderSectionHeader={({ section }) => (
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionHeader} accessibilityRole="header">
-              {section.title}
-            </Text>
-            <Text style={styles.sectionCount}>{section.count}</Text>
-          </View>
-        )}
+      <ScrollView
         contentContainerStyle={styles.listContent}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={color.accent} />}
-        ListEmptyComponent={
+      >
+        <DailyNoteShortcut mode={noteMode} onPress={() => navigation.navigate('Reflect', { mode: noteMode })} />
+        {focus && (
+          <NowNextCard
+            focus={focus}
+            now={now}
+            onDone={handleDone}
+            onMove={openEdit}
+            onTalk={() => navigation.navigate('Chat')}
+          />
+        )}
+        {summary && <DaySummary summary={summary} />}
+
+        {sections.length === 0 ? (
           <EmptyState
             icon="sparkles-outline"
             title="Nothing planned yet"
             body="Tell Overwatch what you'll do today. It'll check in at the time you said."
           />
-        }
-      />
+        ) : (
+          sections.map((section) => (
+            <View key={section.key} style={styles.section}>
+              <View style={styles.sectionHeaderRow}>
+                <Text style={styles.sectionHeader} accessibilityRole="header">
+                  {section.title}
+                </Text>
+                <Text style={styles.sectionCount}>{section.count}</Text>
+              </View>
+              {section.data.map((item, index) => renderRow(item, index, section))}
+            </View>
+          ))
+        )}
+      </ScrollView>
 
       <View style={styles.captureWrap}>
         <View style={styles.captureBar}>
@@ -264,12 +252,13 @@ export default function TodayScreen({ navigation }) {
             accessibilityRole="button"
             accessibilityLabel="Chat with Overwatch"
           >
-            <View style={styles.captureIcon}>
-              <Ionicons name="sparkles" size={16} color={color.onAccent} />
-            </View>
+            <Ionicons name="sparkles" size={20} color={color.accentText} />
             <Text style={styles.capturePlaceholder} numberOfLines={1}>
-              Tell Overwatch what you'll do…
+              Tell me what you'll do
             </Text>
+            <View style={styles.captureSend}>
+              <Ionicons name="arrow-up" size={18} color={color.onAccent} />
+            </View>
           </Pressable>
           <Pressable
             style={({ pressed }) => [styles.addButton, pressed && styles.capturePressed]}
@@ -306,19 +295,29 @@ export default function TodayScreen({ navigation }) {
         onClose={onboarding.close}
         onTryExample={tryExample}
       />
+    </View>
+  )
+}
 
-      <ConfirmModal
-        visible={signOutVisible}
-        title="Signed in"
-        message={user?.email}
-        confirmLabel="Sign out"
-        destructive
-        onConfirm={() => {
-          setSignOutVisible(false)
-          logout()
-        }}
-        onCancel={() => setSignOutVisible(false)}
-      />
+/**
+ * "2 of 5 done" for today's timeline, with an orange bar, and how long the
+ * guarded blocks marked done ran for ("1 hr 30 min focused") when any did.
+ */
+function DaySummary({ summary }) {
+  const styles = useStyles()
+  const { done, total, focusedMinutes } = summary
+  const fraction = total > 0 ? done / total : 0
+  return (
+    <View style={styles.summary} accessible accessibilityLabel={`${done} of ${total} done today`}>
+      <View style={styles.summaryRow}>
+        <Text style={styles.summaryText}>
+          {done} of {total} done
+        </Text>
+        {focusedMinutes > 0 && <Text style={styles.summaryFocus}>{formatDuration(focusedMinutes)} focused</Text>}
+      </View>
+      <View style={styles.summaryTrack}>
+        <View style={[styles.summaryFill, { width: `${Math.round(fraction * 100)}%` }]} />
+      </View>
     </View>
   )
 }
@@ -345,21 +344,11 @@ function DailyNoteShortcut({ mode, onPress }) {
   )
 }
 
-const CAPTURE_HEIGHT = 52
+const CAPTURE_HEIGHT = 56
 
 const useStyles = makeStyles(({ color, elevation, scheme }) => ({
   container: { flex: 1, backgroundColor: color.background },
   center: { flex: 1, backgroundColor: color.background, alignItems: 'center', justifyContent: 'center' },
-  avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.pill,
-    backgroundColor: color.surfaceMuted,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarPressed: { backgroundColor: color.surfacePressed },
-  avatarText: { color: color.textPrimary, fontSize: font.lg, fontWeight: '700' },
   shortcut: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -372,18 +361,49 @@ const useStyles = makeStyles(({ color, elevation, scheme }) => ({
     borderRadius: radius.pill,
   },
   shortcutPressed: { backgroundColor: color.surfaceMuted },
-  shortcutLabel: { ...type.callout, color: color.textSecondary, fontWeight: '600' },
+  shortcutLabel: { ...type.callout, color: color.textSecondary, ...weight('600') },
+  summary: {
+    marginTop: spacing.xxl,
+    padding: spacing.lg,
+    borderRadius: radius.xl,
+    backgroundColor: color.surface,
+    ...(scheme === 'dark' ? { borderWidth: 1, borderColor: color.border } : {}),
+    ...elevation.card,
+  },
+  summaryRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  summaryText: { ...type.rowTitle, color: color.textPrimary, ...weight('700') },
+  summaryFocus: { ...type.label, color: color.accentText, ...weight('700') },
+  summaryTrack: {
+    height: 10,
+    borderRadius: radius.pill,
+    backgroundColor: color.surfaceMuted,
+    marginTop: spacing.md,
+    overflow: 'hidden',
+  },
+  summaryFill: { height: '100%', borderRadius: radius.pill, backgroundColor: color.accent },
+  section: {
+    marginTop: spacing.xxl,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xl,
+    paddingBottom: spacing.md,
+    borderRadius: radius.xxl,
+    backgroundColor: color.surface,
+    ...(scheme === 'dark' ? { borderWidth: 1, borderColor: color.border } : {}),
+    ...elevation.section,
+  },
   sectionHeaderRow: {
     flexDirection: 'row',
     alignItems: 'baseline',
+    justifyContent: 'space-between',
     gap: spacing.sm,
-    marginTop: spacing.xxxl,
     marginBottom: spacing.sm,
+    paddingHorizontal: spacing.xs,
   },
   sectionHeader: { ...type.headline, color: color.textPrimary },
-  sectionCount: { ...type.callout, color: color.textMuted },
+  sectionCount: { ...type.label, color: color.textMuted },
   listContent: {
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.lg,
     paddingBottom: CAPTURE_HEIGHT + spacing.xxxl * 2,
     width: '100%',
     maxWidth: contentMaxWidth,
@@ -402,7 +422,7 @@ const useStyles = makeStyles(({ color, elevation, scheme }) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.xl,
     width: '100%',
     maxWidth: contentMaxWidth,
     pointerEvents: 'box-none',
@@ -413,30 +433,30 @@ const useStyles = makeStyles(({ color, elevation, scheme }) => ({
     alignItems: 'center',
     gap: spacing.md,
     height: CAPTURE_HEIGHT,
-    paddingLeft: spacing.sm,
-    paddingRight: spacing.lg,
+    paddingLeft: spacing.lg + 2,
+    paddingRight: spacing.sm,
     borderRadius: radius.pill,
     backgroundColor: color.surface,
-    borderWidth: scheme === 'dark' ? 1 : 0,
+    borderWidth: 1,
     borderColor: color.border,
     ...elevation.raised,
   },
-  captureIcon: {
-    width: 36,
-    height: 36,
+  captureSend: {
+    width: 40,
+    height: 40,
     borderRadius: radius.pill,
     backgroundColor: color.accent,
     alignItems: 'center',
     justifyContent: 'center',
   },
   capturePressed: { backgroundColor: color.surfaceMuted },
-  capturePlaceholder: { ...type.body, color: color.textSecondary, flexShrink: 1 },
+  capturePlaceholder: { ...type.body, color: color.textSecondary, flex: 1 },
   addButton: {
     width: CAPTURE_HEIGHT,
     height: CAPTURE_HEIGHT,
     borderRadius: radius.pill,
     backgroundColor: color.surface,
-    borderWidth: scheme === 'dark' ? 1 : 0,
+    borderWidth: 1,
     borderColor: color.border,
     alignItems: 'center',
     justifyContent: 'center',

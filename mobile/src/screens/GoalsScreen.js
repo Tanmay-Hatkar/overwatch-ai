@@ -96,7 +96,7 @@ export default function GoalsScreen() {
 const useStyles = makeStyles(({ color }) => ({
   container: { flex: 1, backgroundColor: color.background },
   content: {
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.xl,
     paddingBottom: spacing.xxxl,
     width: '100%',
     maxWidth: contentMaxWidth,

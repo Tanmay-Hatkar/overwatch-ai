@@ -3,7 +3,7 @@ import { Pressable, Text, TextInput, View } from 'react-native'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
 import Sheet from './Sheet'
 import Button from './Button'
-import { font, makeStyles, radius, spacing, type, useTheme } from '../theme'
+import { font, makeStyles, radius, spacing, type, useTheme, weight } from '../theme'
 
 // Mirrors the backend's GoalCreate bounds (settings.goal_max_target).
 const MIN_TARGET = 1
@@ -126,7 +126,7 @@ const useStyles = makeStyles(({ color }) => ({
     backgroundColor: color.background,
     alignItems: 'center',
   },
-  label: { ...type.footnote, color: color.textSecondary, fontWeight: '600' },
+  label: { ...type.footnote, color: color.textSecondary, ...weight('600') },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: spacing.xxl, marginTop: spacing.sm },
   stepBtn: {
     width: 48,
@@ -139,7 +139,7 @@ const useStyles = makeStyles(({ color }) => ({
   target: {
     color: color.textPrimary,
     fontSize: font.display + 6,
-    fontWeight: '700',
+    ...weight('700'),
     minWidth: 56,
     textAlign: 'center',
   },

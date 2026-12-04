@@ -3,10 +3,13 @@ import { Ionicons } from '@react-native-vector-icons/ionicons'
 import { relativeTime } from '../lib/focus'
 import { clockTime } from '../lib/today'
 import { formatDuration } from '../lib/duration'
+import { hapticSuccess } from '../lib/haptics'
 import Button from './Button'
-import { font, makeStyles, radius, spacing, type, useTheme } from '../theme'
+import ProgressRing from './ProgressRing'
+import { font, makeStyles, radius, spacing, type, useTheme, weight } from '../theme'
 
-const EYEBROW = { now: 'NOW', next: 'UP NEXT', earlier: 'STILL ON?' }
+const BADGE = { now: 'NOW', next: 'UP NEXT', earlier: 'STILL ON?' }
+const RING_SIZE = 80
 
 /**
  * The Today screen's Now/Next card (ADR-0028) — "what should I be doing
@@ -17,11 +20,13 @@ const EYEBROW = { now: 'NOW', next: 'UP NEXT', earlier: 'STILL ON?' }
  * countdown and the reminder line the parser wrote for it (ADR-0021).
  * `kind: 'earlier'` is the gentle restart path: something slipped, so the
  * card asks "still on?" and offers to move it — never a red "overdue"
- * (PRD §5 principle 3). A guarded block (focus, ADR-0027) carries a shield.
+ * (PRD §5 principle 3). A guarded block (focus, ADR-0027) carries a
+ * "Guarded focus block" chip.
  *
- * It is the one strong block on Today (ADR-0033): an inverse panel with
- * an orange eyebrow and progress bar, a single primary action (Done), and
- * quiet text actions for moving the block or talking it through.
+ * It is the one strong block on Today (ADR-0033, Stitch "bold hero"): a
+ * dark panel with a big orange countdown ring for a running block, one
+ * full-width orange Done, and quiet text actions to move the block or talk
+ * it through.
  *
  * Props:
  *   focus     — result of pickNowNext(): { kind, commitment, start, end, minutesLeft, then }
@@ -34,71 +39,102 @@ export default function NowNextCard({ focus, now = new Date(), onDone, onMove, o
   const styles = useStyles()
   const { color } = useTheme()
   const { commitment, kind } = focus
-  const isEarlier = kind === 'earlier'
+
+  function done() {
+    hapticSuccess()
+    onDone(commitment)
+  }
 
   return (
     <View style={styles.card}>
-      <View style={styles.eyebrowRow}>
-        <Text style={[styles.eyebrow, isEarlier && styles.eyebrowEarlier]}>{EYEBROW[kind]}</Text>
-        {!!commitment.focus && (
-          <Ionicons
-            name="shield-checkmark"
-            size={14}
-            color={color.nowTextSecondary}
-            accessibilityLabel="Guarded block"
-          />
+      <View style={styles.topRow}>
+        {commitment.focus ? (
+          <View style={styles.guard} accessible accessibilityLabel="Guarded block">
+            <Ionicons name="shield" size={14} color={color.nowAccent} />
+            <Text style={styles.guardText}>Guarded focus block</Text>
+          </View>
+        ) : (
+          <View />
         )}
+        <View style={[styles.badge, kind === 'now' && styles.badgeNow]}>
+          <Text style={[styles.badgeText, kind === 'now' && styles.badgeTextNow]}>{BADGE[kind]}</Text>
+        </View>
       </View>
 
-      <Text style={styles.title} numberOfLines={3}>
-        {commitment.text}
-      </Text>
-      <Text style={styles.when}>{whenLine(focus, now)}</Text>
-      <Subline focus={focus} />
-      {kind === 'now' && <Progress focus={focus} now={now} />}
+      <View style={styles.mainRow}>
+        <View style={styles.textCol}>
+          <Text style={styles.title} numberOfLines={3}>
+            {commitment.text}
+          </Text>
+          <Text style={styles.when}>{whenLine(focus, now)}</Text>
+          <Subline focus={focus} />
+        </View>
+        {kind === 'now' && <Countdown focus={focus} now={now} />}
+      </View>
 
-      <View style={styles.actions}>
-        <Button
-          label="Done"
-          icon="checkmark"
-          onPress={() => onDone(commitment)}
-          accessibilityLabel={`Mark ${commitment.text} done`}
-        />
-        <Pressable
-          onPress={() => onMove(commitment)}
-          accessibilityRole="button"
-          accessibilityLabel={`Move ${commitment.text}`}
-          style={({ pressed }) => [styles.textAction, pressed && styles.pressed]}
-        >
-          <Text style={styles.textActionLabel}>Move it</Text>
-        </Pressable>
-        <Pressable
-          onPress={onTalk}
-          hitSlop={4}
-          accessibilityRole="button"
-          accessibilityLabel="Talk it through in chat"
-          style={({ pressed }) => [styles.talk, pressed && styles.pressed]}
-        >
-          <Ionicons name="chatbubble-ellipses-outline" size={20} color={color.nowTextSecondary} />
-        </Pressable>
+      <Button
+        label="Done"
+        icon="checkmark"
+        size="lg"
+        onPress={done}
+        accessibilityLabel={`Mark ${commitment.text} done`}
+        style={styles.done}
+      />
+      <View style={styles.quietRow}>
+        <QuietAction icon="time-outline" label="Move it" a11y={`Move ${commitment.text}`} onPress={() => onMove(commitment)} />
+        <QuietAction icon="chatbubble-outline" label="Talk it through" a11y="Talk it through in chat" onPress={onTalk} />
       </View>
     </View>
   )
 }
 
-/**
- * How far through the running block we are, as a thin bar.
- */
-function Progress({ focus, now }) {
+function QuietAction({ icon, label, a11y, onPress }) {
   const styles = useStyles()
-  const { start, end } = focus
-  const total = end - start
-  const done = total > 0 ? Math.min(1, Math.max(0, (now - start) / total)) : 0
+  const { color } = useTheme()
   return (
-    <View style={styles.track}>
-      <View style={[styles.fill, { width: `${Math.round(done * 100)}%` }]} />
-    </View>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={a11y}
+      style={({ pressed }) => [styles.quiet, pressed && styles.pressed]}
+    >
+      <Ionicons name={icon} size={16} color={color.nowTextSecondary} />
+      <Text style={styles.quietText}>{label}</Text>
+    </Pressable>
   )
+}
+
+/**
+ * The orange ring counting down the running block: full when it starts,
+ * empty when it ends, with the time left in the middle.
+ */
+function Countdown({ focus, now }) {
+  const styles = useStyles()
+  const { color } = useTheme()
+  const { start, end, minutesLeft } = focus
+  const total = end - start
+  const remaining = total > 0 ? Math.min(1, Math.max(0, (end - now) / total)) : 0
+  return (
+    <ProgressRing
+      progress={remaining}
+      size={RING_SIZE}
+      stroke={5}
+      color={color.accent}
+      trackColor={color.nowRaised}
+      accessibilityLabel={`${formatDuration(minutesLeft)} left`}
+    >
+      <Text style={styles.ringValue}>{shortDuration(minutesLeft)}</Text>
+      <Text style={styles.ringLabel}>left</Text>
+    </ProgressRing>
+  )
+}
+
+/** "52m", "1h", "1h 20m" — short enough for the ring. */
+function shortDuration(minutes) {
+  if (minutes < 60) return `${minutes}m`
+  const h = Math.floor(minutes / 60)
+  const m = minutes % 60
+  return m ? `${h}h ${m}m` : `${h}h`
 }
 
 /**
@@ -137,39 +173,52 @@ function Subline({ focus }) {
   )
 }
 
-const useStyles = makeStyles(({ color, elevation }) => ({
+const useStyles = makeStyles(({ color, elevation, scheme }) => ({
   card: {
-    marginTop: spacing.sm,
-    marginBottom: spacing.xs,
-    padding: spacing.xl,
-    borderRadius: radius.xl,
+    padding: spacing.xxl,
+    borderRadius: radius.xxl,
     backgroundColor: color.nowSurface,
-    ...elevation.raised,
+    ...(scheme === 'dark' ? { borderWidth: 1, borderColor: color.nowTrack } : {}),
+    ...elevation.hero,
   },
-  eyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  eyebrow: { ...type.eyebrow, color: color.nowAccent },
-  eyebrowEarlier: { color: color.nowTextSecondary },
-  title: { ...type.title, color: color.nowText, marginTop: spacing.sm },
-  when: { ...type.callout, color: color.nowText, fontWeight: '600', marginTop: spacing.xs },
-  phrase: { ...type.footnote, color: color.nowTextSecondary, marginTop: spacing.xs },
-  track: {
-    height: 4,
-    borderRadius: radius.pill,
-    backgroundColor: color.nowTrack,
-    marginTop: spacing.lg,
-    overflow: 'hidden',
-  },
-  fill: { height: '100%', borderRadius: radius.pill, backgroundColor: color.accent },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginTop: spacing.xl },
-  textAction: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.md, borderRadius: radius.pill },
-  textActionLabel: { color: color.nowText, fontSize: font.md, fontWeight: '600' },
-  talk: {
-    marginLeft: 'auto',
-    width: 44,
-    height: 44,
-    borderRadius: radius.pill,
+  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  guard: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: spacing.xs + 2,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs + 1,
+    borderRadius: radius.pill,
+    backgroundColor: color.nowRaised,
+    flexShrink: 1,
   },
-  pressed: { backgroundColor: color.nowTrack },
+  guardText: { ...type.label, color: color.nowText },
+  badge: {
+    paddingHorizontal: spacing.md - 2,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.pill,
+    backgroundColor: color.nowRaised,
+  },
+  badgeNow: { backgroundColor: color.accent },
+  badgeText: { ...type.label, letterSpacing: 0.6, color: color.nowTextSecondary },
+  badgeTextNow: { color: color.onAccent },
+  mainRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, marginTop: spacing.lg },
+  textCol: { flex: 1 },
+  title: { ...type.title, color: color.nowText },
+  when: { ...type.callout, color: color.nowText, ...weight('600'), marginTop: spacing.xs + 2 },
+  phrase: { ...type.callout, color: color.nowTextSecondary, marginTop: spacing.xxs },
+  ringValue: { color: color.nowText, fontSize: font.md, lineHeight: 18, ...weight('800') },
+  ringLabel: { color: color.nowTextSecondary, fontSize: font.xs, lineHeight: 14, ...weight('500') },
+  done: { marginTop: spacing.xxl, borderRadius: radius.button },
+  quietRow: { flexDirection: 'row', justifyContent: 'center', gap: spacing.sm, marginTop: spacing.sm },
+  quiet: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs + 2,
+    minHeight: 44,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+  },
+  quietText: { color: color.nowTextSecondary, fontSize: font.md, ...weight('600') },
+  pressed: { backgroundColor: color.nowRaised },
 }))

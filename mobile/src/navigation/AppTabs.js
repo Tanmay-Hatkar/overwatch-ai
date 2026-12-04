@@ -1,4 +1,5 @@
-import { StyleSheet } from 'react-native'
+import { useEffect, useState } from 'react'
+import { Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
@@ -6,7 +7,7 @@ import TodayScreen from '../screens/TodayScreen'
 import ChatScreen from '../screens/ChatScreen'
 import GoalsScreen from '../screens/GoalsScreen'
 import ReflectScreen from '../screens/ReflectScreen'
-import { font, makeStyles, spacing, useTheme } from '../theme'
+import { contentMaxWidth, font, makeStyles, radius, spacing, useTheme, weight } from '../theme'
 
 const Tab = createBottomTabNavigator()
 
@@ -14,64 +15,116 @@ const Tab = createBottomTabNavigator()
 // morning brief and the evening reflection (ADR-0033).
 export const TABS = [
   ['Today', 'today-outline', 'today', TodayScreen],
-  ['Chat', 'chatbubble-ellipses-outline', 'chatbubble-ellipses', ChatScreen],
+  ['Chat', 'chatbubble-outline', 'chatbubble', ChatScreen],
   ['Goals', 'flag-outline', 'flag', GoalsScreen],
   ['Reflect', 'journal-outline', 'journal', ReflectScreen],
 ]
-
-const TAB_BAR_HEIGHT = 64
+const ICONS = Object.fromEntries(TABS.map(([name, icon, iconFocused]) => [name, { icon, iconFocused }]))
 
 /**
  * The app's bottom tab bar (ADR-0033): Today, Chat, Goals and Reflect, so
  * every part of the core loop is one tap away instead of hiding behind
- * small icons in the Today header. The selected tab turns orange and its
- * icon fills in (ADR-0033).
+ * small icons in the Today header. The same bar shows on every tab: the
+ * selected tab sits on an orange pill with a near-black icon and label,
+ * and its icon fills in (Stitch "bold hero").
  *
  * Returns:
  *   The tab navigator; must be rendered inside a NavigationContainer.
  */
 export default function AppTabs() {
   const styles = useStyles()
-  const { color } = useTheme()
-  const insets = useSafeAreaInsets()
   return (
     <Tab.Navigator
-      screenOptions={{
-        headerShown: false,
-        tabBarHideOnKeyboard: true,
-        tabBarActiveTintColor: color.accentText,
-        tabBarInactiveTintColor: color.textMuted,
-        tabBarStyle: [styles.bar, { height: TAB_BAR_HEIGHT + insets.bottom, paddingBottom: insets.bottom + spacing.xs }],
-        tabBarItemStyle: styles.item,
-        tabBarLabelStyle: styles.label,
-        sceneStyle: styles.scene,
-      }}
+      tabBar={(props) => <TabBar {...props} />}
+      screenOptions={{ headerShown: false, sceneStyle: styles.scene }}
     >
-      {TABS.map(([name, icon, iconFocused, component]) => (
-        <Tab.Screen
-          key={name}
-          name={name}
-          component={component}
-          options={{
-            tabBarIcon: ({ focused, color: tint }) => (
-              <Ionicons name={focused ? iconFocused : icon} size={23} color={tint} />
-            ),
-          }}
-        />
+      {TABS.map(([name, , , component]) => (
+        <Tab.Screen key={name} name={name} component={component} />
       ))}
     </Tab.Navigator>
   )
 }
 
-const useStyles = makeStyles(({ color }) => ({
+/**
+ * The bar itself: one pill per tab. Hidden while the Android keyboard is
+ * up, so the chat composer sits right on the keyboard.
+ */
+function TabBar({ state, navigation }) {
+  const styles = useStyles()
+  const { color } = useTheme()
+  const insets = useSafeAreaInsets()
+  const keyboardUp = useKeyboardUp()
+  if (keyboardUp) return null
+
+  return (
+    <View style={[styles.bar, { paddingBottom: insets.bottom + spacing.sm }]} accessibilityRole="tablist">
+      <View style={styles.row}>
+        {state.routes.map((route, index) => {
+          const focused = state.index === index
+          const { icon, iconFocused } = ICONS[route.name]
+          function onPress() {
+            const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true })
+            if (!focused && !event.defaultPrevented) navigation.navigate(route.name, route.params)
+          }
+          return (
+            <Pressable
+              key={route.key}
+              onPress={onPress}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: focused }}
+              accessibilityLabel={route.name}
+              style={({ pressed }) => [styles.item, focused && styles.itemActive, pressed && !focused && styles.itemPressed]}
+            >
+              <Ionicons name={focused ? iconFocused : icon} size={22} color={focused ? color.onAccent : color.textMuted} />
+              <Text style={[styles.label, focused && styles.labelActive]}>{route.name}</Text>
+            </Pressable>
+          )
+        })}
+      </View>
+    </View>
+  )
+}
+
+/** Whether the on-screen keyboard is showing (Android only; false elsewhere). */
+function useKeyboardUp() {
+  const [up, setUp] = useState(false)
+  useEffect(() => {
+    if (Platform.OS !== 'android') return undefined
+    const show = Keyboard.addListener('keyboardDidShow', () => setUp(true))
+    const hide = Keyboard.addListener('keyboardDidHide', () => setUp(false))
+    return () => {
+      show.remove()
+      hide.remove()
+    }
+  }, [])
+  return up
+}
+
+const useStyles = makeStyles(({ color, scheme }) => ({
   scene: { backgroundColor: color.background },
   bar: {
     backgroundColor: color.surface,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: color.border,
-    paddingTop: spacing.sm - 2,
-    elevation: 0,
+    borderTopLeftRadius: radius.lg,
+    borderTopRightRadius: radius.lg,
+    paddingTop: spacing.sm,
+    paddingHorizontal: spacing.md,
+    ...(scheme === 'dark'
+      ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.border }
+      : { boxShadow: '0px -4px 16px rgba(17, 17, 17, 0.06)' }),
   },
-  item: { paddingVertical: 0 },
-  label: { fontSize: font.xs, fontWeight: '600', marginTop: spacing.xxs },
+  row: { flexDirection: 'row', justifyContent: 'space-around', gap: spacing.xs, width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
+  item: {
+    flex: 1,
+    maxWidth: 96,
+    minHeight: 56,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+    paddingVertical: spacing.xs + 2,
+    borderRadius: radius.button,
+  },
+  itemActive: { backgroundColor: color.accent },
+  itemPressed: { backgroundColor: color.surfaceMuted },
+  label: { fontSize: font.xs, lineHeight: 16, ...weight('600'), color: color.textMuted },
+  labelActive: { color: color.onAccent, ...weight('700') },
 }))

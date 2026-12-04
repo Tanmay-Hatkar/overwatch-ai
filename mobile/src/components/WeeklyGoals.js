@@ -1,9 +1,11 @@
 import { Pressable, Text, View } from 'react-native'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
-import { goalCheckInPrompt, goalFraction, goalStatusLine, weekLabel } from '../lib/goals'
+import { goalCheckInPrompt, goalFraction, goalStatusLine, weekLabel, weekTotals } from '../lib/goals'
+import { hapticSuccess } from '../lib/haptics'
 import Button from './Button'
 import EmptyState from './EmptyState'
-import { font, makeStyles, radius, spacing, type, useTheme } from '../theme'
+import ProgressRing from './ProgressRing'
+import { font, makeStyles, radius, spacing, type, useTheme, weight } from '../theme'
 
 /**
  * "This week" — weekly rate goals on the Goals screen (ADR-0026, ADR-0028).
@@ -12,6 +14,11 @@ import { font, makeStyles, radius, spacing, type, useTheme } from '../theme'
  * logging has to be cheaper than forgetting to. Late in the week, a goal
  * that isn't met shows the once-per-week check-in inline: keep going,
  * adjust the target, or call the week good (PRD §4.5). No streaks, no red.
+ *
+ * Laid out after the Stitch "ring list" design (ADR-0033): a card with the
+ * whole week's count and an orange ring, then one card per goal with its
+ * own ring and a big orange +1. A goal that reached its target gets a full
+ * ring with a check and its +1 goes quiet.
  *
  * Props:
  *   goals     — GoalResponse[] from the API
@@ -32,6 +39,7 @@ export default function WeeklyGoals({ goals, onLog, onOpen, onDecide, onAdd }) {
 
   return (
     <View style={styles.wrap}>
+      <WeekHero goals={goals} />
       <View style={styles.headerRow}>
         <View style={styles.headerText}>
           <Text style={styles.header} accessibilityRole="header">
@@ -48,6 +56,33 @@ export default function WeeklyGoals({ goals, onLog, onOpen, onDecide, onAdd }) {
   )
 }
 
+/**
+ * The week at a glance: "12 of 19 this week", how many goals are reached,
+ * and a ring for the whole week.
+ */
+function WeekHero({ goals }) {
+  const styles = useStyles()
+  const { color } = useTheme()
+  const totals = weekTotals(goals)
+  const percent = Math.round(totals.fraction * 100)
+  return (
+    <View style={styles.hero} accessible accessibilityLabel={`${totals.done} of ${totals.target} this week, ${percent}%`}>
+      <View style={styles.heroText}>
+        <Text style={styles.heroEyebrow}>Weekly progress</Text>
+        <Text style={styles.heroTitle}>
+          {totals.done} of {totals.target} this week
+        </Text>
+        <Text style={styles.heroBody}>
+          {totals.met} of {goals.length} {goals.length === 1 ? 'goal' : 'goals'} reached
+        </Text>
+      </View>
+      <ProgressRing progress={totals.fraction} size={96} stroke={8} color={color.accent} trackColor={color.surfaceMuted}>
+        <Text style={styles.heroPercent}>{percent}%</Text>
+      </ProgressRing>
+    </View>
+  )
+}
+
 function GoalCard({ goal, onLog, onOpen, onDecide }) {
   const styles = useStyles()
   const { color } = useTheme()
@@ -55,11 +90,16 @@ function GoalCard({ goal, onLog, onOpen, onDecide }) {
   const settled = goal.state === 'settled'
   const checkIn = goalCheckInPrompt(goal)
 
+  function log() {
+    hapticSuccess()
+    onLog(goal)
+  }
+
   // The card is a plain container with sibling controls: nesting the +1
   // and check-in buttons inside a pressable card renders <button> inside
   // <button> on web and blurs them together for screen readers.
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, met && styles.cardMet]}>
       <View style={styles.topRow}>
         <Pressable
           style={({ pressed }) => [styles.opener, pressed && styles.pressed]}
@@ -67,22 +107,37 @@ function GoalCard({ goal, onLog, onOpen, onDecide }) {
           accessibilityRole="button"
           accessibilityLabel={`${goal.text}, ${goal.done_this_week} of ${goal.target_count} this week. Edit`}
         >
+          <ProgressRing
+            progress={goalFraction(goal)}
+            size={56}
+            stroke={5}
+            color={settled ? color.borderStrong : color.accent}
+            trackColor={color.surfaceMuted}
+          >
+            {met ? (
+              <Ionicons name="checkmark" size={22} color={color.textPrimary} />
+            ) : (
+              <Text style={styles.ringCount}>
+                {goal.done_this_week}/{goal.target_count}
+              </Text>
+            )}
+          </ProgressRing>
           <View style={styles.titleCol}>
-            <Text style={styles.title} numberOfLines={1}>
+            <Text style={styles.title} numberOfLines={2}>
               {goal.text}
             </Text>
             <Text style={[styles.status, met && styles.statusMet]} numberOfLines={2}>
               {goalStatusLine(goal)}
             </Text>
           </View>
-          <Text style={styles.count}>
-            {goal.done_this_week}
-            <Text style={styles.countTarget}>/{goal.target_count}</Text>
-          </Text>
         </Pressable>
         <Pressable
-          style={({ pressed }) => [styles.plus, (met || settled) && styles.plusQuiet, pressed && styles.pressed]}
-          onPress={() => onLog(goal)}
+          style={({ pressed }) => [
+            styles.plus,
+            met || settled ? styles.plusQuiet : styles.plusRaised,
+            pressed && styles.pressed,
+          ]}
+          onPress={log}
           hitSlop={6}
           accessibilityRole="button"
           accessibilityLabel={`Log one for ${goal.text}`}
@@ -90,19 +145,9 @@ function GoalCard({ goal, onLog, onOpen, onDecide }) {
           {met ? (
             <Ionicons name="checkmark" size={20} color={color.textPrimary} />
           ) : (
-            <Text style={[styles.plusText, settled && styles.plusTextQuiet]}>+1</Text>
+            <Ionicons name="add" size={26} color={settled ? color.textPrimary : color.onAccent} />
           )}
         </Pressable>
-      </View>
-
-      <View style={styles.track}>
-        <View
-          style={[
-            styles.fill,
-            settled && styles.fillSettled,
-            { width: `${Math.round(goalFraction(goal) * 100)}%` },
-          ]}
-        />
       </View>
 
       {checkIn && (
@@ -123,50 +168,60 @@ function CheckInButton({ label, onPress, primary = false }) {
   return <Button label={label} onPress={onPress} variant={primary ? 'primary' : 'secondary'} accessibilityLabel={label} />
 }
 
-const useStyles = makeStyles(({ color, elevation }) => ({
-  wrap: { marginTop: spacing.sm },
-  headerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
-  headerText: { flex: 1 },
-  header: { ...type.headline, color: color.textPrimary },
-  week: { ...type.footnote, color: color.textMuted },
-  card: {
-    backgroundColor: color.surface,
-    borderRadius: radius.xl,
-    padding: spacing.lg,
-    marginBottom: spacing.md,
-    ...elevation.card,
-  },
-  topRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  opener: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 48 },
-  titleCol: { flex: 1 },
-  title: { ...type.body, color: color.textPrimary, fontWeight: '600' },
-  status: { ...type.footnote, color: color.textMuted, marginTop: spacing.xxs },
-  statusMet: { color: color.textPrimary, fontWeight: '600' },
-  count: { color: color.textPrimary, fontSize: font.xxl + 2, fontWeight: '700', letterSpacing: -0.5 },
-  countTarget: { color: color.textMuted, fontSize: font.lg, fontWeight: '600' },
-  plus: {
-    width: 48,
-    height: 48,
-    borderRadius: radius.pill,
-    backgroundColor: color.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  // Met or called good: logging still works, it just stops asking for attention.
-  plusQuiet: { backgroundColor: color.surfaceMuted },
-  plusText: { color: color.onAccent, fontSize: font.lg, fontWeight: '700' },
-  plusTextQuiet: { color: color.textPrimary },
-  track: {
-    height: 6,
-    borderRadius: radius.pill,
-    backgroundColor: color.surfaceMuted,
-    marginTop: spacing.md,
-    overflow: 'hidden',
-  },
-  fill: { height: '100%', borderRadius: radius.pill, backgroundColor: color.textPrimary },
-  fillSettled: { backgroundColor: color.borderStrong },
-  checkIn: { marginTop: spacing.lg },
-  checkInText: { ...type.callout, color: color.textPrimary },
-  checkInActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md },
-  pressed: { opacity: 0.75 },
-}))
+const useStyles = makeStyles(({ color, elevation, scheme }) => {
+  const cardEdge = scheme === 'dark' ? { borderWidth: 1, borderColor: color.border } : {}
+  return {
+    wrap: { marginTop: spacing.lg },
+    hero: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.lg,
+      padding: spacing.xxl,
+      borderRadius: radius.xxl,
+      backgroundColor: color.surface,
+      marginBottom: spacing.xxl,
+      ...cardEdge,
+      ...elevation.section,
+    },
+    heroText: { flex: 1 },
+    heroEyebrow: { ...type.eyebrow, color: color.accentText, marginBottom: spacing.xs },
+    heroTitle: { ...type.title, fontSize: font.xxl + 2, lineHeight: 30, ...weight('800'), color: color.textPrimary },
+    heroBody: { ...type.callout, color: color.textSecondary, marginTop: spacing.xs },
+    heroPercent: { color: color.textPrimary, fontSize: font.lg, ...weight('800') },
+    headerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
+    headerText: { flex: 1 },
+    header: { ...type.headline, color: color.textPrimary },
+    week: { ...type.footnote, color: color.textMuted },
+    card: {
+      backgroundColor: color.surface,
+      borderRadius: radius.xl,
+      padding: spacing.lg,
+      marginBottom: spacing.md,
+      ...cardEdge,
+      ...elevation.section,
+    },
+    cardMet: { borderWidth: 2, borderColor: color.accentBorder },
+    topRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+    opener: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.lg, minHeight: 56, borderRadius: radius.md },
+    ringCount: { color: color.textPrimary, fontSize: font.xs, ...weight('700') },
+    titleCol: { flex: 1 },
+    title: { ...type.rowTitle, color: color.textPrimary, ...weight('700') },
+    status: { ...type.footnote, color: color.textSecondary, marginTop: spacing.xxs },
+    statusMet: { color: color.textPrimary, ...weight('600') },
+    plus: {
+      width: 52,
+      height: 52,
+      borderRadius: radius.lg,
+      backgroundColor: color.accent,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    plusRaised: elevation.card,
+    // Met or called good: logging still works, it just stops asking for attention.
+    plusQuiet: { backgroundColor: color.surfaceMuted },
+    checkIn: { marginTop: spacing.lg, paddingTop: spacing.lg, borderTopWidth: 1, borderTopColor: color.border },
+    checkInText: { ...type.callout, color: color.textPrimary },
+    checkInActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md },
+    pressed: { opacity: 0.75 },
+  }
+})

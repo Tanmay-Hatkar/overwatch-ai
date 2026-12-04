@@ -1,7 +1,7 @@
 import { Pressable, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
-import { font, makeStyles, radius, spacing, useTheme } from '../theme'
+import { font, makeStyles, radius, spacing, useTheme, weight } from '../theme'
 
 /**
  * PreviewBanner — the strip pinned above every screen while the web preview
@@ -42,8 +42,8 @@ const useStyles = makeStyles(({ color }) => ({
     paddingBottom: spacing.sm,
     backgroundColor: color.surfaceMuted,
   },
-  text: { flex: 1, color: color.textSecondary, fontSize: font.sm },
-  label: { color: color.textPrimary, fontWeight: '700' },
+  text: { flex: 1, color: color.textSecondary, fontSize: font.sm, ...weight() },
+  label: { color: color.textPrimary, ...weight('700') },
   exit: {
     minHeight: 36,
     justifyContent: 'center',
@@ -51,6 +51,6 @@ const useStyles = makeStyles(({ color }) => ({
     borderRadius: radius.pill,
     backgroundColor: color.surface,
   },
-  exitText: { color: color.textPrimary, fontSize: font.sm, fontWeight: '600' },
+  exitText: { color: color.textPrimary, fontSize: font.sm, ...weight('600') },
   pressed: { opacity: 0.7 },
 }))

@@ -23,6 +23,11 @@ const TEXT_PAIRS = [
   ['nowText', 'nowSurface'],
   ['nowTextSecondary', 'nowSurface'],
   ['nowAccent', 'nowSurface'],
+  // The Now card's chips and the countdown ring's well.
+  ['nowText', 'nowRaised'],
+  ['nowTextSecondary', 'nowRaised'],
+  // The login hero's orange gradient runs from accent to accentGradientEnd.
+  ['onAccent', 'accentGradientEnd'],
   ['earlier', 'background'],
   ['danger', 'surface'],
   ['danger', 'dangerSoft'],

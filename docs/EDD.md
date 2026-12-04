@@ -41,9 +41,12 @@ Morning/Evening switch (`mobile/src/navigation/AppTabs.js`). Colours, type,
 spacing, radii and shadows come only from `mobile/src/theme.js`, which holds
 a light and a dark palette (black, orange and white) and follows the
 device's light/dark setting: components read colours with `useTheme()` and
-build styles with `makeStyles()`. The shared pieces (button, icon button,
-large-title header, bottom sheet, segmented control, empty state) live in
-`mobile/src/components/` (ADR-0033).
+build styles with `makeStyles()`. Text is set in Plus Jakarta Sans, loaded in
+`App.js` one file per weight; styles pick a weight with `...weight('700')`
+rather than `fontWeight`, since Android chooses a custom font's weight by
+family name. The shared pieces (button, icon button, header with the account
+avatar, bottom sheet, segmented control, progress ring, swipe-to-complete
+row, empty state) live in `mobile/src/components/` (ADR-0033).
 
 ## 2. Layered architecture
 

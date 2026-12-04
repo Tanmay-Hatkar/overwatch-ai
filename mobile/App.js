@@ -3,6 +3,14 @@ import { ActivityIndicator, View } from 'react-native'
 import { StatusBar } from 'expo-status-bar'
 import { NavigationContainer, DarkTheme, DefaultTheme } from '@react-navigation/native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
+import {
+  useFonts,
+  PlusJakartaSans_400Regular,
+  PlusJakartaSans_500Medium,
+  PlusJakartaSans_600SemiBold,
+  PlusJakartaSans_700Bold,
+  PlusJakartaSans_800ExtraBold,
+} from '@expo-google-fonts/plus-jakarta-sans'
 import { AuthProvider, useAuth } from './src/contexts/AuthContext'
 import LoginScreen from './src/screens/LoginScreen'
 import AppTabs from './src/navigation/AppTabs'
@@ -77,8 +85,23 @@ function Root() {
   )
 }
 
+// Plus Jakarta Sans, one file per weight (ADR-0033); theme.js names them.
+const FONTS = {
+  PlusJakartaSans_400Regular,
+  PlusJakartaSans_500Medium,
+  PlusJakartaSans_600SemiBold,
+  PlusJakartaSans_700Bold,
+  PlusJakartaSans_800ExtraBold,
+}
+
 export default function App() {
-  const { scheme } = useTheme()
+  const { scheme, color } = useTheme()
+  // Wait for the fonts so text doesn't jump from the system font; if they
+  // fail to load, carry on with the system font rather than a blank screen.
+  const [fontsLoaded, fontError] = useFonts(FONTS)
+  if (!fontsLoaded && !fontError) {
+    return <View style={{ flex: 1, backgroundColor: color.background }} />
+  }
   return (
     <SafeAreaProvider>
       <AuthProvider>

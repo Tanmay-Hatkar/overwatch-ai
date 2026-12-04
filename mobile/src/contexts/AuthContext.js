@@ -94,6 +94,14 @@ export function AuthProvider({ children }) {
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 
+/**
+ * The auth state, or null outside an <AuthProvider>. For chrome that can
+ * show without a signed-in user, like the header's account avatar.
+ */
+export function useOptionalAuth() {
+  return useContext(AuthContext)
+}
+
 export function useAuth() {
   const ctx = useContext(AuthContext)
   if (ctx === null) {

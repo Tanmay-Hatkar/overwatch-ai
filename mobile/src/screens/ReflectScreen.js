@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
-import { View } from 'react-native'
+import { Text, View } from 'react-native'
 import ScreenHeader from '../components/ScreenHeader'
 import SegmentedControl from '../components/SegmentedControl'
 import BriefingScreen from './BriefingScreen'
 import ReflectionScreen from './ReflectionScreen'
 import { dailyNoteFor } from '../lib/focus'
-import { contentMaxWidth, makeStyles, spacing } from '../theme'
+import { contentMaxWidth, makeStyles, spacing, type } from '../theme'
 
 const OPTIONS = [
   { value: 'morning', label: 'Morning', icon: 'partly-sunny-outline' },
@@ -25,7 +25,7 @@ const OPTIONS = [
  *     it is cleared once applied so asking again for the same note works.
  *
  * Returns:
- *   The header, the switch, and the picked note.
+ *   The header, the switch with today's date, and the picked note.
  */
 export default function ReflectScreen({ navigation, route }) {
   const styles = useStyles()
@@ -40,8 +40,13 @@ export default function ReflectScreen({ navigation, route }) {
   return (
     <View style={styles.container}>
       <ScreenHeader title="Reflect" />
-      <View style={styles.switch}>
-        <SegmentedControl options={OPTIONS} value={mode} onChange={setMode} />
+      <View style={styles.switchRow}>
+        <View style={styles.switch}>
+          <SegmentedControl options={OPTIONS} value={mode} onChange={setMode} />
+        </View>
+        <Text style={styles.date} numberOfLines={1}>
+          {new Date().toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}
+        </Text>
       </View>
       {mode === 'morning' ? <BriefingScreen navigation={navigation} /> : <ReflectionScreen navigation={navigation} />}
     </View>
@@ -50,5 +55,18 @@ export default function ReflectScreen({ navigation, route }) {
 
 const useStyles = makeStyles(({ color }) => ({
   container: { flex: 1, backgroundColor: color.background },
-  switch: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xs, width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.xs,
+    width: '100%',
+    maxWidth: contentMaxWidth,
+    alignSelf: 'center',
+  },
+  switch: { width: 230 },
+  date: { ...type.label, color: color.textSecondary, flexShrink: 1, textAlign: 'right' },
 }))

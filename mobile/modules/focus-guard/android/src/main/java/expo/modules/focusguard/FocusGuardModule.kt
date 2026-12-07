@@ -1,0 +1,133 @@
+package expo.modules.focusguard
+
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
+import android.provider.Settings
+import android.text.TextUtils
+import expo.modules.kotlin.exception.CodedException
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+
+private class MissingContextException :
+    CodedException("Android context is unavailable — module not attached to an activity")
+
+/**
+ * FocusGuardModule — the JS bridge for the Android distraction guard
+ * (ADR-0034).
+ *
+ * JS -> native: hand over the cached plan (setPlan / clearPlan), switch the
+ * guard on after in-app consent (setEnabled), check and open the system
+ * Accessibility settings, list launchable apps for the picker, and drain
+ * answered nudges.
+ * Native -> JS: the "nudgeAnswered" event (no payload) tells a live bridge
+ * to drain the queue; the queue is the single source of answers, so an
+ * answer is never delivered twice.
+ */
+class FocusGuardModule : Module() {
+
+    private val answeredReceiver = object : BroadcastReceiver() {
+        override fun onReceive(receiverContext: Context, intent: Intent) {
+            sendEvent("nudgeAnswered", emptyMap<String, Any>())
+        }
+    }
+
+    override fun definition() = ModuleDefinition {
+        Name("FocusGuard")
+
+        Events("nudgeAnswered")
+
+        OnCreate {
+            val context = appContext.reactContext ?: return@OnCreate
+            val filter = IntentFilter(FocusConstants.ACTION_NUDGE_ANSWERED)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.registerReceiver(answeredReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                context.registerReceiver(answeredReceiver, filter)
+            }
+        }
+
+        OnDestroy {
+            try {
+                appContext.reactContext?.unregisterReceiver(answeredReceiver)
+            } catch (e: Exception) {
+                // not registered / already torn down — fine
+            }
+        }
+
+        /** Replace the cached plan the service evaluates (JSON from focusGuard.js). */
+        AsyncFunction("setPlan") { planJson: String ->
+            val context = appContext.reactContext ?: throw MissingContextException()
+            FocusGuardStore.writePlan(context, FocusPlanCodec.decode(planJson))
+        }
+
+        AsyncFunction("clearPlan") {
+            val context = appContext.reactContext ?: throw MissingContextException()
+            FocusGuardStore.clearPlan(context)
+        }
+
+        /** The in-app switch: true only after the user accepted the disclosure. */
+        AsyncFunction("setEnabled") { enabled: Boolean ->
+            val context = appContext.reactContext ?: throw MissingContextException()
+            FocusGuardStore.setEnabled(context, enabled)
+        }
+
+        /** Whether the user has turned the service on in Android's Accessibility settings. */
+        AsyncFunction("isServiceEnabled") {
+            val context = appContext.reactContext ?: return@AsyncFunction false
+            isAccessibilityServiceOn(context)
+        }
+
+        AsyncFunction("openAccessibilitySettings") {
+            val context = appContext.reactContext ?: throw MissingContextException()
+            val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        }
+
+        /** Launchable apps (package + label) for the distracting-apps picker, Overwatch excluded. */
+        AsyncFunction("listLaunchableApps") {
+            val context = appContext.reactContext ?: return@AsyncFunction emptyList<Map<String, Any>>()
+            launchableApps(context)
+        }
+
+        /** Answered nudges waiting to be posted to POST /focus/events (read and cleared). */
+        AsyncFunction("drainAnsweredNudges") {
+            val context = appContext.reactContext ?: return@AsyncFunction emptyList<Map<String, Any>>()
+            FocusGuardStore.drainOutcomes(context)
+        }
+    }
+
+    private fun isAccessibilityServiceOn(context: Context): Boolean {
+        return try {
+            val enabled = Settings.Secure.getString(
+                context.contentResolver,
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            ) ?: return false
+            val ours = ComponentName(context, FocusGuardService::class.java)
+            val splitter = TextUtils.SimpleStringSplitter(':').apply { setString(enabled) }
+            splitter.any { ComponentName.unflattenFromString(it) == ours }
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private fun launchableApps(context: Context): List<Map<String, Any>> {
+        return try {
+            val pm = context.packageManager
+            val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            pm.queryIntentActivities(launcher, 0)
+                .map { it.activityInfo }
+                .filter { it.packageName != context.packageName }
+                .distinctBy { it.packageName }
+                .map { info -> info.packageName to info.loadLabel(pm).toString() }
+                .sortedBy { (_, label) -> label.lowercase() }
+                .map { (pkg, label) -> mapOf("packageName" to pkg, "label" to label) }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+}

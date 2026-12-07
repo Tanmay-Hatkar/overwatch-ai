@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Distraction guard nudge (ADR-0034). Plain Views, like the ring alarm:
+     the block's reminder phrase plus Go now / Move it / 5 min. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:gravity="center"
+    android:padding="32dp"
+    android:background="#09090B">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/focus_guard_label"
+        android:textAllCaps="true"
+        android:letterSpacing="0.1"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:textColor="#F97316"
+        android:paddingBottom="16dp" />
+
+    <TextView
+        android:id="@+id/nudgePhrase"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textSize="26sp"
+        android:textStyle="bold"
+        android:textColor="#FAFAFA"
+        android:gravity="center"
+        android:paddingBottom="12dp"
+        tools:text="You said you'd start interview prep at 2:30" />
+
+    <TextView
+        android:id="@+id/nudgeUntil"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textSize="15sp"
+        android:textColor="#A1A1AA"
+        android:gravity="center"
+        android:paddingBottom="48dp"
+        tools:text="Planned until 3:30 PM" />
+
+    <Button
+        android:id="@+id/nudgeGoNow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="12dp"
+        android:text="@string/focus_guard_go_now" />
+
+    <Button
+        android:id="@+id/nudgeMove"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="12dp"
+        android:text="@string/focus_guard_move" />
+
+    <Button
+        android:id="@+id/nudgeSnooze"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/focus_guard_snooze" />
+
+</LinearLayout>

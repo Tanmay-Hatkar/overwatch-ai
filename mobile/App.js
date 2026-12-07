@@ -17,6 +17,7 @@ import AppTabs from './src/navigation/AppTabs'
 import PreviewBanner from './src/components/PreviewBanner'
 import { ensureNotificationPermission, initNotificationActions } from './src/lib/notifications'
 import { initRingActionListener } from './src/lib/ringAlarm'
+import { initFocusGuard } from './src/lib/focusGuard'
 import { makeStyles, themes, useTheme } from './src/theme'
 
 /**
@@ -56,9 +57,11 @@ function Root() {
       unsubscribe = unsub
     })
     const unsubscribeRing = initRingActionListener()
+    const unsubscribeFocus = initFocusGuard()
     return () => {
       unsubscribe?.()
       unsubscribeRing?.()
+      unsubscribeFocus?.()
     }
   }, [user])
 

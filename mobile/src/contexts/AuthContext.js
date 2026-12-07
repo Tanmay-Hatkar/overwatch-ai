@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { getCurrentUser, logout as apiLogout, startGoogleLogin } from '../api'
+import { clearFocusPlan } from '../lib/focusGuard'
 import { canUsePreview, isPreviewActive, startPreview, stopPreview } from '../preview/previewMode'
 import { previewBackend } from '../preview/previewBackend'
 
@@ -57,6 +58,7 @@ export function AuthProvider({ children }) {
     } catch {
       // ignore — still clear local state even if the backend call fails
     }
+    await clearFocusPlan()
     setUser(null)
   }, [])
 

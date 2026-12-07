@@ -7,6 +7,8 @@ import TodayScreen from '../screens/TodayScreen'
 import ChatScreen from '../screens/ChatScreen'
 import GoalsScreen from '../screens/GoalsScreen'
 import ReflectScreen from '../screens/ReflectScreen'
+import FocusDisclosureScreen from '../screens/FocusDisclosureScreen'
+import FocusGuardScreen from '../screens/FocusGuardScreen'
 import { contentMaxWidth, font, makeStyles, radius, spacing, useTheme, weight } from '../theme'
 
 const Tab = createBottomTabNavigator()
@@ -18,6 +20,13 @@ export const TABS = [
   ['Chat', 'chatbubble-outline', 'chatbubble', ChatScreen],
   ['Goals', 'flag-outline', 'flag', GoalsScreen],
   ['Reflect', 'journal-outline', 'journal', ReflectScreen],
+]
+// Routes reached from a screen rather than the bar: the distraction guard's
+// disclosure and app picker (ADR-0034). The bar hides while one is open, and
+// back returns to the first tab, Today, where they are opened from.
+const HIDDEN = [
+  ['FocusDisclosure', FocusDisclosureScreen],
+  ['FocusGuard', FocusGuardScreen],
 ]
 const ICONS = Object.fromEntries(TABS.map(([name, icon, iconFocused]) => [name, { icon, iconFocused }]))
 
@@ -41,6 +50,9 @@ export default function AppTabs() {
       {TABS.map(([name, , , component]) => (
         <Tab.Screen key={name} name={name} component={component} />
       ))}
+      {HIDDEN.map(([name, component]) => (
+        <Tab.Screen key={name} name={name} component={component} />
+      ))}
     </Tab.Navigator>
   )
 }
@@ -54,12 +66,13 @@ function TabBar({ state, navigation }) {
   const { color } = useTheme()
   const insets = useSafeAreaInsets()
   const keyboardUp = useKeyboardUp()
-  if (keyboardUp) return null
+  if (keyboardUp || !ICONS[state.routes[state.index].name]) return null
 
   return (
     <View style={[styles.bar, { paddingBottom: insets.bottom + spacing.sm }]} accessibilityRole="tablist">
       <View style={styles.row}>
         {state.routes.map((route, index) => {
+          if (!ICONS[route.name]) return null
           const focused = state.index === index
           const { icon, iconFocused } = ICONS[route.name]
           function onPress() {

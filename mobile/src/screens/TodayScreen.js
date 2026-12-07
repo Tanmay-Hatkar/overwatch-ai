@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
 import { useFocusEffect } from '@react-navigation/native'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
@@ -15,6 +15,13 @@ import { formatDuration } from '../lib/duration'
 import { useNow } from '../lib/useNow'
 import { syncCommitmentReminders } from '../lib/notifications'
 import { reconcileRingAlarms } from '../lib/ringAlarm'
+import {
+  clearMoveRequest,
+  hasConsent,
+  isFocusGuardSupported,
+  subscribeMoveRequests,
+  syncFocusPlan,
+} from '../lib/focusGuard'
 import TodoItem from '../components/TodoItem'
 import SwipeRow from '../components/SwipeRow'
 import TimelineBlock, { NowLine } from '../components/TimelineBlock'
@@ -66,6 +73,7 @@ export default function TodayScreen({ navigation }) {
   const [modalVisible, setModalVisible] = useState(false)
   const [editing, setEditing] = useState(null) // commitment being edited, or null for "new"
   const [pendingDelete, setPendingDelete] = useState(null) // commitment awaiting delete confirmation
+  const [moveRequest, setMoveRequest] = useState(null) // block id from the nudge's "Move it"
 
   const load = useCallback(async () => {
     try {
@@ -75,6 +83,7 @@ export default function TodayScreen({ navigation }) {
       // in the list now -- best-effort, never blocks the UI on failure.
       syncCommitmentReminders(data)
       reconcileRingAlarms(data)
+      syncFocusPlan()
     } catch (err) {
       Alert.alert('Could not load todos', err.message || 'Try again.')
     } finally {
@@ -90,6 +99,32 @@ export default function TodayScreen({ navigation }) {
       load()
     }, [load]),
   )
+
+  // "Move it" on the distraction nudge (ADR-0034): come back to Today and
+  // open that block's edit sheet so the user can pick a new time.
+  useEffect(
+    () =>
+      subscribeMoveRequests((blockId) => {
+        setMoveRequest(blockId)
+        navigation.navigate('Today')
+      }),
+    [navigation],
+  )
+
+  useEffect(() => {
+    if (!moveRequest || loading) return
+    clearMoveRequest()
+    setMoveRequest(null)
+    const block = commitments.find((c) => c.id === moveRequest)
+    if (block) {
+      setEditing(block)
+      setModalVisible(true)
+    }
+  }, [moveRequest, loading, commitments])
+
+  async function openFocusGuard() {
+    navigation.navigate((await hasConsent()) ? 'FocusGuard' : 'FocusDisclosure')
+  }
 
   async function handleRefresh() {
     setRefreshing(true)
@@ -204,7 +239,14 @@ export default function TodayScreen({ navigation }) {
       <ScreenHeader
         eyebrow={today}
         title={`${greetingFor(now)}${firstName ? `, ${firstName}` : ''}`}
-        right={<IconButton icon="help-circle-outline" label="How it works" tone="plain" size={24} onPress={onboarding.replay} />}
+        right={
+          <>
+            {isFocusGuardSupported() && (
+              <IconButton icon="shield-checkmark-outline" label="Distraction guard" tone="plain" size={24} onPress={openFocusGuard} />
+            )}
+            <IconButton icon="help-circle-outline" label="How it works" tone="plain" size={24} onPress={onboarding.replay} />
+          </>
+        }
       />
 
       <ScrollView

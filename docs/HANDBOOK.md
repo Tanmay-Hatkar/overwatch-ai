@@ -56,7 +56,9 @@ After that, you're not just "familiar" — you can confidently add a feature.
        │           └─ LoginScreen      (Google sign-in via system browser)      │
        │                                                                        │
        │   On-device: expo-notifications (reminders + stale check-in),          │
-       │   modules/ring-alarm (full-screen escalation), modules/widget          │
+       │   modules/ring-alarm (full-screen escalation), modules/widget,         │
+       │   modules/focus-guard (distraction nudge during focus blocks;          │
+       │                        FocusDisclosure + FocusGuard screens; ADR-0034) │
        └───────────────────────────────────┬────────────────────────────────────┘
                                            │
                      HTTPS/JSON  (REST, Authorization: Bearer <jwt>)
@@ -234,6 +236,10 @@ cd backend && pytest
 
 # Mobile (Jest + ESLint, same as CI)
 cd mobile && npm test && npm run lint
+
+# Focus guard Kotlin rules on a plain JVM (needs kotlinc + java on PATH and a
+# dir with junit.jar, hamcrest.jar, json.jar; see the CI job for versions)
+mobile/modules/focus-guard/scripts/test-jvm.sh <libs-dir>
 ```
 
 ---

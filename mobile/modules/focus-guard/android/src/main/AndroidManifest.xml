@@ -1,0 +1,41 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Distraction guard (ADR-0034). Merged into the consuming app's
+         manifest by the standard AGP library manifest merger. -->
+
+    <!-- The distracting-apps picker lists launchable apps only (no
+         QUERY_ALL_PACKAGES). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+    <application>
+        <!-- Exported only so the system can bind it; BIND_ACCESSIBILITY_SERVICE
+             means nothing but the OS can. What it may see is limited by
+             res/xml/focus_guard_service.xml. -->
+        <service
+            android:name="expo.modules.focusguard.FocusGuardService"
+            android:label="@string/focus_guard_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/focus_guard_service" />
+        </service>
+
+        <!-- Own task, so Back returns to whatever was underneath rather than
+             bringing the whole Overwatch task forward. -->
+        <activity
+            android:name="expo.modules.focusguard.NudgeActivity"
+            android:theme="@style/FocusNudgeTheme"
+            android:taskAffinity="expo.modules.focusguard.nudge"
+            android:launchMode="singleTask"
+            android:excludeFromRecents="true"
+            android:exported="false" />
+    </application>
+</manifest>

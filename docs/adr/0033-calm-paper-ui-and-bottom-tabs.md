@@ -237,9 +237,11 @@ capture bar's "Tell me what you'll do", and no screen subtitles.
 - **Briefing as a fifth tab.** Rejected: five tabs crowd a phone, and the
   brief and reflection are the same kind of thing, a short note at either
   end of the day.
-- **A hand-rolled tab bar.** Rejected: `@react-navigation/bottom-tabs`
+- **A hand-rolled tab navigator.** Rejected: `@react-navigation/bottom-tabs`
   is the standard companion to the navigation library already used, and
-  it handles safe areas, keyboard hiding and web.
+  it handles routing, focus events and web. Only the bar itself is our
+  own (round 3), because the default bar clipped the pill labels; it
+  does its own safe-area padding and hides while the keyboard is up.
 - **Drop the capture bar now that Chat is a tab.** Rejected: ADR-0025
   made capture the main action on Today, and one tap from the home screen
   matters more than the extra space.

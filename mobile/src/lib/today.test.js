@@ -2,6 +2,7 @@ import { describe, it, expect } from '@jest/globals'
 import {
   blockPhase,
   blockSpan,
+  daySummary,
   minutesLeft,
   nowMarkerIndex,
   pickNowNext,
@@ -237,5 +238,27 @@ describe('todaySections', () => {
 
   it('is empty when there is nothing', () => {
     expect(todaySections(planToday([], NOW))).toEqual([])
+  })
+})
+
+describe('daySummary', () => {
+  it('counts done blocks on today\'s timeline and the planned length of the guarded ones', () => {
+    const plan = planToday(
+      [
+        c('run', { status: 'done', due_at: at(7), duration_minutes: 30 }),
+        c('deep', { status: 'done', due_at: at(9), duration_minutes: 90, focus: true }),
+        c('gym', { due_at: at(18), duration_minutes: 60, focus: true }),
+        // Not on today's timeline: an untimed todo and yesterday's done block.
+        c('stamps', { status: 'done' }),
+        c('old', { status: 'done', due_at: at(9, 0, -1), duration_minutes: 45, focus: true }),
+      ],
+      NOW,
+    )
+    // 2 of the 3 timeline blocks are done; only 'deep' is guarded (90 min).
+    expect(daySummary(plan)).toEqual({ done: 2, total: 3, focusedMinutes: 90 })
+  })
+
+  it('is null when nothing is on today\'s timeline', () => {
+    expect(daySummary(planToday([c('stamps')], NOW))).toBeNull()
   })
 })

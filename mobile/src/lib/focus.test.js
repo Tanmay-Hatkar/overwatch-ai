@@ -1,4 +1,4 @@
-import { firstNameOf, greetingFor, relativeTime } from './focus'
+import { dailyNoteFor, firstNameOf, greetingFor, relativeTime } from './focus'
 
 const NOW = new Date('2026-10-09T20:00:00')
 
@@ -38,5 +38,19 @@ describe('firstNameOf', () => {
   })
   it('returns empty string with no user', () => {
     expect(firstNameOf(null)).toBe('')
+  })
+})
+
+describe('dailyNoteFor', () => {
+  const at = (h) => new Date(2026, 9, 9, h, 0)
+  it.each([
+    [3, 'evening'],
+    [5, 'morning'],
+    [9, 'morning'],
+    [14, 'morning'],
+    [15, 'evening'],
+    [22, 'evening'],
+  ])('%i:00 → %s', (h, expected) => {
+    expect(dailyNoteFor(at(h))).toBe(expected)
   })
 })

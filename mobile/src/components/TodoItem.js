@@ -1,27 +1,33 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
-import { color, font, radius, spacing } from '../theme'
+import { font, makeStyles, radius, spacing, type, useTheme, weight } from '../theme'
 import { formatDuration } from '../lib/duration'
 
 /**
- * Single commitment row: checkbox, text, and a quiet meta line (time,
- * length, guard, reminder lead, repeat). Tap the row to edit; delete lives
+ * Single commitment row: checkbox, text, and a quiet meta line (time and
+ * length as text; guard, reminder lead and repeat as labelled icons, so no
+ * word repeats on every row — ADR-0033). Tap the row to edit; delete lives
  * in the edit sheet rather than as an always-visible × on every row, so a
  * stray tap can't open a destructive dialog.
  *
- * A commitment whose time has passed reads "from earlier" in warm amber,
+ * A commitment whose time has passed reads "from earlier" in a warm grey,
  * not "overdue" in alarm red (PRD §5 principle 3: recall, never judgment).
  *
  * `phase` is set only for rows on the Today timeline ('past' | 'now' |
  * 'later', from lib/today.js), whose time column already shows the start
  * and end: the row then drops the clock time and the length from its meta
- * line, says "from earlier" only once the block has fully slipped by, and
- * highlights the block in progress.
+ * line and says "from earlier" only once the block has fully slipped by.
+ * On the timeline the row also takes a `timeChip` (the block's times, from
+ * TimelineBlock) above the title, with the guard/reminder/repeat icons on
+ * its right, and the block in progress gets a soft tint with an orange
+ * edge (ADR-0033, Stitch "bold hero").
  */
-export default function TodoItem({ commitment, onToggle, onPress, phase = null }) {
+export default function TodoItem({ commitment, onToggle, onPress, phase = null, timeChip = null }) {
+  const styles = useStyles()
+  const { color } = useTheme()
   const isDone = commitment.status === 'done'
   const onTimeline = phase !== null
-  const active = phase === 'now' && !isDone
+  const isNow = onTimeline && phase === 'now' && !isDone
   const dueInfo = formatDueAt(commitment.due_at, isDone)
   const isEarlier = !isDone && (onTimeline ? phase === 'past' : !!dueInfo?.earlier)
   const dueLabel = onTimeline ? (isEarlier ? 'from earlier' : null) : dueInfo?.label
@@ -29,35 +35,56 @@ export default function TodoItem({ commitment, onToggle, onPress, phase = null }
   const isGuarded = !!commitment.focus && !!commitment.due_at
   const hasRecurrence = !!commitment.recurrence && commitment.recurrence !== 'none'
   const hasLead = commitment.reminder_lead_minutes > 0
-  const hasMeta = !!dueLabel || hasLength || isGuarded || hasLead || hasRecurrence
+  const hasIcons = isGuarded || hasLead || hasRecurrence
+  const hasMeta = !!dueLabel || hasLength || (!timeChip && hasIcons)
+  const iconColor = isNow ? color.accentText : color.textMuted
+
+  const icons = (
+    <>
+      {isGuarded && (
+        <Ionicons name="shield-checkmark-outline" size={14} color={iconColor} accessibilityLabel="Guarded block" />
+      )}
+      {hasLead && (
+        <Ionicons
+          name="notifications-outline"
+          size={14}
+          color={iconColor}
+          accessibilityLabel={`Reminder ${formatLead(commitment.reminder_lead_minutes)}`}
+        />
+      )}
+      {hasRecurrence && (
+        <Ionicons name="repeat" size={14} color={iconColor} accessibilityLabel={`Repeats ${commitment.recurrence}`} />
+      )}
+    </>
+  )
 
   return (
     <Pressable
       onPress={() => onPress(commitment)}
       accessibilityRole="button"
       accessibilityLabel={`Edit ${commitment.text}`}
-      style={({ pressed }) => [
-        styles.row,
-        isDone && styles.rowDone,
-        isEarlier && styles.rowEarlier,
-        active && styles.rowActive,
-        pressed && styles.rowPressed,
-      ]}
+      style={({ pressed }) => [styles.row, isNow && styles.rowNow, pressed && styles.rowPressed]}
     >
       <Pressable
         onPress={() => onToggle(commitment)}
         hitSlop={10}
-        style={styles.checkbox}
+        style={[styles.checkbox, !!timeChip && styles.checkboxWithChip]}
         accessibilityRole="checkbox"
         accessibilityState={{ checked: isDone }}
         accessibilityLabel={isDone ? `Mark ${commitment.text} not done` : `Mark ${commitment.text} done`}
       >
         <View style={[styles.checkboxInner, isDone && styles.checkboxChecked]}>
-          {isDone && <Ionicons name="checkmark" size={14} color={color.onAccent} />}
+          {isDone && <Ionicons name="checkmark" size={15} color={color.background} />}
         </View>
       </Pressable>
 
-      <View style={styles.textCol}>
+      <View style={[styles.textCol, isDone && styles.faded]}>
+        {!!timeChip && (
+          <View style={styles.chipRow}>
+            {timeChip}
+            {hasIcons && <View style={styles.icons}>{icons}</View>}
+          </View>
+        )}
         <Text style={[styles.text, isDone && styles.textDone]} numberOfLines={2}>
           {commitment.text}
         </Text>
@@ -68,24 +95,7 @@ export default function TodoItem({ commitment, onToggle, onPress, phase = null }
               <Text style={[styles.dueLabel, isEarlier && styles.dueLabelEarlier]}>{dueLabel}</Text>
             )}
             {hasLength && <Text style={styles.metaText}>{formatDuration(commitment.duration_minutes)}</Text>}
-            {isGuarded && (
-              <View style={styles.metaItem} accessibilityLabel="Guarded block">
-                <Ionicons name="shield-checkmark" size={11} color={color.accent} />
-                <Text style={styles.guardText}>Guarded</Text>
-              </View>
-            )}
-            {hasLead && (
-              <View style={styles.metaItem}>
-                <Ionicons name="notifications-outline" size={11} color={color.textMuted} />
-                <Text style={styles.metaText}>{formatLead(commitment.reminder_lead_minutes)}</Text>
-              </View>
-            )}
-            {hasRecurrence && (
-              <View style={styles.metaItem}>
-                <Ionicons name="repeat" size={12} color={color.textMuted} />
-                <Text style={styles.metaText}>{commitment.recurrence}</Text>
-              </View>
-            )}
+            {!timeChip && icons}
           </View>
         )}
       </View>
@@ -118,48 +128,50 @@ function shortDay(date) {
   return date.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color }) => ({
   row: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md + 2,
-    backgroundColor: color.surface,
-    borderWidth: 1,
-    borderColor: color.border,
-    borderRadius: radius.lg,
-    marginBottom: spacing.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.md,
+    borderRadius: radius.md,
   },
-  rowPressed: { backgroundColor: color.surfaceRaised },
-  rowDone: { opacity: 0.5 },
-  rowEarlier: { borderColor: color.earlierBorder, backgroundColor: color.earlierTint },
-  rowActive: { borderColor: color.focusBorder, backgroundColor: color.focusTint },
+  rowNow: {
+    backgroundColor: color.background,
+    borderLeftWidth: 4,
+    borderLeftColor: color.accent,
+    paddingLeft: spacing.md,
+  },
+  rowPressed: { backgroundColor: color.surfaceMuted },
+  faded: { opacity: 0.6 },
   checkbox: { paddingTop: 1 },
+  // Lines the box up with the title under the time chip.
+  checkboxWithChip: { paddingTop: 30 },
   checkboxInner: {
     width: 22,
     height: 22,
-    borderRadius: radius.pill,
-    borderWidth: 1.5,
+    borderRadius: 7,
+    borderWidth: 2,
     borderColor: color.borderStrong,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  checkboxChecked: { backgroundColor: color.accent, borderColor: color.accent },
+  checkboxChecked: { backgroundColor: color.textPrimary, borderColor: color.textPrimary },
   textCol: { flex: 1 },
-  text: { color: color.textPrimary, fontSize: font.lg, lineHeight: 21 },
-  textDone: { textDecorationLine: 'line-through', color: color.textSecondary },
+  chipRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, marginBottom: spacing.xs + 2 },
+  icons: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  text: { ...type.rowTitle, color: color.textPrimary },
+  textDone: { textDecorationLine: 'line-through', color: color.textMuted },
   metaRow: {
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
-    columnGap: spacing.md,
+    columnGap: spacing.sm + 2,
     rowGap: spacing.xs,
-    marginTop: spacing.xs + 2,
+    marginTop: spacing.xxs,
   },
-  dueLabel: { fontSize: font.sm, color: color.textMuted },
-  dueLabelEarlier: { color: color.earlier, fontWeight: '600' },
-  metaItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  metaText: { fontSize: font.sm, color: color.textMuted },
-  guardText: { fontSize: font.sm, color: color.accent, fontWeight: '600' },
-})
+  dueLabel: { fontSize: font.sm, color: color.textMuted, ...weight('500') },
+  dueLabelEarlier: { color: color.earlier, ...weight('600') },
+  metaText: { fontSize: font.sm, color: color.textMuted, ...weight('500') },
+}))

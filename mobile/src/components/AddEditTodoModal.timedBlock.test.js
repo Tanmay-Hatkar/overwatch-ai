@@ -87,7 +87,8 @@ describe('AddEditTodoModal (timed blocks)', () => {
     const screen = await renderModal({ initial: TIMED, onSave })
 
     await fireEvent.changeText(screen.getByLabelText('Duration in minutes'), '5000')
-    await fireEvent(screen.getAllByRole('switch')[0], 'valueChange', false)
+    // "Anytime" takes the due time off.
+    await fireEvent.press(screen.getByLabelText('Anytime'))
     await fireEvent.press(screen.getByText('Save'))
 
     expect(onSave).toHaveBeenCalledWith(

@@ -68,6 +68,23 @@ describe('mergeReceipts', () => {
     expect(merged[2].receipt.undoState).toBe('done')
   })
 
+  it('keeps a receipt off an older reply with the same text', () => {
+    const local = [
+      { id: 'old', role: 'assistant', content: 'Got it.' },
+      { id: 'u1', role: 'user', content: 'gym at 7' },
+      { id: 'new', role: 'assistant', content: 'Got it.', receipt: receipt('Added: Gym') },
+    ]
+    const server = [
+      { id: 's1', role: 'assistant', content: 'Got it.' },
+      { id: 's2', role: 'user', content: 'gym at 7' },
+      { id: 's3', role: 'assistant', content: 'Got it.' },
+      { id: 's4', role: 'assistant', content: 'Still on for the gym?' },
+    ]
+    const merged = mergeReceipts(server, local)
+    expect(merged.map((t) => t.receipt?.title)).toEqual([undefined, undefined, 'Added: Gym', undefined])
+    expect(merged.map((t) => t.id)).toEqual(['old', 's2', 'new', 's4'])
+  })
+
   it('drops a receipt whose reply is no longer in the history', () => {
     const local = [{ role: 'assistant', content: 'Got it.', receipt: receipt('Added: Gym') }]
     const server = [{ role: 'assistant', content: 'Something else.' }]

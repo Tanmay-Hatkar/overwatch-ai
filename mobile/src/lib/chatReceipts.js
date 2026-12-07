@@ -68,25 +68,31 @@ export function receiptFor(result, now = new Date()) {
 
 /**
  * Carry this session's receipts (and their Undo state) onto a freshly
- * loaded history, whose server turns have no receipt data. Receipts are
- * matched to assistant turns by content, in order.
+ * loaded history, whose server turns have no receipt data. Every local
+ * assistant turn is matched to a server assistant turn with the same
+ * content, newest first, so a reply repeated earlier in the history (or
+ * a turn the server added since) can't take another reply's receipt.
+ * Matched turns keep their local id, so an Undo in flight still lands.
  *
  * Args:
  *   serverTurns: the reloaded turns, oldest first.
  *   localTurns: the turns shown before the reload, oldest first.
  *
  * Returns:
- *   serverTurns, with `receipt` set on each matched assistant turn.
+ *   serverTurns, with matched assistant turns given the local id and
+ *   receipt.
  */
 export function mergeReceipts(serverTurns, localTurns) {
   const merged = [...serverTurns]
-  let cursor = 0
-  for (const local of localTurns) {
-    if (local.role !== 'assistant' || !local.receipt) continue
-    const at = merged.findIndex((t, i) => i >= cursor && t.role === 'assistant' && t.content === local.content)
+  let cursor = merged.length
+  for (let l = localTurns.length - 1; l >= 0; l -= 1) {
+    const local = localTurns[l]
+    if (local.role !== 'assistant') continue
+    let at = cursor - 1
+    while (at >= 0 && !(merged[at].role === 'assistant' && merged[at].content === local.content)) at -= 1
     if (at === -1) continue
-    merged[at] = { ...merged[at], receipt: local.receipt }
-    cursor = at + 1
+    merged[at] = { ...merged[at], id: local.id, ...(local.receipt ? { receipt: local.receipt } : {}) }
+    cursor = at
   }
   return merged
 }

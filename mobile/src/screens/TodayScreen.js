@@ -5,6 +5,7 @@ import { Ionicons } from '@react-native-vector-icons/ionicons'
 import {
   createCommitment,
   deleteCommitment,
+  getTodayCalendarEvents,
   listCommitments,
   updateCommitment,
 } from '../api'
@@ -24,7 +25,7 @@ import {
 } from '../lib/focusGuard'
 import TodoItem from '../components/TodoItem'
 import SwipeRow from '../components/SwipeRow'
-import TimelineBlock, { NowLine } from '../components/TimelineBlock'
+import TimelineBlock, { AllDayEvent, NowLine, TimelineEvent } from '../components/TimelineBlock'
 import NowNextCard from '../components/NowNextCard'
 import AddEditTodoModal from '../components/AddEditTodoModal'
 import ConfirmModal from '../components/ConfirmModal'
@@ -46,12 +47,13 @@ const DAILY_NOTE_SHORTCUT = {
  *
  * Top to bottom: the Now/Next card (the block in progress, or the next
  * one), a one-line "x of y done" summary of today's plan, today's
- * timeline of timed blocks, untimed todos for today, then what's carried
+ * timeline of timed blocks with read-only Google Calendar events
+ * interleaved (ADR-0031), untimed todos for today, then what's carried
  * over from earlier days, what's coming up, and what's done — each
  * section on a card of its own (ADR-0033, Stitch "bold hero"). Bucketing,
  * Now/Next selection and the summary are pure (lib/today.js); this screen
- * only fetches, renders, and wires actions. Any row can be swiped right
- * to mark it done.
+ * only fetches, renders, and wires actions. Any of the user's own rows
+ * can be swiped right to mark it done; calendar events are read-only.
  *
  * Carried-over items read "from earlier" in a quiet warm grey, never "overdue" in red
  * (ADR-0025, PRD §5 principle 3). Weekly goals, chat and the daily notes
@@ -68,6 +70,7 @@ export default function TodayScreen({ navigation }) {
   const onboarding = useOnboarding()
   const now = useNow()
   const [commitments, setCommitments] = useState([])
+  const [events, setEvents] = useState([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [modalVisible, setModalVisible] = useState(false)
@@ -75,7 +78,18 @@ export default function TodayScreen({ navigation }) {
   const [pendingDelete, setPendingDelete] = useState(null) // commitment awaiting delete confirmation
   const [moveRequest, setMoveRequest] = useState(null) // block id from the nudge's "Move it"
 
+  // Calendar events are context, not the plan: a failure (offline, Google
+  // down) just leaves them off the timeline, with no alert.
+  const loadEvents = useCallback(async () => {
+    try {
+      setEvents((await getTodayCalendarEvents()) ?? [])
+    } catch {
+      setEvents([])
+    }
+  }, [])
+
   const load = useCallback(async () => {
+    loadEvents()
     try {
       const data = await listCommitments()
       setCommitments(data)
@@ -90,7 +104,7 @@ export default function TodayScreen({ navigation }) {
       setLoading(false)
       setRefreshing(false)
     }
-  }, [])
+  }, [loadEvents])
 
   // Refetch every time this screen regains focus, not just on mount --
   // commitments created via ChatScreen need to show up on the way back.
@@ -195,7 +209,7 @@ export default function TodayScreen({ navigation }) {
     }
   }
 
-  const plan = useMemo(() => planToday(commitments, now), [commitments, now])
+  const plan = useMemo(() => planToday(commitments, now, events), [commitments, now, events])
   const sections = useMemo(() => todaySections(plan), [plan])
   const summary = daySummary(plan)
   const focus = pickNowNext(commitments, now)
@@ -213,18 +227,12 @@ export default function TodayScreen({ navigation }) {
   }
 
   function renderRow(item, index, section) {
+    const edges = { isFirst: index === 0, isLast: index === section.data.length - 1 }
     if (item.kind === 'now-line') return <NowLine key={item.key} now={now} />
+    if (item.kind === 'event') return <TimelineEvent key={item.key} entry={item.entry} {...edges} />
+    if (item.kind === 'all-day') return <AllDayEvent key={item.key} event={item.event} {...edges} />
     if (item.kind === 'block') {
-      return (
-        <TimelineBlock
-          key={item.key}
-          block={item.block}
-          onToggle={handleToggle}
-          onPress={openEdit}
-          isFirst={index === 0}
-          isLast={index === section.data.length - 1}
-        />
-      )
+      return <TimelineBlock key={item.key} block={item.block} onToggle={handleToggle} onPress={openEdit} {...edges} />
     }
     const { commitment } = item
     return (
@@ -245,6 +253,7 @@ export default function TodayScreen({ navigation }) {
               <IconButton icon="shield-checkmark-outline" label="Distraction guard" tone="plain" size={24} onPress={openFocusGuard} />
             )}
             <IconButton icon="help-circle-outline" label="How it works" tone="plain" size={24} onPress={onboarding.replay} />
+            <IconButton icon="settings-outline" label="Settings" tone="plain" size={24} onPress={() => navigation.navigate('Settings')} />
           </>
         }
       />

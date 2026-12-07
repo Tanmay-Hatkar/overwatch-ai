@@ -18,7 +18,7 @@ Mobile app (React Native + Expo)  ↔  FastAPI backend  ↔  SQLite
    ring alarm, widget,             External services:
    focus guard (ADR-0034)
                                    - LLM providers (OpenAI / Groq / Ollama)
-                                   - Google Calendar API (read-only, dormant)
+                                   - Google Calendar API (read-only, ADR-0031)
 ```
 
 `mobile/` is the only client (ADR-0024). It authenticates with a bearer
@@ -218,9 +218,26 @@ Considerations to address there:
 
 _To be filled in slice 2 (first integration slice)._
 
-Read-only, background context only (ADR-0022). The browser-based connect
-flow was removed with the web client (ADR-0024); stored per-user tokens and
-the providers remain, so a mobile connect flow can plug in later. Provider pattern (`CalendarProvider` abstract base) so additional providers (Outlook, Apple) can be added later without touching core logic.
+Read-only (`calendar.readonly`). Connected from the mobile app's Settings
+screen (ADR-0031), bound to the device with PKCE (S256): the app keeps a
+fresh `code_verifier` and sends its `code_challenge` to
+`POST /calendar/connect/google/start` (bearer), which returns Google's
+consent URL with that challenge and a signed `state` — a 10-minute JWT
+naming the user, under its own audience so it can't double as a session
+token. The app opens it in the system browser;
+`GET /calendar/connect/google/callback` only deep-links the code and state
+back to `overwatch://calendar?code=…&state=…` (or `?calendar_error=<code>`).
+The app finishes with `POST /calendar/connect/google/complete` (bearer,
+`{code, state, code_verifier}`): the state must name the bearer user, the
+code is exchanged with the verifier, and the per-user token is stored in
+`google_calendar_tokens` (ADR-0011).
+`POST /calendar/disconnect` revokes the token at Google and deletes the row.
+
+`GET /calendar/today?timezone=` returns the events on the user's local day
+(`CalendarConnectionService` picks the provider; `CalendarService.list_local_day`
+filters to local midnight-to-midnight, all-day events by date). The Today
+screen interleaves timed events with blocks on its timeline, styled apart
+(blue, dashed, no checkbox) and kept out of the Now/Next card. Provider pattern (`CalendarProvider` abstract base) so additional providers (Outlook, Apple) can be added later without touching core logic.
 
 ## 7. Deployment
 

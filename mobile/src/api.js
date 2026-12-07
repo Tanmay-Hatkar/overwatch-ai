@@ -11,6 +11,7 @@
 import Constants from 'expo-constants'
 import { getStoredToken, setStoredToken, clearStoredToken } from './lib/auth'
 import { googleLogin } from './lib/googleLogin'
+import { connectGoogleCalendar } from './lib/googleCalendar'
 import { getDeviceTimezone } from './lib/timezone'
 import { isPreviewActive } from './preview/previewMode'
 import { previewBackend } from './preview/previewBackend'
@@ -54,6 +55,7 @@ async function apiFetch(path, options = {}) {
         }
         const err = new Error(`HTTP ${response.status}: ${response.statusText}`)
         err.status = response.status
+        err.detail = await errorDetail(response)
         throw err
       }
       if (response.status === 204) return null
@@ -66,6 +68,16 @@ async function apiFetch(path, options = {}) {
     }
   }
   throw lastErr
+}
+
+// FastAPI's {detail: "<code>"} for a failed request, when it's a plain string.
+async function errorDetail(response) {
+  try {
+    const body = await response.json()
+    return typeof body?.detail === 'string' ? body.detail : null
+  } catch {
+    return null
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -226,6 +238,43 @@ export async function getEveningReflection({ forceRegenerate = false, timezone =
   if (timezone) params.set('timezone', timezone)
   const qs = params.toString()
   return apiFetch(`/reflections/today${qs ? `?${qs}` : ''}`)
+}
+
+// ---------------------------------------------------------------------------
+// Google Calendar (read-only, ADR-0031)
+// ---------------------------------------------------------------------------
+
+/** Today's events on the device's clock, for the Today timeline. */
+export async function getTodayCalendarEvents(timezone = getDeviceTimezone()) {
+  return apiFetch(`/calendar/today${tzQuery(timezone)}`)
+}
+
+/** { connected: boolean } — has the user linked Google Calendar? */
+export async function getCalendarConnection() {
+  return apiFetch('/calendar/connection')
+}
+
+/** { auth_url } — Google's consent URL for this user and PKCE challenge. */
+export async function startCalendarConnect(codeChallenge) {
+  return apiFetch('/calendar/connect/google/start', {
+    method: 'POST',
+    body: JSON.stringify({ code_challenge: codeChallenge }),
+  })
+}
+
+/** Finish the connect on this device: { code, state, code_verifier }. */
+export async function completeCalendarConnect(body) {
+  return apiFetch('/calendar/connect/google/complete', { method: 'POST', body: JSON.stringify(body) })
+}
+
+/** Open the system browser and link Google Calendar; resolves when linked. */
+export async function connectCalendar() {
+  return connectGoogleCalendar(startCalendarConnect, completeCalendarConnect)
+}
+
+/** Revoke and forget the stored calendar token. */
+export async function disconnectCalendar() {
+  return apiFetch('/calendar/disconnect', { method: 'POST' })
 }
 
 // ---------------------------------------------------------------------------

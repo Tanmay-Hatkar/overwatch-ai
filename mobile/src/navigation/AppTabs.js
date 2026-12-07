@@ -9,6 +9,7 @@ import GoalsScreen from '../screens/GoalsScreen'
 import ReflectScreen from '../screens/ReflectScreen'
 import FocusDisclosureScreen from '../screens/FocusDisclosureScreen'
 import FocusGuardScreen from '../screens/FocusGuardScreen'
+import SettingsScreen from '../screens/SettingsScreen'
 import { contentMaxWidth, font, makeStyles, radius, spacing, useTheme, weight } from '../theme'
 
 const Tab = createBottomTabNavigator()
@@ -22,11 +23,12 @@ export const TABS = [
   ['Reflect', 'journal-outline', 'journal', ReflectScreen],
 ]
 // Routes reached from a screen rather than the bar: the distraction guard's
-// disclosure and app picker (ADR-0034). The bar hides while one is open, and
+// disclosure and app picker (ADR-0034), and Settings (ADR-0031). The bar hides while one is open, and
 // back returns to the first tab, Today, where they are opened from.
 const HIDDEN = [
   ['FocusDisclosure', FocusDisclosureScreen],
   ['FocusGuard', FocusGuardScreen],
+  ['Settings', SettingsScreen],
 ]
 const ICONS = Object.fromEntries(TABS.map(([name, icon, iconFocused]) => [name, { icon, iconFocused }]))
 

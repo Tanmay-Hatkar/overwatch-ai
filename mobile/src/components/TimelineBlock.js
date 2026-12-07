@@ -1,8 +1,9 @@
 import { Text, View } from 'react-native'
+import { Ionicons } from '@react-native-vector-icons/ionicons'
 import { clockTime } from '../lib/today'
 import TodoItem from './TodoItem'
 import SwipeRow from './SwipeRow'
-import { font, makeStyles, radius, spacing, type, weight } from '../theme'
+import { font, makeStyles, radius, spacing, type, useTheme, weight } from '../theme'
 
 /**
  * One row of the Today timeline (ADR-0028, restyled in ADR-0033 after the
@@ -67,8 +68,82 @@ function Marker({ phase, isDone }) {
 }
 
 /**
- * The "now" line drawn between blocks when nothing is in progress.
+/**
+ * A read-only Google Calendar event on the timeline (ADR-0031). Same rail as
+ * a block so the day reads as one line, but visibly not the user's own plan:
+ * a square blue marker instead of a round dot, a dashed blue card with a
+ * calendar glyph instead of a checkbox, and no tap or swipe action — it's
+ * edited in Google Calendar, not here.
  *
+ * Props:
+ *   entry   — a planToday() timeline entry: { event, start, end, phase }
+ *   isFirst — first row of the timeline (no rail above the marker)
+ *   isLast  — last row of the timeline (no rail below the marker)
+ */
+export function TimelineEvent({ entry, isFirst = false, isLast = false }) {
+  const { event, start, end, phase } = entry
+  const times = end ? `${clockTime(start)} – ${clockTime(end)}` : clockTime(start)
+  const label = `Calendar event: ${event.title}, ${clockTime(start)}${end ? ` to ${clockTime(end)}` : ''}`
+  return (
+    <EventRow event={event} when={times} label={label} phase={phase} isFirst={isFirst} isLast={isLast} />
+  )
+}
+
+/**
+ * An all-day calendar event, listed at the top of the timeline.
+ *
+ * Props:
+ *   event   — a calendar event with all_day: true
+ *   isFirst — first row of the timeline (no rail above the marker)
+ *   isLast  — last row of the timeline (no rail below the marker)
+ */
+export function AllDayEvent({ event, isFirst = false, isLast = false }) {
+  return (
+    <EventRow
+      event={event}
+      when="All day"
+      label={`All-day calendar event: ${event.title}`}
+      phase="all-day"
+      isFirst={isFirst}
+      isLast={isLast}
+    />
+  )
+}
+
+function EventRow({ event, when, label, phase, isFirst, isLast }) {
+  const styles = useStyles()
+  const { color } = useTheme()
+  const active = phase === 'now'
+  const past = phase === 'past'
+  return (
+    <View style={styles.row} accessible accessibilityLabel={label}>
+      <View style={styles.rail}>
+        <View style={[styles.lineTop, isFirst && styles.lineHidden]} />
+        <View style={[styles.eventMarker, active && styles.eventMarkerActive]} />
+        <View style={[styles.line, isLast && styles.lineHidden]} />
+      </View>
+      <View style={styles.item}>
+        <View style={[styles.eventCard, active && styles.eventCardActive, past && styles.eventCardPast]}>
+          <Ionicons name="calendar-outline" size={16} color={color.calendar} style={styles.eventIcon} />
+          <View style={styles.eventText}>
+            <Text style={styles.eventWhen}>{when}</Text>
+            <Text style={styles.eventTitle} numberOfLines={2}>
+              {event.title}
+            </Text>
+            {!!event.location && (
+              <Text style={styles.eventMeta} numberOfLines={1}>
+                {event.location}
+              </Text>
+            )}
+          </View>
+        </View>
+      </View>
+    </View>
+  )
+}
+
+/**
+ * The "now" line drawn between blocks when nothing is in progress. *
  * Props:
  *   now — Date shown on the line
  */
@@ -111,8 +186,7 @@ const useStyles = makeStyles(({ color }) => ({
     paddingHorizontal: spacing.sm + 1,
     paddingVertical: 3,
     borderRadius: radius.pill,
-    backgroundColor: color.surfaceMuted,
-  },
+    backgroundColor: color.surfaceMuted,  },
   chipNow: { backgroundColor: color.accent },
   chipText: { ...type.label, color: color.textSecondary },
   chipTextNow: { color: color.onAccent, ...weight('700') },
@@ -122,4 +196,32 @@ const useStyles = makeStyles(({ color }) => ({
   nowDot: { width: 10, height: 10, borderRadius: radius.pill, backgroundColor: color.accent },
   nowLine: { flex: 1, height: 2, borderRadius: radius.pill, backgroundColor: color.accent, opacity: 0.5 },
   nowText: { color: color.textPrimary, fontSize: font.xs, ...weight('700') },
+  eventMarker: {
+    width: MARKER - 2,
+    height: MARKER - 2,
+    marginTop: 1,
+    borderRadius: 2,
+    backgroundColor: color.calendar,
+  },
+  eventMarkerActive: { transform: [{ scale: 1.25 }] },
+  eventCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    backgroundColor: color.calendarTint,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: color.calendarBorder,
+    borderRadius: radius.lg,
+    marginBottom: spacing.sm,
+  },
+  eventCardActive: { borderStyle: 'solid', borderColor: color.calendar },
+  eventCardPast: { opacity: 0.6 },
+  eventIcon: { marginTop: 2 },
+  eventText: { flex: 1 },
+  eventWhen: { ...type.label, color: color.calendar },
+  eventTitle: { color: color.textPrimary, fontSize: font.lg, lineHeight: 21, ...weight('600'), marginTop: 2 },
+  eventMeta: { color: color.textSecondary, fontSize: font.sm, marginTop: 2 },
 }))

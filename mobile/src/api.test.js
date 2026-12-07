@@ -42,6 +42,8 @@ import {
   addFocusTarget,
   deleteFocusTarget,
   postFocusEvent,
+  startCalendarConnect,
+  completeCalendarConnect,
 } from './api'
 
 function mockFetchOnce(body, { status = 200 } = {}) {
@@ -217,5 +219,27 @@ describe('api.js — focus rules (ADR-0029)', () => {
     await expect(postFocusEvent({ block_id: 'b1', outcome: 'moved', occurred_at: 'x' })).rejects.toMatchObject({
       status: 404,
     })
+  })
+})
+
+describe('api.js — calendar connect (ADR-0031)', () => {
+  beforeEach(() => jest.clearAllMocks())
+
+  it('startCalendarConnect sends the PKCE challenge', async () => {
+    mockFetchOnce({ auth_url: 'https://accounts.google.com/x' })
+    await startCalendarConnect('E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM')
+    const [url, options] = global.fetch.mock.calls[0]
+    expect(url).toBe('https://api.test/calendar/connect/google/start')
+    expect(JSON.parse(options.body)).toEqual({ code_challenge: 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM' })
+  })
+
+  it('completeCalendarConnect surfaces the server\'s error code', async () => {
+    mockFetchOnce({ detail: 'state_invalid' }, { status: 400 })
+    const body = { code: 'c', state: 's', code_verifier: 'v'.repeat(43) }
+    await expect(completeCalendarConnect(body)).rejects.toMatchObject({ status: 400, detail: 'state_invalid' })
+    const [url, options] = global.fetch.mock.calls[0]
+    expect(url).toBe('https://api.test/calendar/connect/google/complete')
+    expect(options.headers.Authorization).toBe('Bearer test-token')
+    expect(JSON.parse(options.body)).toEqual(body)
   })
 })

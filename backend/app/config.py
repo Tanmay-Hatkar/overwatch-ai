@@ -152,6 +152,18 @@ class Settings(BaseSettings):
     )
 
     # =========================================================================
+    # Google Calendar connect from the mobile app (ADR-0031)
+    # =========================================================================
+    # The signed `state` handed to Google names the user who started the
+    # connect. It expires quickly: the consent screen is a few taps.
+    calendar_connect_state_ttl_minutes: int = Field(
+        default=10, description="Lifetime of the signed calendar-connect OAuth state"
+    )
+    google_http_timeout_seconds: int = Field(
+        default=10, description="Timeout for calls to Google's OAuth token/revoke endpoints"
+    )
+
+    # =========================================================================
     # Loader config
     # =========================================================================
     # env_file: load from backend/.env (relative to where uvicorn runs)

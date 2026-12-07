@@ -48,11 +48,14 @@ After that, you're not just "familiar" — you can confidently add a feature.
        │                                                                        │
        │   App.js ─┬─ AppTabs (bottom tab bar, ADR-0033):                       │
        │           │   ├─ TodayScreen   (Now/Next card, today's timeline of     │
-       │           │   │                 timed blocks, untimed todos; ADR-0028) │
+       │           │   │                 timed blocks + calendar events,        │
+       │           │   │                 untimed todos; ADR-0028, ADR-0031)     │
        │           │   ├─ ChatScreen    (the conversational surface: capture,   │
        │           │   │                 edit, clarify chips, stale check-ins)  │
        │           │   ├─ GoalsScreen   (weekly rate goals)                     │
-       │           │   └─ ReflectScreen (BriefingScreen / ReflectionScreen)     │
+       │           │   ├─ ReflectScreen (BriefingScreen / ReflectionScreen)     │
+       │           │   └─ SettingsScreen (hidden route from Today: Google       │
+       │           │                      Calendar connect, sign out; ADR-0031) │
        │           └─ LoginScreen      (Google sign-in via system browser)      │
        │                                                                        │
        │   On-device: expo-notifications (reminders + stale check-in),          │
@@ -85,7 +88,7 @@ After that, you're not just "familiar" — you can confidently add a feature.
        └────────┬──────────────────────┬───────────────────────┬────────────────┘
                 │                      │                       │
         SQLite (data/overwatch.db)  Ollama/Groq/OpenAI    Google Calendar API
-                                    (LLM fallback chain)   (read-only, dormant)
+                                    (LLM fallback chain)   (read-only, ADR-0031)
 ```
 
 The web SPA and its Capacitor wrapper were removed in ADR-0024 (tag

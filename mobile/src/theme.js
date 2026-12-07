@@ -62,6 +62,12 @@ const light = {
   dangerSoft: '#FCE8E6',
   onDanger: '#FFFDF9',
 
+  // Read-only Google Calendar events on the Today timeline (ADR-0031): a
+  // cool blue so they never read as the user's own (orange) blocks.
+  calendar: '#1D4ED8',
+  calendarBorder: '#BFD3F5',
+  calendarTint: '#EBF1FB',
+
   thumbOff: '#FFFDF9',
   backdrop: 'rgba(28, 25, 23, 0.45)',
 }
@@ -98,6 +104,11 @@ const dark = {
   danger: '#F87171',
   dangerSoft: '#3A1D1D',
   onDanger: '#121212',
+
+  // Read-only Google Calendar events (ADR-0031)
+  calendar: '#60A5FA',
+  calendarBorder: '#1E3A5F',
+  calendarTint: '#17202B',
 
   thumbOff: '#E7E2DA',
   backdrop: 'rgba(0, 0, 0, 0.6)',

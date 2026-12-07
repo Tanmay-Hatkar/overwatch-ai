@@ -106,7 +106,7 @@ Full details in [`CONTRIBUTING.md`](CONTRIBUTING.md).
 - **Client:** React Native + Expo (`mobile/`) — the only client (ADR-0024)
 - **Database:** SQLite (Railway volume in production, local file in dev)
 - **LLM providers:** OpenAI (primary), Groq (fallback), Ollama (local fallback)
-- **External APIs:** Google Calendar (read-only, dormant)
+- **External APIs:** Google Calendar (read-only, connected from the app; ADR-0031)
 - **Testing:** pytest + pytest-mock (backend), Jest + React Native Testing Library (mobile)
 - **Linting/formatting:** ruff (Python), ESLint (mobile)
 

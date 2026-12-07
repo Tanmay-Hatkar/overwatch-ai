@@ -124,8 +124,8 @@ app.include_router(briefings.router)
 # Reflections — evening LLM-generated look-back with cache
 app.include_router(reflections.router)
 
-# Calendar — events from the configured CalendarProvider
-# (auto-detected: token.json present → Google, else Mock)
+# Calendar — today's events per user + Google Calendar connect from the
+# mobile app (signed OAuth state, deep-link back; ADR-0031)
 app.include_router(calendar.router)
 
 # Chat — conversational entry point. POST /chat handles message + history.

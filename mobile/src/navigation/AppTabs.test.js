@@ -19,6 +19,7 @@ jest.mock('../screens/GoalsScreen', () => mockScreen('goals screen'))
 jest.mock('../screens/ReflectScreen', () => mockScreen('reflect screen'))
 jest.mock('../screens/FocusDisclosureScreen', () => mockScreen('disclosure screen'))
 jest.mock('../screens/FocusGuardScreen', () => mockScreen('guard screen'))
+jest.mock('../screens/SettingsScreen', () => mockScreen('settings screen'))
 
 import AppTabs from './AppTabs'
 

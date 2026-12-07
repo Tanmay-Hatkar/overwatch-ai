@@ -87,8 +87,9 @@ and wrong tone for someone already struggling).
 
 - Not a calendar — Google Calendar exists, we read from it (see ADR-0022:
   the UI briefly grew a full calendar grid on the home screen; it was
-  removed to keep this line true. Calendar is background context for the
-  morning briefing, not a screen.)
+  removed to keep this line true). Today's events appear read-only on the
+  Today timeline as context for planning the day (ADR-0031) — never a
+  calendar grid, never edited here.
 - Not a to-do app — those exist too
 - Not Motion / Reclaim — built for executives at peak productivity, wrong audience
 - Not Habitica — streaks are tyranny
@@ -125,6 +126,9 @@ where it's deliberately headed next, not the original MVP guess.
 - Commitment capture + surgical, exactly-timed follow-up
 - A "Today" home screen for planning the day (ADR-0028): a Now/Next card,
   today's timeline of timed blocks (ADR-0027), and the untimed todos
+- Google Calendar connect from the app (Settings), with today's events
+  shown read-only on the Today timeline next to the user's blocks, so the
+  day is planned around fixed meetings (ADR-0031)
 - Morning brief, evening reflection — the daily bookending ritual
 - Rate-goal tracking with agency-preserving renegotiation — shipped as
   weekly goals (ADR-0026): chat or one-tap +1 logging, Monday reset, and a
@@ -142,15 +146,15 @@ where it's deliberately headed next, not the original MVP guess.
 
 ### Out of scope for v1
 
-- **Calendar as a visible screen.** Google Calendar is read-only
-  background context for the morning briefing only — never a UI surface
-  again (ADR-0022).
+- **Calendar as a visible screen.** No calendar grid or week view
+  (ADR-0022). Google Calendar is read-only context: today's events on the
+  Today timeline (ADR-0031) and the morning briefing.
 - **List-management ceremony:** groups/sections, manual reschedule-from-list.
   Cut as friction that doesn't serve the core loop (ADR-0023).
 - **Completion stats / streaks.** Built, then deliberately removed — direct
   contradiction of principle #3 ("no streak tyranny," §5) if ever shipped
   (ADR-0023).
-- Multiple calendar providers (Outlook, Apple) — moot while calendar has no UI
+- Multiple calendar providers (Outlook, Apple) — one read-only Google calendar is enough for planning today
 - A full desktop app or web client (web client removed, ADR-0024; the
   browser build is only a read-only sample-data preview, ADR-0030). The
   one laptop-side exception is a Chrome/Edge browser extension for

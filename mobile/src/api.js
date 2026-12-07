@@ -12,6 +12,8 @@ import Constants from 'expo-constants'
 import { getStoredToken, setStoredToken, clearStoredToken } from './lib/auth'
 import { googleLogin } from './lib/googleLogin'
 import { getDeviceTimezone } from './lib/timezone'
+import { isPreviewActive } from './preview/previewMode'
+import { previewBackend } from './preview/previewBackend'
 
 // EXPO_PUBLIC_API_BASE_URL (inlined by Expo at bundle time) overrides the
 // app.json value, e.g. to point a dev build or web preview at a local backend.
@@ -23,6 +25,9 @@ export function apiBase() {
 }
 
 async function apiFetch(path, options = {}) {
+  // Web preview (ADR-0030): answer from sample data, never the network.
+  if (isPreviewActive()) return previewBackend.handle(path, options)
+
   const token = await getStoredToken()
   const authHeader = token ? { Authorization: `Bearer ${token}` } : {}
 

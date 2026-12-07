@@ -39,6 +39,23 @@ export function greetingFor(now = new Date()) {
   return 'Good evening'
 }
 
+// From this hour on, the day's note is the evening reflection rather than
+// the morning brief (ADR-0033).
+export const EVENING_NOTE_HOUR = 15
+
+/**
+ * Which daily note fits the time of day: the morning brief until mid
+ * afternoon, the evening reflection after. Picks the Reflect tab's
+ * default and the shortcut on Today.
+ *
+ * @param {Date} now
+ * @returns {'morning' | 'evening'}
+ */
+export function dailyNoteFor(now = new Date()) {
+  const h = now.getHours()
+  return h >= 5 && h < EVENING_NOTE_HOUR ? 'morning' : 'evening'
+}
+
 /**
  * First name for the greeting, from the user's display name (falling back
  * to the email's local part). Returns '' when there's nothing usable.

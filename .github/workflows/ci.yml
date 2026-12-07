@@ -83,7 +83,7 @@ jobs:
     runs-on: ubuntu-latest
 
     # Pure-Kotlin rules (FocusRules, NudgePolicy, FocusPlanCodec) on a plain
-    # JVM — no Android SDK or Gradle build needed (ADR-0030).
+    # JVM — no Android SDK or Gradle build needed (ADR-0034).
     env:
       KOTLIN_VERSION: '2.1.20'
       LIBS_DIR: ${{ github.workspace }}/.jvm-libs

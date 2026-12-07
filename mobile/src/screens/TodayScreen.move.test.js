@@ -1,6 +1,6 @@
 /**
  * TodayScreen.move.test.js — "Move it" on the distraction nudge
- * (ADR-0030) lands on Today with that block's edit sheet open, so the
+ * (ADR-0034) lands on Today with that block's edit sheet open, so the
  * user can pick a new time. One scenario per file; see TodayScreen.test.js.
  */
 import { describe, it, expect, jest } from '@jest/globals'
@@ -14,11 +14,17 @@ jest.mock('../api', () => ({
   deleteCommitment: jest.fn(),
   getFocusToday: jest.fn(),
 }))
-jest.mock('../contexts/AuthContext', () => ({
-  useAuth: () => ({ user: { name: 'Ada Lovelace', email: 'ada@example.com' }, logout: () => {} }),
-}))
+jest.mock('../contexts/AuthContext', () => {
+  const auth = { user: { name: 'Ada Lovelace', email: 'ada@example.com' }, logout: () => {} }
+  // The header's account avatar reads the same state (ADR-0033).
+  return { useAuth: () => auth, useOptionalAuth: () => auth }
+})
 jest.mock('../lib/notifications', () => ({ syncCommitmentReminders: () => {} }))
 jest.mock('../lib/ringAlarm', () => ({ reconcileRingAlarms: () => {} }))
+jest.mock('../onboarding/onboardingStore', () => ({
+  hasSeenOnboarding: () => Promise.resolve(true),
+  markOnboardingSeen: () => Promise.resolve(),
+}))
 
 import { listCommitments } from '../api'
 import { requestMove } from '../lib/focusGuard'

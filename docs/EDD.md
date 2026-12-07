@@ -16,7 +16,7 @@ For individual decisions (WHEN and WHY each choice was made), see [`adr/`](adr/)
 Mobile app (React Native + Expo)  ↔  FastAPI backend  ↔  SQLite
    on-device: notifications,              ↓
    ring alarm, widget,             External services:
-   focus guard (ADR-0030)
+   focus guard (ADR-0034)
                                    - LLM providers (OpenAI / Groq / Ollama)
                                    - Google Calendar API (read-only, dormant)
 ```
@@ -27,7 +27,27 @@ JWT obtained via Google sign-in in the system browser, deep-linked back as
 notification are scheduled **on the device**; the server's only background
 job is the StaleCheckScheduler, which records the one-time check-in as a
 conversation turn. See `HANDBOOK.md` §3–4 for the component map and a
-request walkthrough.
+request walkthrough. A browser build of the same app is deployed by Vercel
+as a read-only sample-data preview; it never calls the backend (ADR-0030,
+§7).
+
+On first launch on a device (app or preview), Today shows a short,
+skippable walkthrough of the core loop; a "How it works" button replays it.
+Whether it was seen is a device-local flag (SecureStore on Android,
+`localStorage` on web) in `mobile/src/onboarding/` (ADR-0032).
+
+The app's screens sit in a bottom tab bar: Today, Chat, Goals and Reflect,
+where Reflect holds the morning brief and the evening reflection behind a
+Morning/Evening switch (`mobile/src/navigation/AppTabs.js`). Colours, type,
+spacing, radii and shadows come only from `mobile/src/theme.js`, which holds
+a light and a dark palette (black, orange and white) and follows the
+device's light/dark setting: components read colours with `useTheme()` and
+build styles with `makeStyles()`. Text is set in Plus Jakarta Sans, loaded in
+`App.js` one file per weight; styles pick a weight with `...weight('700')`
+rather than `fontWeight`, since Android chooses a custom font's weight by
+family name. The shared pieces (button, icon button, header with the account
+avatar, bottom sheet, segmented control, progress ring, swipe-to-complete
+row, empty state) live in `mobile/src/components/` (ADR-0033).
 
 ## 2. Layered architecture
 
@@ -121,7 +141,7 @@ guarded block runs (`[start, end)`) and a target covers the observation.
 `FocusRepository` (SQL only) + `CommitmentRepository` → `FocusService`
 (cap, duplicate check, today's plan, event ownership) → `routes/focus.py`.
 
-### Android distraction guard (ADR-0030)
+### Android distraction guard (ADR-0034)
 
 `mobile/modules/focus-guard` (Kotlin Expo module) is the phone side of the
 focus rules. Nothing about which apps the user opens leaves the device.
@@ -143,7 +163,9 @@ focus rules. Nothing about which apps the user opens leaves the device.
 - Screens: `FocusDisclosureScreen` (standalone prominent disclosure and
   affirmative consent, versioned) gates enabling the service;
   `FocusGuardScreen` picks distracting apps (`POST/DELETE /focus/targets`
-  with `kind=android_package`).
+  with `kind=android_package`). Both are hidden routes of the bottom
+  tab navigator (no tab, bar hidden while open), opened from the shield
+  icon in Today's header on Android; back returns to Today.
 
 ## 4. API design
 
@@ -205,6 +227,15 @@ the providers remain, so a mobile connect flow can plug in later. Provider patte
 Backend on Railway with a SQLite volume (see `DEPLOYMENT.md`). The mobile
 app is built with Expo (`expo run:android` / EAS) and points at the backend
 via `expo.extra.apiBaseUrl` in `mobile/app.json`.
+
+The same app is also exported as a static web site
+(`npm run build:web` → `mobile/dist/`) and deployed by Vercel, with the
+project's Root Directory set to `mobile` and the build configured in
+`mobile/vercel.json`. Every PR gets a preview URL. The web build is a read-only
+preview (ADR-0030): its login screen offers "Explore the preview", and while
+that runs `apiFetch` answers from an in-memory `PreviewBackend`
+(`mobile/src/preview/`) instead of the network. It never signs in or reaches
+the backend.
 
 ## 8. Logging & observability
 

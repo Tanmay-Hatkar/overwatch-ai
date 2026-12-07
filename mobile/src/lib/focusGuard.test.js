@@ -1,6 +1,6 @@
 /**
  * focusGuard.test.js — the JS bridge to the native distraction guard
- * (ADR-0030): consent, plan hand-over, distracting-app targets, and
+ * (ADR-0034): consent, plan hand-over, distracting-app targets, and
  * posting answered nudges as outcome-only events. The native module and
  * the API client are mocked; Platform is forced to Android because
  * jest-expo defaults to iOS and the guard is Android-only.

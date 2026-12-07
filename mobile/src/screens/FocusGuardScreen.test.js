@@ -1,5 +1,5 @@
 /**
- * FocusGuardScreen.test.js — picking distracting apps (ADR-0030): the
+ * FocusGuardScreen.test.js — picking distracting apps (ADR-0034): the
  * installed apps are listed with switches, a switch writes an
  * android_package target and re-syncs the native plan, and the service
  * status points at Android's Accessibility settings until it's on.
@@ -48,7 +48,7 @@ const TARGETS = [
 ]
 
 async function renderScreen() {
-  const navigation = { goBack: jest.fn(), replace: jest.fn() }
+  const navigation = { goBack: jest.fn(), navigate: jest.fn() }
   const screen = await render(
     <NavigationContainer>
       <FocusGuardScreen navigation={navigation} />
@@ -112,7 +112,7 @@ describe('FocusGuardScreen', () => {
   it('without consent, hands over to the disclosure', async () => {
     hasConsent.mockResolvedValueOnce(false)
     const { navigation } = await renderScreen()
-    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('FocusDisclosure'))
+    await waitFor(() => expect(navigation.navigate).toHaveBeenCalledWith('FocusDisclosure'))
     expect(listLaunchableApps).not.toHaveBeenCalled()
   })
 })

@@ -1,14 +1,15 @@
 import { useState } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
 import ScreenHeader from '../components/ScreenHeader'
+import IconButton from '../components/IconButton'
 import { grantConsent, isFocusGuardSupported } from '../lib/focusGuard'
-import { color, font, radius, spacing } from '../theme'
+import { font, makeStyles, radius, spacing, useTheme, weight } from '../theme'
 
 /**
  * The prominent disclosure for the distraction guard's use of the
- * Accessibility Service API (ADR-0030, Google Play's accessibility and
+ * Accessibility Service API (ADR-0034, Google Play's accessibility and
  * prominent-disclosure policies). It stands alone (not bundled with any
  * other permission or the privacy policy), says what is read, how it is
  * used and what is shared, and nothing is switched on until the user taps
@@ -48,7 +49,14 @@ export const DISCLOSURE_POINTS = [
   },
 ]
 
+/** Closes a guard screen; its header has no tab bar to leave by (ADR-0033). */
+export function BackButton({ onPress }) {
+  return <IconButton icon="close" label="Back" tone="plain" size={24} onPress={onPress} />
+}
+
 export default function FocusDisclosureScreen({ navigation }) {
+  const styles = useStyles()
+  const { color } = useTheme()
   const insets = useSafeAreaInsets()
   const [saving, setSaving] = useState(false)
   const supported = isFocusGuardSupported()
@@ -57,12 +65,12 @@ export default function FocusDisclosureScreen({ navigation }) {
     setSaving(true)
     await grantConsent()
     setSaving(false)
-    navigation.replace('FocusGuard')
+    navigation.navigate('FocusGuard')
   }
 
   return (
     <View style={styles.container}>
-      <ScreenHeader title="Distraction guard" icon="shield-checkmark-outline" onBack={() => navigation.goBack()} />
+      <ScreenHeader title="Distraction guard" right={<BackButton onPress={() => navigation.goBack()} />} />
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: spacing.xxl + insets.bottom }]}>
         <Text style={styles.heading} accessibilityRole="header">
           Before you turn it on
@@ -75,7 +83,7 @@ export default function FocusDisclosureScreen({ navigation }) {
         {DISCLOSURE_POINTS.map((p) => (
           <View key={p.title} style={styles.point}>
             <View style={styles.pointIcon}>
-              <Ionicons name={p.icon} size={18} color={color.accent} />
+              <Ionicons name={p.icon} size={18} color={color.accentText} />
             </View>
             <View style={styles.pointText}>
               <Text style={styles.pointTitle}>{p.title}</Text>
@@ -116,10 +124,10 @@ export default function FocusDisclosureScreen({ navigation }) {
   )
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color }) => ({
   container: { flex: 1, backgroundColor: color.background },
   content: { padding: spacing.xl },
-  heading: { color: color.textPrimary, fontSize: font.xxl, fontWeight: '800', letterSpacing: -0.3 },
+  heading: { color: color.textPrimary, fontSize: font.xxl, ...weight('800'), letterSpacing: -0.3 },
   lead: { color: color.textSecondary, fontSize: font.lg, lineHeight: 22, marginTop: spacing.sm, marginBottom: spacing.lg },
   point: {
     flexDirection: 'row',
@@ -135,19 +143,19 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: radius.pill,
-    backgroundColor: color.focusTint,
+    backgroundColor: color.accentSoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
   pointText: { flex: 1 },
-  pointTitle: { color: color.textPrimary, fontSize: font.lg, fontWeight: '700' },
+  pointTitle: { color: color.textPrimary, fontSize: font.lg, ...weight('700') },
   pointBody: { color: color.textSecondary, fontSize: font.md, lineHeight: 20, marginTop: spacing.xs },
   actions: { gap: spacing.sm, marginTop: spacing.xl },
   btn: { paddingVertical: spacing.md + 2, borderRadius: radius.md, alignItems: 'center' },
   pressed: { opacity: 0.75 },
   agreeBtn: { backgroundColor: color.accent },
-  agreeText: { color: color.onAccent, fontSize: font.lg, fontWeight: '700' },
+  agreeText: { color: color.onAccent, fontSize: font.lg, ...weight('700') },
   declineBtn: { backgroundColor: color.surface, borderWidth: 1, borderColor: color.border },
-  declineText: { color: color.textSecondary, fontSize: font.lg, fontWeight: '600' },
+  declineText: { color: color.textSecondary, fontSize: font.lg, ...weight('600') },
   unsupported: { color: color.textMuted, fontSize: font.md, marginTop: spacing.xl, textAlign: 'center' },
-})
+}))

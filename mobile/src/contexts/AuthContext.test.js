@@ -1,5 +1,5 @@
 /**
- * AuthContext.test.js — signing out stops the distraction guard (ADR-0030):
+ * AuthContext.test.js — signing out stops the distraction guard (ADR-0034):
  * the cached focus plan is cleared so the signed-out account's blocks no
  * longer trigger nudges, even when the backend logout call fails.
  */

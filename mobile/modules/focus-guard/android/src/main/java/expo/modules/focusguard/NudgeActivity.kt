@@ -12,7 +12,7 @@ import androidx.appcompat.app.AppCompatActivity
 import java.util.Date
 
 /**
- * Full-screen, plan-aware nudge (ADR-0030), patterned on the ring alarm's
+ * Full-screen, plan-aware nudge (ADR-0034), patterned on the ring alarm's
  * RingActivity but quiet: no sound, no vibration, no lock-screen wake. It
  * only ever opens over a distracting app the user just brought up.
  *

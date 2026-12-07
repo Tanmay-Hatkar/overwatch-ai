@@ -1,5 +1,5 @@
 /**
- * focusGuard.js — the JS side of the Android distraction guard (ADR-0030).
+ * focusGuard.js — the JS side of the Android distraction guard (ADR-0034).
  *
  * The native FocusGuard module (modules/focus-guard) runs an accessibility
  * service that reads only the foreground app's package name and checks it

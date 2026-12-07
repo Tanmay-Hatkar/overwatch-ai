@@ -1,7 +1,7 @@
 package expo.modules.focusguard
 
 /**
- * Shared constants for the distraction guard (ADR-0030).
+ * Shared constants for the distraction guard (ADR-0034).
  *
  * Centralized so the module, the accessibility service, the nudge screen
  * and the stores agree on names and timings without repeating literals.

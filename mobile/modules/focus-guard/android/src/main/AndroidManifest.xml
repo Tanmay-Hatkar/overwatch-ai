@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Distraction guard (ADR-0030). Merged into the consuming app's
+    <!-- Distraction guard (ADR-0034). Merged into the consuming app's
          manifest by the standard AGP library manifest merger. -->
 
     <!-- The distracting-apps picker lists launchable apps only (no

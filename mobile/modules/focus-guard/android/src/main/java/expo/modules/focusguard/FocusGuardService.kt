@@ -5,7 +5,7 @@ import android.content.Intent
 import android.view.accessibility.AccessibilityEvent
 
 /**
- * The distraction guard's accessibility service (ADR-0030).
+ * The distraction guard's accessibility service (ADR-0034).
  *
  * Deliberately narrow, per res/xml/focus_guard_service.xml: it subscribes
  * only to TYPE_WINDOW_STATE_CHANGED, cannot retrieve window content, and

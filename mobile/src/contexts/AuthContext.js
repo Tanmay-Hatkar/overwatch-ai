@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { getCurrentUser, logout as apiLogout, startGoogleLogin } from '../api'
 import { clearFocusPlan } from '../lib/focusGuard'
+import { canUsePreview, isPreviewActive, startPreview, stopPreview } from '../preview/previewMode'
+import { previewBackend } from '../preview/previewBackend'
 
 /**
  * AuthContext — single source of truth for "who is signed in?"
@@ -9,6 +11,10 @@ import { clearFocusPlan } from '../lib/focusGuard'
  * error, login, logout, refresh) so the mental model carries over even
  * though the underlying storage/transport differs (SecureStore + bearer
  * token instead of a cookie).
+ *
+ * On web it also offers the read-only sample-data preview (ADR-0030):
+ * `canPreview` says whether it's offered, `enterPreview()` starts it with
+ * a sample user, `preview` is true while it runs, and `logout()` leaves it.
  */
 
 const AuthContext = createContext(null)
@@ -17,6 +23,7 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  const [preview, setPreview] = useState(false)
 
   const refresh = useCallback(async () => {
     try {
@@ -32,10 +39,20 @@ export function AuthProvider({ children }) {
   }, [])
 
   useEffect(() => {
+    if (canUsePreview()) {
+      setLoading(false)
+      return
+    }
     refresh()
   }, [refresh])
 
   const logout = useCallback(async () => {
+    if (isPreviewActive()) {
+      stopPreview()
+      setPreview(false)
+      setUser(null)
+      return
+    }
     try {
       await apiLogout()
     } catch {
@@ -57,8 +74,34 @@ export function AuthProvider({ children }) {
     }
   }, [refresh])
 
-  const value = { user, loading, error, login, logout, refresh }
+  const enterPreview = useCallback(async () => {
+    setError(null)
+    startPreview()
+    previewBackend.reset()
+    setPreview(true)
+    await refresh()
+  }, [refresh])
+
+  const value = {
+    user,
+    loading,
+    error,
+    login,
+    logout,
+    refresh,
+    preview,
+    canPreview: canUsePreview(),
+    enterPreview,
+  }
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+}
+
+/**
+ * The auth state, or null outside an <AuthProvider>. For chrome that can
+ * show without a signed-in user, like the header's account avatar.
+ */
+export function useOptionalAuth() {
+  return useContext(AuthContext)
 }
 
 export function useAuth() {

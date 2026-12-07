@@ -1,20 +1,17 @@
 import { useEffect, useState } from 'react'
-import {
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  TextInput,
-  View,
-} from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { Platform, Pressable, Switch, Text, TextInput, View } from 'react-native'
 import DateTimePicker from '@react-native-community/datetimepicker'
-import { color, font, radius, spacing } from '../theme'
+import { Ionicons } from '@react-native-vector-icons/ionicons'
+import Sheet from './Sheet'
+import Button from './Button'
+import { font, makeStyles, radius, spacing, type, useTheme, weight } from '../theme'
 import { DURATION_PRESETS, formatDuration, parseDurationInput } from '../lib/duration'
+import { presetTime, WHEN_PRESETS } from '../lib/when'
+import { clockTime } from '../lib/today'
+
+// The date/time picker and the focus guard are native-only; the web preview
+// (ADR-0030) shows a short note in their place instead.
+const IS_WEB = Platform.OS === 'web'
 
 /**
  * Structured create/edit form for a single commitment.
@@ -39,18 +36,27 @@ import { DURATION_PRESETS, formatDuration, parseDurationInput } from '../lib/dur
  * When editing, a Delete action sits below Save/Cancel (`onDelete`) —
  * delete lives here rather than as an × on every list row.
  *
- * Wrapped in KeyboardAvoidingView + a ScrollView so the on-screen keyboard
- * doesn't cover the Save button when the text input is
- * focused — the sheet scrolls instead of being pushed off-screen.
+ * Rendered in the shared bottom Sheet (ADR-0033), which scrolls above the
+ * on-screen keyboard so it never covers the Save button. Laid out after
+ * the Stitch "compact" add-task design: a borderless title, "When?" quick
+ * picks (Anytime, Now, In 1 hr, Tonight, Tomorrow — lib/when.js) with the
+ * exact date and time underneath, length chips, and the guard as a dark
+ * card that says what it will do. Anytime means no due time.
+ *
+ * On web the date/time picker has no implementation, so the date/time
+ * buttons are read-only there (the quick picks still work) and a note says
+ * picking an exact time needs the Android app.
  */
 export default function AddEditTodoModal({ visible, initial, onSave, onCancel, onDelete }) {
+  const styles = useStyles()
+  const { color } = useTheme()
   const [text, setText] = useState('')
   const [hasDueDate, setHasDueDate] = useState(false)
   const [dueAt, setDueAt] = useState(new Date())
   const [pickerMode, setPickerMode] = useState(null) // 'date' | 'time' | null
   const [durationText, setDurationText] = useState('')
   const [focus, setFocus] = useState(false)
-  const insets = useSafeAreaInsets()
+  const [preset, setPreset] = useState(null) // the quick pick in use, if any
 
   useEffect(() => {
     if (!visible) return
@@ -60,14 +66,27 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
       setDueAt(initial.due_at ? new Date(initial.due_at) : new Date())
       setDurationText(initial.duration_minutes ? String(initial.duration_minutes) : '')
       setFocus(!!initial.focus)
+      setPreset(null)
     } else {
       setText('')
       setHasDueDate(false)
       setDueAt(new Date())
       setDurationText('')
       setFocus(false)
+      setPreset(null)
     }
   }, [visible, initial])
+
+  function pickWhen(key) {
+    if (key === 'anytime') {
+      setHasDueDate(false)
+      setPreset(null)
+      return
+    }
+    setHasDueDate(true)
+    setDueAt(presetTime(key, new Date()))
+    setPreset(key)
+  }
 
   function handleSave() {
     const trimmed = text.trim()
@@ -94,251 +113,252 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
       next.setHours(selected.getHours(), selected.getMinutes())
     }
     setDueAt(next)
+    setPreset(null)
   }
 
+  const canSave = !!text.trim() && !durationInvalid
+
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onCancel}>
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <Pressable style={styles.backdrop} onPress={onCancel}>
-          <Pressable style={styles.sheet} onPress={() => {}}>
-            <View style={styles.handle} />
-            <ScrollView
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={{ paddingBottom: spacing.lg + insets.bottom }}
-            >
-              <Text style={styles.title}>{initial ? 'Edit todo' : 'New todo'}</Text>
+    <Sheet visible={visible} title={initial ? 'Edit todo' : 'New todo'} onCancel={onCancel}>
+      <TextInput
+        value={text}
+        onChangeText={setText}
+        placeholder="What do you need to do?"
+        placeholderTextColor={color.textMuted}
+        style={styles.input}
+        autoFocus
+        multiline
+      />
 
-              <TextInput
-                value={text}
-                onChangeText={setText}
-                placeholder="What do you need to do?"
-                placeholderTextColor={color.textMuted}
-                style={styles.input}
-                autoFocus
-                multiline
-              />
+      <Text style={styles.label}>When?</Text>
+      <View style={styles.chips}>
+        {WHEN_PRESETS.map(({ key, label }) => (
+          <Chip
+            key={key}
+            label={label}
+            active={key === 'anytime' ? !hasDueDate : hasDueDate && preset === key}
+            onPress={() => pickWhen(key)}
+          />
+        ))}
+      </View>
 
-              <View style={styles.dueRow}>
-                <Text style={styles.dueLabel}>Due date</Text>
-                <Switch
-                  value={hasDueDate}
-                  onValueChange={setHasDueDate}
-                  trackColor={{ true: color.accentMuted, false: color.border }}
-                  thumbColor={hasDueDate ? color.accent : '#9a9aa2'}
-                />
-              </View>
-
-              {hasDueDate && (
-                <View style={styles.dueButtons}>
-                  <Pressable style={styles.dueBtn} onPress={() => setPickerMode('date')}>
-                    <Text style={styles.dueBtnText}>
-                      {dueAt.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}
-                    </Text>
-                  </Pressable>
-                  <Pressable style={styles.dueBtn} onPress={() => setPickerMode('time')}>
-                    <Text style={styles.dueBtnText}>
-                      {dueAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
-                    </Text>
-                  </Pressable>
-                </View>
-              )}
-
-              {hasDueDate && (
-                <View>
-                  <View style={styles.dueRow}>
-                    <Text style={styles.dueLabel}>Duration</Text>
-                    <View style={styles.durationInputWrap}>
-                      <TextInput
-                        value={durationText}
-                        onChangeText={setDurationText}
-                        placeholder="—"
-                        placeholderTextColor={color.textMuted}
-                        keyboardType="number-pad"
-                        maxLength={4}
-                        style={[styles.durationInput, durationInvalid && styles.durationInputInvalid]}
-                        accessibilityLabel="Duration in minutes"
-                      />
-                      <Text style={styles.durationUnit}>min</Text>
-                    </View>
-                  </View>
-                  <View style={styles.durationChips}>
-                    {DURATION_PRESETS.map((minutes) => {
-                      const active = durationMinutes === minutes
-                      return (
-                        <Pressable
-                          key={minutes}
-                          style={[styles.chip, active && styles.chipActive]}
-                          onPress={() => setDurationText(active ? '' : String(minutes))}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Duration ${formatDuration(minutes)}`}
-                        >
-                          <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                            {formatDuration(minutes)}
-                          </Text>
-                        </Pressable>
-                      )
-                    })}
-                  </View>
-                  {durationInvalid && (
-                    <Text style={styles.hint}>Use whole minutes, up to 1440 (a day).</Text>
-                  )}
-                  <View style={styles.dueRow}>
-                    <Text style={styles.dueLabel}>Guard this block</Text>
-                    <Switch
-                      value={focus}
-                      onValueChange={setFocus}
-                      trackColor={{ true: color.accentMuted, false: color.border }}
-                      thumbColor={focus ? color.accent : '#9a9aa2'}
-                      accessibilityLabel="Guard this block"
-                    />
-                  </View>
-                </View>
-              )}
-
-              {pickerMode && (
-                <DateTimePicker
-                  value={dueAt}
-                  mode={pickerMode}
-                  is24Hour={false}
-                  display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-                  onChange={onPickerChange}
-                />
-              )}
-
-              <View style={styles.actions}>
-                <Pressable
-                  style={({ pressed }) => [styles.actionBtn, styles.cancelBtn, pressed && styles.pressed]}
-                  onPress={onCancel}
-                >
-                  <Text style={styles.cancelText}>Cancel</Text>
-                </Pressable>
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.actionBtn,
-                    styles.saveBtn,
-                    (!text.trim() || durationInvalid) && styles.saveBtnDisabled,
-                    pressed && text.trim() && styles.pressed,
-                  ]}
-                  onPress={handleSave}
-                  disabled={!text.trim() || durationInvalid}
-                >
-                  <Text style={styles.saveText}>Save</Text>
-                </Pressable>
-              </View>
-
-              {initial && onDelete && (
-                <Pressable
-                  style={({ pressed }) => [styles.deleteBtn, pressed && styles.pressed]}
-                  onPress={() => onDelete(initial)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Delete ${initial.text}`}
-                >
-                  <Text style={styles.deleteText}>Delete todo</Text>
-                </Pressable>
-              )}
-            </ScrollView>
+      {hasDueDate && (
+        <View style={styles.dueButtons}>
+          <Pressable
+            style={({ pressed }) => [styles.dueBtn, pressed && styles.dueBtnPressed]}
+            onPress={() => setPickerMode('date')}
+            disabled={IS_WEB}
+            accessibilityRole="button"
+            accessibilityLabel="Pick the date"
+          >
+            <Ionicons name="calendar-outline" size={16} color={color.textSecondary} />
+            <Text style={styles.dueBtnText}>
+              {dueAt.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}
+            </Text>
           </Pressable>
-        </Pressable>
-      </KeyboardAvoidingView>
-    </Modal>
+          <Pressable
+            style={({ pressed }) => [styles.dueBtn, pressed && styles.dueBtnPressed]}
+            onPress={() => setPickerMode('time')}
+            disabled={IS_WEB}
+            accessibilityRole="button"
+            accessibilityLabel="Pick the time"
+          >
+            <Ionicons name="time-outline" size={16} color={color.textSecondary} />
+            <Text style={styles.dueBtnText}>{clockTime(dueAt)}</Text>
+          </Pressable>
+        </View>
+      )}
+      {hasDueDate && IS_WEB && <Text style={styles.note}>Picking an exact date and time is in the Android app.</Text>}
+
+      {hasDueDate && (
+        <>
+          <View style={styles.labelRow}>
+            <Text style={[styles.label, styles.labelInRow]}>Duration</Text>
+            <View style={styles.durationInputWrap}>
+              <TextInput
+                value={durationText}
+                onChangeText={setDurationText}
+                placeholder="—"
+                placeholderTextColor={color.textMuted}
+                keyboardType="number-pad"
+                maxLength={4}
+                style={[styles.durationInput, durationInvalid && styles.durationInputInvalid]}
+                accessibilityLabel="Duration in minutes"
+              />
+              <Text style={styles.durationUnit}>min</Text>
+            </View>
+          </View>
+          <View style={styles.chips}>
+            {DURATION_PRESETS.map((minutes) => {
+              const active = durationMinutes === minutes
+              return (
+                <Chip
+                  key={minutes}
+                  label={formatDuration(minutes)}
+                  active={active}
+                  accessibilityLabel={`Duration ${formatDuration(minutes)}`}
+                  onPress={() => setDurationText(active ? '' : String(minutes))}
+                />
+              )
+            })}
+          </View>
+          {durationInvalid && <Text style={styles.hint}>Use whole minutes, up to 1440 (a day).</Text>}
+
+          <View style={styles.guard}>
+            <View style={styles.guardIcon}>
+              <Ionicons name="shield" size={18} color={color.nowAccent} />
+            </View>
+            <View style={styles.guardText}>
+              <Text style={styles.guardTitle}>Guard this block</Text>
+              <Text style={styles.guardBody}>
+                {IS_WEB ? 'The guard runs in the Android app.' : guardLine(dueAt, durationMinutes)}
+              </Text>
+            </View>
+            <Switch
+              value={focus}
+              onValueChange={setFocus}
+              trackColor={{ true: color.accent, false: color.nowTrack }}
+              thumbColor={color.thumbOff}
+              activeThumbColor={color.thumbOff}
+              accessibilityLabel="Guard this block"
+            />
+          </View>
+        </>
+      )}
+
+      {pickerMode && !IS_WEB && (
+        <DateTimePicker
+          value={dueAt}
+          mode={pickerMode}
+          is24Hour={false}
+          display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+          onChange={onPickerChange}
+        />
+      )}
+
+      <Button label="Save" size="lg" onPress={handleSave} disabled={!canSave} style={styles.save} />
+      <Button label="Cancel" variant="ghost" onPress={onCancel} style={styles.cancel} />
+
+      {initial && onDelete && (
+        <Button
+          label="Delete todo"
+          icon="trash-outline"
+          variant="dangerGhost"
+          onPress={() => onDelete(initial)}
+          accessibilityLabel={`Delete ${initial.text}`}
+          style={styles.deleteBtn}
+        />
+      )}
+    </Sheet>
   )
 }
 
-const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  backdrop: { flex: 1, backgroundColor: color.backdrop, justifyContent: 'flex-end' },
-  sheet: {
-    backgroundColor: color.surfaceRaised,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
-    borderWidth: 1,
-    borderColor: color.border,
-    borderBottomWidth: 0,
-    paddingHorizontal: spacing.xl,
-    paddingTop: spacing.sm,
-    maxHeight: '88%',
-  },
-  handle: {
-    alignSelf: 'center',
-    width: 36,
-    height: 4,
-    borderRadius: radius.pill,
-    backgroundColor: color.borderStrong,
-    marginBottom: spacing.md,
-  },
-  title: { color: color.textPrimary, fontSize: font.xl, fontWeight: '700', marginBottom: spacing.lg },
+/** What the guard will do, in a line: until the block's end, or while it runs. */
+function guardLine(dueAt, minutes) {
+  if (!minutes) return 'Keep distracting apps closed during this block'
+  return `Keep distracting apps closed until ${clockTime(new Date(dueAt.getTime() + minutes * 60000))}`
+}
+
+/**
+ * A quick-pick chip: grey, or orange when picked.
+ */
+function Chip({ label, active, onPress, accessibilityLabel }) {
+  const styles = useStyles()
+  return (
+    <Pressable
+      hitSlop={4}
+      style={({ pressed }) => [styles.chip, active && styles.chipActive, pressed && !active && styles.chipPressed]}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      accessibilityLabel={accessibilityLabel ?? label}
+    >
+      <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
+    </Pressable>
+  )
+}
+
+const useStyles = makeStyles(({ color }) => ({
   input: {
+    ...type.headline,
+    ...weight('600'),
     color: color.textPrimary,
-    fontSize: font.lg,
-    backgroundColor: color.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: color.border,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.sm + 2,
+    minHeight: 48,
+    textAlignVertical: 'top',
+  },
+  label: { ...type.label, color: color.textSecondary, marginTop: spacing.xl, marginBottom: spacing.sm },
+  labelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: spacing.lg, marginBottom: spacing.sm },
+  labelInRow: { marginTop: 0, marginBottom: 0 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  chip: {
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.md,
+    backgroundColor: color.surfaceMuted,
+  },
+  chipPressed: { backgroundColor: color.surfacePressed },
+  chipActive: { backgroundColor: color.accent },
+  chipText: { color: color.textPrimary, fontSize: font.sm, ...weight('600') },
+  chipTextActive: { color: color.onAccent, ...weight('700') },
+  dueButtons: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
+  dueBtn: {
+    flex: 1,
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm - 2,
     borderWidth: 1,
     borderColor: color.border,
     borderRadius: radius.md,
-    padding: spacing.md,
-    minHeight: 60,
-    textAlignVertical: 'top',
+    paddingHorizontal: spacing.md,
   },
-  dueRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: spacing.lg,
-  },
-  dueLabel: { color: color.textSecondary, fontSize: font.md },
-  dueButtons: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
-  dueBtn: {
-    flex: 1,
-    backgroundColor: color.surface,
-    borderWidth: 1,
-    borderColor: color.border,
-    borderRadius: radius.sm,
-    paddingVertical: spacing.sm + 2,
-    alignItems: 'center',
-  },
-  dueBtnText: { color: color.textPrimary, fontSize: font.sm + 1 },
-  durationInputWrap: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  dueBtnPressed: { backgroundColor: color.surfaceMuted },
+  dueBtnText: { color: color.textPrimary, fontSize: font.md, ...weight('600') },
+  durationInputWrap: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs + 2 },
   durationInput: {
     color: color.textPrimary,
     fontSize: font.md,
-    backgroundColor: color.surface,
+    ...weight('600'),
+    backgroundColor: color.surfaceMuted,
     borderWidth: 1,
-    borderColor: color.border,
+    borderColor: 'transparent',
     borderRadius: radius.sm,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-    minWidth: 64,
+    paddingHorizontal: spacing.sm + 2,
+    minHeight: 36,
+    width: 64,
     textAlign: 'right',
   },
   durationInputInvalid: { borderColor: color.danger },
-  durationUnit: { color: color.textSecondary, fontSize: font.sm },
-  durationChips: { flexDirection: 'row', flexWrap: 'wrap', marginTop: spacing.sm },
-  hint: { color: color.danger, fontSize: font.sm, marginTop: spacing.xs },
-  chip: {
+  durationUnit: { color: color.textSecondary, fontSize: font.sm, ...weight('500') },
+  hint: { ...type.footnote, color: color.danger, marginTop: spacing.sm },
+  note: { ...type.footnote, color: color.textMuted, marginTop: spacing.sm },
+  guard: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs + 2,
-    borderRadius: radius.xl,
-    backgroundColor: color.surface,
-    borderWidth: 1,
-    borderColor: color.border,
-    marginRight: spacing.sm,
+    gap: spacing.md,
+    marginTop: spacing.xl,
+    padding: spacing.md + 2,
+    borderRadius: radius.lg,
+    backgroundColor: color.nowSurface,
   },
-  chipActive: { backgroundColor: color.accent, borderColor: color.accent },
-  chipText: { color: color.textSecondary, fontSize: font.sm, fontWeight: '600' },
-  chipTextActive: { color: color.onAccent },
-  actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xxl - 2 },
-  pressed: { opacity: 0.8 },
-  actionBtn: { flex: 1, paddingVertical: spacing.md, borderRadius: radius.md, alignItems: 'center' },
-  cancelBtn: { backgroundColor: color.surface, borderWidth: 1, borderColor: color.border },
-  cancelText: { color: color.textSecondary, fontSize: font.md, fontWeight: '600' },
-  saveBtn: { backgroundColor: color.accent },
-  saveBtnDisabled: { opacity: 0.4 },
-  deleteBtn: { alignSelf: 'center', marginTop: spacing.lg, paddingVertical: spacing.sm, paddingHorizontal: spacing.lg },
-  deleteText: { color: color.danger, fontSize: font.md, fontWeight: '600' },
-  saveText: { color: color.onAccent, fontSize: font.md, fontWeight: '700' },
-})
+  guardIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: radius.md,
+    backgroundColor: color.nowRaised,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  guardText: { flex: 1 },
+  guardTitle: { ...type.rowTitle, color: color.nowText },
+  guardBody: { ...type.footnote, color: color.nowTextSecondary, marginTop: 1 },
+  save: { marginTop: spacing.xxl },
+  cancel: { marginTop: spacing.xs },
+  deleteBtn: { alignSelf: 'center', marginTop: spacing.xs },
+}))

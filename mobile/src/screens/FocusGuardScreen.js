@@ -5,7 +5,6 @@ import {
   AppState,
   FlatList,
   Pressable,
-  StyleSheet,
   Switch,
   Text,
   TextInput,
@@ -15,6 +14,7 @@ import { useFocusEffect } from '@react-navigation/native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
 import ScreenHeader from '../components/ScreenHeader'
+import { BackButton } from './FocusDisclosureScreen'
 import ConfirmModal from '../components/ConfirmModal'
 import { listFocusTargets } from '../api'
 import {
@@ -27,10 +27,10 @@ import {
   syncFocusPlan,
   withdrawConsent,
 } from '../lib/focusGuard'
-import { color, font, radius, spacing } from '../theme'
+import { font, makeStyles, radius, spacing, useTheme, weight } from '../theme'
 
 /**
- * FocusGuardScreen — pick the apps that distract you (ADR-0030).
+ * FocusGuardScreen — pick the apps that distract you (ADR-0034).
  *
  * Shows whether the Android accessibility service is on (with a shortcut
  * to its settings), then every launchable app with a switch. A switch
@@ -40,6 +40,8 @@ import { color, font, radius, spacing } from '../theme'
  * to FocusDisclosureScreen.
  */
 export default function FocusGuardScreen({ navigation }) {
+  const styles = useStyles()
+  const { color } = useTheme()
   const insets = useSafeAreaInsets()
   const [loading, setLoading] = useState(true)
   const [serviceOn, setServiceOn] = useState(false)
@@ -55,7 +57,7 @@ export default function FocusGuardScreen({ navigation }) {
 
   const load = useCallback(async () => {
     if (!(await hasConsent())) {
-      navigation.replace('FocusDisclosure')
+      navigation.navigate('FocusDisclosure')
       return
     }
     try {
@@ -119,7 +121,7 @@ export default function FocusGuardScreen({ navigation }) {
   if (loading) {
     return (
       <View style={styles.container}>
-        <ScreenHeader title="Distraction guard" icon="shield-checkmark-outline" onBack={() => navigation.goBack()} />
+        <ScreenHeader title="Distraction guard" right={<BackButton onPress={() => navigation.goBack()} />} />
         <View style={styles.center}>
           <ActivityIndicator color={color.accent} />
         </View>
@@ -133,7 +135,7 @@ export default function FocusGuardScreen({ navigation }) {
         <Ionicons
           name={serviceOn ? 'shield-checkmark' : 'alert-circle-outline'}
           size={20}
-          color={serviceOn ? color.accent : color.earlier}
+          color={serviceOn ? color.accentText : color.earlier}
         />
         <View style={styles.statusText}>
           <Text style={styles.statusTitle}>{serviceOn ? 'Guard is on' : 'One more step'}</Text>
@@ -171,7 +173,7 @@ export default function FocusGuardScreen({ navigation }) {
 
   return (
     <View style={styles.container}>
-      <ScreenHeader title="Distraction guard" icon="shield-checkmark-outline" onBack={() => navigation.goBack()} />
+      <ScreenHeader title="Distraction guard" right={<BackButton onPress={() => navigation.goBack()} />} />
       <FlatList
         data={rows}
         keyExtractor={(a) => a.packageName}
@@ -190,7 +192,7 @@ export default function FocusGuardScreen({ navigation }) {
               value={chosen.has(item.packageName)}
               onValueChange={(v) => toggle(item, v)}
               disabled={busy !== null}
-              trackColor={{ true: color.accentMuted, false: color.border }}
+              trackColor={{ true: color.accentBorder, false: color.border }}
               thumbColor={chosen.has(item.packageName) ? color.accent : color.textSecondary}
               accessibilityLabel={`${item.label} is distracting`}
             />
@@ -224,7 +226,7 @@ export default function FocusGuardScreen({ navigation }) {
   )
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color }) => ({
   container: { flex: 1, backgroundColor: color.background },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   content: { padding: spacing.lg },
@@ -236,10 +238,10 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: 1,
   },
-  statusOn: { backgroundColor: color.focusTint, borderColor: color.focusBorder },
-  statusOff: { backgroundColor: color.earlierTint, borderColor: color.earlierBorder },
+  statusOn: { backgroundColor: color.accentSoft, borderColor: color.accentBorder },
+  statusOff: { backgroundColor: color.surfaceMuted, borderColor: color.border },
   statusText: { flex: 1 },
-  statusTitle: { color: color.textPrimary, fontSize: font.lg, fontWeight: '700' },
+  statusTitle: { color: color.textPrimary, fontSize: font.lg, ...weight('700') },
   statusBody: { color: color.textSecondary, fontSize: font.md, lineHeight: 20, marginTop: 2 },
   settingsBtn: {
     marginTop: spacing.sm,
@@ -248,8 +250,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: color.accent,
   },
-  settingsText: { color: color.onAccent, fontSize: font.md, fontWeight: '700' },
-  sectionTitle: { color: color.textPrimary, fontSize: font.xl, fontWeight: '700', marginTop: spacing.xl },
+  settingsText: { color: color.onAccent, fontSize: font.md, ...weight('700') },
+  sectionTitle: { color: color.textPrimary, fontSize: font.xl, ...weight('700'), marginTop: spacing.xl },
   sectionSub: { color: color.textMuted, fontSize: font.md, marginTop: 2 },
   search: {
     marginTop: spacing.md,
@@ -257,7 +259,7 @@ const styles = StyleSheet.create({
     height: 44,
     paddingHorizontal: spacing.lg,
     borderRadius: radius.md,
-    backgroundColor: color.surfaceRaised,
+    backgroundColor: color.surfaceMuted,
     borderWidth: 1,
     borderColor: color.border,
     color: color.textPrimary,
@@ -268,7 +270,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.md,
     paddingVertical: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: 1,
     borderBottomColor: color.border,
   },
   rowText: { flex: 1 },
@@ -276,5 +278,5 @@ const styles = StyleSheet.create({
   rowPackage: { color: color.textMuted, fontSize: font.xs, marginTop: 2 },
   empty: { color: color.textMuted, fontSize: font.md, textAlign: 'center', marginTop: spacing.xl },
   offBtn: { marginTop: spacing.xxl, paddingVertical: spacing.md, alignItems: 'center' },
-  offText: { color: color.danger, fontSize: font.md, fontWeight: '600' },
-})
+  offText: { color: color.danger, fontSize: font.md, ...weight('600') },
+}))

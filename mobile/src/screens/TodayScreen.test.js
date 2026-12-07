@@ -4,7 +4,7 @@
  * carried-over items. One scenario per file; see chatScreenTestUtils.js.
  */
 import { describe, it, expect, jest, beforeAll, afterAll } from '@jest/globals'
-import { render, waitFor } from '@testing-library/react-native'
+import { fireEvent, render, waitFor } from '@testing-library/react-native'
 import { NavigationContainer } from '@react-navigation/native'
 
 // 2pm local; only Date is faked so the screen's timers and promises run normally.
@@ -17,11 +17,17 @@ jest.mock('../api', () => ({
   updateCommitment: jest.fn(),
   deleteCommitment: jest.fn(),
 }))
-jest.mock('../contexts/AuthContext', () => ({
-  useAuth: () => ({ user: { name: 'Ada Lovelace', email: 'ada@example.com' }, logout: () => {} }),
-}))
+jest.mock('../contexts/AuthContext', () => {
+  const auth = { user: { name: 'Ada Lovelace', email: 'ada@example.com' }, logout: () => {} }
+  // The header's account avatar reads the same state (ADR-0033).
+  return { useAuth: () => auth, useOptionalAuth: () => auth }
+})
 jest.mock('../lib/notifications', () => ({ syncCommitmentReminders: () => {} }))
 jest.mock('../lib/ringAlarm', () => ({ reconcileRingAlarms: () => {} }))
+jest.mock('../onboarding/onboardingStore', () => ({
+  hasSeenOnboarding: () => Promise.resolve(true),
+  markOnboardingSeen: () => Promise.resolve(),
+}))
 
 import { listCommitments } from '../api'
 import TodayScreen from './TodayScreen'
@@ -65,9 +71,11 @@ describe('TodayScreen', () => {
     expect(screen.queryByText(/overdue/i)).toBeNull()
     expect(screen.getAllByLabelText('Guarded block').length).toBeGreaterThan(0)
 
-    // Weekly goals and section tags are off this screen (ADR-0028).
+    // Weekly goals and section tags are off this screen (ADR-0028); goals
+    // are a tab (ADR-0033), and at 2pm the shortcut offers the morning brief.
     expect(screen.queryByText('This week')).toBeNull()
     expect(screen.queryByText('Errands')).toBeNull()
-    expect(screen.getByLabelText('Weekly goals')).toBeTruthy()
+    fireEvent.press(screen.getByLabelText('Morning brief'))
+    expect(navigation.navigate).toHaveBeenCalledWith('Reflect', { mode: 'morning' })
   })
 })

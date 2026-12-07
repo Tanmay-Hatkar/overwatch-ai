@@ -1,4 +1,4 @@
-# 0030: Android distraction guard — accessibility service, on-device rules, plan-aware nudge
+# 0034: Android distraction guard — accessibility service, on-device rules, plan-aware nudge
 
 - **Status:** Accepted
 - **Date:** 2026-11-30

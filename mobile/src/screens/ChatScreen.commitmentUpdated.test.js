@@ -27,7 +27,7 @@ describe('ChatScreen — structured clarify chips', () => {
     await sendViaInput(screen, 'push the deck to tomorrow at 5pm')
 
     await waitFor(() => {
-      expect(screen.getByText('✏️ Updated: Finish the deck')).toBeTruthy()
+      expect(screen.getByText('Updated: Finish the deck')).toBeTruthy()
     })
   })
 })

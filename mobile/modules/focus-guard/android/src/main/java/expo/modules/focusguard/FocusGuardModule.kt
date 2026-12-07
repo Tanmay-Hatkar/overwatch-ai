@@ -17,7 +17,7 @@ private class MissingContextException :
 
 /**
  * FocusGuardModule — the JS bridge for the Android distraction guard
- * (ADR-0030).
+ * (ADR-0034).
  *
  * JS -> native: hand over the cached plan (setPlan / clearPlan), switch the
  * guard on after in-app consent (setEnabled), check and open the system

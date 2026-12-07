@@ -1,4 +1,4 @@
-/** One answered nudge, as queued natively (ADR-0030). occurredAt is epoch ms. */
+/** One answered nudge, as queued natively (ADR-0034). occurredAt is epoch ms. */
 export type AnsweredNudge = {
   blockId: string
   outcome: 'went_back' | 'moved' | 'snoozed' | 'dismissed'

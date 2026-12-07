@@ -1,32 +1,51 @@
 import { useEffect } from 'react'
-import { ActivityIndicator, StyleSheet, View } from 'react-native'
+import { ActivityIndicator, View } from 'react-native'
 import { StatusBar } from 'expo-status-bar'
-import { NavigationContainer, DefaultTheme } from '@react-navigation/native'
-import { createNativeStackNavigator } from '@react-navigation/native-stack'
+import { NavigationContainer, DarkTheme, DefaultTheme } from '@react-navigation/native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
+import {
+  useFonts,
+  PlusJakartaSans_400Regular,
+  PlusJakartaSans_500Medium,
+  PlusJakartaSans_600SemiBold,
+  PlusJakartaSans_700Bold,
+  PlusJakartaSans_800ExtraBold,
+} from '@expo-google-fonts/plus-jakarta-sans'
 import { AuthProvider, useAuth } from './src/contexts/AuthContext'
 import LoginScreen from './src/screens/LoginScreen'
-import TodayScreen from './src/screens/TodayScreen'
-import GoalsScreen from './src/screens/GoalsScreen'
-import ChatScreen from './src/screens/ChatScreen'
-import BriefingScreen from './src/screens/BriefingScreen'
-import ReflectionScreen from './src/screens/ReflectionScreen'
-import FocusDisclosureScreen from './src/screens/FocusDisclosureScreen'
-import FocusGuardScreen from './src/screens/FocusGuardScreen'
+import AppTabs from './src/navigation/AppTabs'
+import PreviewBanner from './src/components/PreviewBanner'
 import { ensureNotificationPermission, initNotificationActions } from './src/lib/notifications'
 import { initRingActionListener } from './src/lib/ringAlarm'
 import { initFocusGuard } from './src/lib/focusGuard'
-import { color } from './src/theme'
+import { makeStyles, themes, useTheme } from './src/theme'
 
-const darkTheme = {
-  ...DefaultTheme,
-  colors: { ...DefaultTheme.colors, background: color.background },
+/**
+ * The navigation theme for the current light/dark scheme, so navigation
+ * surfaces match theme.js (ADR-0033).
+ */
+function navThemeFor({ scheme, color }) {
+  const base = scheme === 'dark' ? DarkTheme : DefaultTheme
+  return {
+    ...base,
+    dark: scheme === 'dark',
+    colors: {
+      ...base.colors,
+      primary: color.accent,
+      background: color.background,
+      card: color.surface,
+      text: color.textPrimary,
+      border: color.border,
+    },
+  }
 }
 
-const Stack = createNativeStackNavigator()
+const NAV_THEMES = { light: navThemeFor(themes.light), dark: navThemeFor(themes.dark) }
 
 function Root() {
-  const { user, loading } = useAuth()
+  const { user, loading, preview, logout } = useAuth()
+  const { color } = useTheme()
+  const styles = useStyles()
 
   // Register the Snooze/Done response listener + ask for permission once
   // signed in. Best-effort: notifications never block the rest of the app.
@@ -56,25 +75,41 @@ function Root() {
 
   if (!user) return <LoginScreen />
 
+  // Today, Chat, Goals and Reflect live in a bottom tab bar (ADR-0033).
+  const screens = <AppTabs />
+  if (!preview) return screens
+
+  // Web preview (ADR-0030): keep the "sample data" banner above every screen.
   return (
-    <Stack.Navigator screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="Today" component={TodayScreen} />
-      <Stack.Screen name="Goals" component={GoalsScreen} />
-      <Stack.Screen name="Chat" component={ChatScreen} options={{ animation: 'slide_from_bottom' }} />
-      <Stack.Screen name="Briefing" component={BriefingScreen} options={{ animation: 'slide_from_bottom' }} />
-      <Stack.Screen name="Reflection" component={ReflectionScreen} options={{ animation: 'slide_from_bottom' }} />
-      <Stack.Screen name="FocusDisclosure" component={FocusDisclosureScreen} />
-      <Stack.Screen name="FocusGuard" component={FocusGuardScreen} />
-    </Stack.Navigator>
+    <View style={styles.fill}>
+      <PreviewBanner onExit={logout} />
+      {screens}
+    </View>
   )
 }
 
+// Plus Jakarta Sans, one file per weight (ADR-0033); theme.js names them.
+const FONTS = {
+  PlusJakartaSans_400Regular,
+  PlusJakartaSans_500Medium,
+  PlusJakartaSans_600SemiBold,
+  PlusJakartaSans_700Bold,
+  PlusJakartaSans_800ExtraBold,
+}
+
 export default function App() {
+  const { scheme, color } = useTheme()
+  // Wait for the fonts so text doesn't jump from the system font; if they
+  // fail to load, carry on with the system font rather than a blank screen.
+  const [fontsLoaded, fontError] = useFonts(FONTS)
+  if (!fontsLoaded && !fontError) {
+    return <View style={{ flex: 1, backgroundColor: color.background }} />
+  }
   return (
     <SafeAreaProvider>
       <AuthProvider>
-        <NavigationContainer theme={darkTheme}>
-          <StatusBar style="light" />
+        <NavigationContainer theme={NAV_THEMES[scheme]}>
+          <StatusBar style="auto" />
           <Root />
         </NavigationContainer>
       </AuthProvider>
@@ -82,6 +117,7 @@ export default function App() {
   )
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color }) => ({
+  fill: { flex: 1, backgroundColor: color.background },
   center: { flex: 1, backgroundColor: color.background, alignItems: 'center', justifyContent: 'center' },
-})
+}))

@@ -1,5 +1,5 @@
 /**
- * FocusDisclosureScreen.test.js — the prominent disclosure (ADR-0030):
+ * FocusDisclosureScreen.test.js — the prominent disclosure (ADR-0034):
  * it states what is read, how it's used and what leaves the phone, and
  * nothing is switched on until the user taps "Agree and continue".
  */
@@ -10,12 +10,14 @@ jest.mock('../lib/focusGuard', () => ({
   isFocusGuardSupported: () => true,
   grantConsent: jest.fn(() => Promise.resolve()),
 }))
+// The header's account avatar reads auth; signed-out state hides it (ADR-0033).
+jest.mock('../contexts/AuthContext', () => ({ useOptionalAuth: () => null }))
 
 import { grantConsent } from '../lib/focusGuard'
 import FocusDisclosureScreen from './FocusDisclosureScreen'
 
 async function renderScreen() {
-  const navigation = { goBack: jest.fn(), replace: jest.fn() }
+  const navigation = { goBack: jest.fn(), navigate: jest.fn() }
   const screen = await render(<FocusDisclosureScreen navigation={navigation} />)
   return { screen, navigation }
 }
@@ -38,7 +40,7 @@ describe('FocusDisclosureScreen', () => {
     const { screen, navigation } = await renderScreen()
     expect(grantConsent).not.toHaveBeenCalled()
     await fireEvent.press(await screen.findByLabelText('Agree and continue'))
-    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('FocusGuard'))
+    await waitFor(() => expect(navigation.navigate).toHaveBeenCalledWith('FocusGuard'))
     expect(grantConsent).toHaveBeenCalledTimes(1)
   })
 

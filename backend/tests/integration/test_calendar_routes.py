@@ -15,7 +15,6 @@ import requests
 from fastapi.testclient import TestClient
 
 from app.config import settings
-
 from app.repositories.user_repository import UserRepository
 from app.services.jwt_service import issue_session_token
 
@@ -98,6 +97,9 @@ def test_week_route_is_gone(authed_client: TestClient) -> None:
 
 CLIENT_ID = "test-client-id.apps.googleusercontent.com"
 CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.readonly"
+# RFC 7636 Appendix B worked example: this verifier's S256 challenge.
+VERIFIER = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
 
 
 @pytest.fixture
@@ -153,7 +155,7 @@ def google_token_endpoint(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
 
 def _start(client: TestClient) -> dict[str, list[str]]:
     """Run /start and return the consent URL's parsed query."""
-    response = client.post("/calendar/connect/google/start")
+    response = client.post("/calendar/connect/google/start", json={"code_challenge": CHALLENGE})
     assert response.status_code == 200
     url = response.json()["auth_url"]
     assert url.startswith("https://accounts.google.com/o/oauth2/v2/auth?")
@@ -161,18 +163,40 @@ def _start(client: TestClient) -> dict[str, list[str]]:
 
 
 def _callback(client: TestClient, **params: str) -> str:
-    """Hit the callback without following the redirect; return the Location."""
-    client.headers.pop("Authorization", None)  # Google's redirect carries no bearer
+    """Hit the callback (no bearer: it's Google's redirect); return the Location."""
     response = client.get(
-        "/calendar/connect/google/callback", params=params, follow_redirects=False
+        "/calendar/connect/google/callback",
+        params=params,
+        headers={"Authorization": ""},
+        follow_redirects=False,
     )
     assert response.status_code == 302
     return response.headers["location"]
 
 
+def _complete(client: TestClient, state: str, code: str = "auth-code", verifier: str = VERIFIER):
+    """Finish the connect from the app; return the response."""
+    return client.post(
+        "/calendar/connect/google/complete",
+        json={"code": code, "state": state, "code_verifier": verifier},
+    )
+
+
+def _connect(client: TestClient) -> None:
+    """Run the whole connect flow for the client's user."""
+    state = _start(client)["state"][0]
+    deep_link = parse_qs(urlparse(_callback(client, code="auth-code", state=state)).query)
+    assert _complete(client, deep_link["state"][0], deep_link["code"][0]).status_code == 204
+
+
+def _stored_tokens(db_connection) -> int:
+    return db_connection.execute("SELECT COUNT(*) FROM google_calendar_tokens").fetchone()[0]
+
+
 def test_start_requires_auth(client: TestClient, google_configured: None) -> None:
     """Only a signed-in user can start linking a calendar."""
-    assert client.post("/calendar/connect/google/start").status_code == 401
+    response = client.post("/calendar/connect/google/start", json={"code_challenge": CHALLENGE})
+    assert response.status_code == 401
 
 
 def test_start_is_503_when_google_not_configured(
@@ -180,35 +204,59 @@ def test_start_is_503_when_google_not_configured(
 ) -> None:
     """Without client credentials the server says so instead of a broken URL."""
     monkeypatch.setattr(settings, "google_client_id", "")
-    assert authed_client.post("/calendar/connect/google/start").status_code == 503
+    response = authed_client.post(
+        "/calendar/connect/google/start", json={"code_challenge": CHALLENGE}
+    )
+    assert response.status_code == 503
 
 
-def test_start_returns_read_only_offline_consent_url(
+@pytest.mark.parametrize(
+    "body", [{}, {"code_challenge": "too-short"}, {"code_challenge": CHALLENGE + "="}]
+)
+def test_start_requires_an_s256_challenge(
+    authed_client: TestClient, google_configured: None, body: dict
+) -> None:
+    """Without a well-formed PKCE challenge there is no consent URL."""
+    assert authed_client.post("/calendar/connect/google/start", json=body).status_code == 422
+
+
+def test_start_returns_read_only_offline_pkce_consent_url(
     authed_client: TestClient, google_configured: None
 ) -> None:
-    """The consent URL asks for calendar.readonly, offline, to our callback."""
+    """The consent URL asks for calendar.readonly, offline, with PKCE, to our callback."""
     query = _start(authed_client)
     assert query["client_id"] == [CLIENT_ID]
     assert query["scope"] == [CALENDAR_SCOPE]
     assert query["access_type"] == ["offline"]
     assert query["prompt"] == ["consent"]
-    assert query["redirect_uri"] == [
-        "https://api.example.test/calendar/connect/google/callback"
-    ]
+    assert query["redirect_uri"] == ["https://api.example.test/calendar/connect/google/callback"]
     assert query["login_hint"] == ["cal@example.com"]
+    assert query["code_challenge"] == [CHALLENGE]
+    assert query["code_challenge_method"] == ["S256"]
     assert query["state"][0]
 
 
-def test_callback_stores_token_and_deep_links_connected(
+def test_callback_hands_code_and_state_to_the_app_without_exchanging(
     authed_client: TestClient, db_connection, google_configured: None, google_token_endpoint
 ) -> None:
-    """A valid state + code stores the token for that user and returns to the app."""
+    """The browser redirect only deep-links back; it never redeems the code."""
     state = _start(authed_client)["state"][0]
-    location = _callback(authed_client, code="auth-code", state=state)
-    assert location == "overwatch://calendar?calendar=connected"
+    location = _callback(authed_client, code="4/0 auth+code", state=state)
+    assert location.startswith("overwatch://calendar?")
+    assert parse_qs(urlparse(location).query) == {"code": ["4/0 auth+code"], "state": [state]}
+    assert len(google_token_endpoint) == 1  # only the reply config — no exchange
+    assert _stored_tokens(db_connection) == 0
+
+
+def test_complete_exchanges_with_the_verifier_and_stores_the_token(
+    authed_client: TestClient, db_connection, google_configured: None, google_token_endpoint
+) -> None:
+    """The app's verifier goes to Google with the code; the token is stored."""
+    _connect(authed_client)
 
     exchange = google_token_endpoint[1]
     assert exchange["data"]["code"] == "auth-code"
+    assert exchange["data"]["code_verifier"] == VERIFIER
     assert exchange["data"]["redirect_uri"].endswith("/calendar/connect/google/callback")
 
     row = db_connection.execute("SELECT * FROM google_calendar_tokens").fetchone()
@@ -221,43 +269,74 @@ def test_callback_stores_token_and_deep_links_connected(
 def test_connection_reports_true_after_connecting(
     authed_client: TestClient, google_configured: None, google_token_endpoint
 ) -> None:
-    """GET /calendar/connection flips to connected once the callback succeeds."""
-    token = authed_client.headers["Authorization"]
-    state = _start(authed_client)["state"][0]
-    _callback(authed_client, code="auth-code", state=state)
-    authed_client.headers["Authorization"] = token
+    """GET /calendar/connection flips to connected once the app completes."""
+    _connect(authed_client)
     assert authed_client.get("/calendar/connection").json() == {"connected": True}
 
 
-def test_callback_rejects_a_tampered_state(
+def test_complete_requires_auth(client: TestClient, google_configured: None) -> None:
+    """Finishing a connect needs the app's session."""
+    assert _complete(client, "any-state").status_code == 401
+
+
+def test_complete_rejects_a_state_issued_to_another_user(
+    authed_client: TestClient, db_connection, google_configured: None, google_token_endpoint
+) -> None:
+    """
+    A forwarded consent link can't bind a calendar across accounts: the state
+    names the sender, so another user finishing with it is refused before
+    any code is redeemed.
+    """
+    sender_state = _start(authed_client)["state"][0]
+    other = UserRepository(db_connection).create("g-other", "other@example.com", "Other", None)
+    authed_client.headers["Authorization"] = f"Bearer {issue_session_token(other.id)}"
+
+    response = _complete(authed_client, sender_state)
+    assert response.status_code == 400
+    assert response.json()["detail"] == "state_invalid"
+    assert len(google_token_endpoint) == 1
+    assert _stored_tokens(db_connection) == 0
+
+
+@pytest.mark.parametrize("verifier", ["short", "x" * 129, "has space" * 6])
+def test_complete_requires_a_well_formed_verifier(
+    authed_client: TestClient, google_configured: None, google_token_endpoint, verifier: str
+) -> None:
+    """RFC 7636 verifiers are 43–128 unreserved characters."""
+    state = _start(authed_client)["state"][0]
+    assert _complete(authed_client, state, verifier=verifier).status_code == 422
+
+
+def test_complete_rejects_a_tampered_state(
     authed_client: TestClient, db_connection, google_configured: None, google_token_endpoint
 ) -> None:
     """A state not signed by us never reaches Google's token endpoint."""
     state = _start(authed_client)["state"][0]
-    location = _callback(authed_client, code="auth-code", state=state[:-4] + "AAAA")
-    assert location == "overwatch://calendar?calendar_error=state_invalid"
-    assert len(google_token_endpoint) == 1  # only the reply config — no exchange
-    assert db_connection.execute("SELECT COUNT(*) FROM google_calendar_tokens").fetchone()[0] == 0
+    response = _complete(authed_client, state[:-4] + "AAAA")
+    assert response.status_code == 400
+    assert response.json()["detail"] == "state_invalid"
+    assert len(google_token_endpoint) == 1
+    assert _stored_tokens(db_connection) == 0
 
 
-def test_callback_rejects_an_expired_state(
-    authed_client: TestClient, google_configured: None, google_token_endpoint,
+def test_complete_rejects_an_expired_state(
+    authed_client: TestClient,
+    google_configured: None,
+    google_token_endpoint,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A state older than its TTL is refused."""
     monkeypatch.setattr(settings, "calendar_connect_state_ttl_minutes", -1)
     state = _start(authed_client)["state"][0]
-    location = _callback(authed_client, code="auth-code", state=state)
-    assert location == "overwatch://calendar?calendar_error=state_invalid"
+    assert _complete(authed_client, state).json()["detail"] == "state_invalid"
 
 
-def test_callback_rejects_a_session_token_as_state(
+def test_complete_rejects_a_session_token_as_state(
     authed_client: TestClient, google_configured: None, google_token_endpoint
 ) -> None:
     """A bearer session token is not a connect state (different audience)."""
     session_token = authed_client.headers["Authorization"].removeprefix("Bearer ")
-    location = _callback(authed_client, code="auth-code", state=session_token)
-    assert location == "overwatch://calendar?calendar_error=state_invalid"
+    assert _complete(authed_client, session_token).json()["detail"] == "state_invalid"
 
 
 def test_state_is_not_accepted_as_a_session_token(
@@ -267,17 +346,6 @@ def test_state_is_not_accepted_as_a_session_token(
     state = _start(authed_client)["state"][0]
     authed_client.headers["Authorization"] = f"Bearer {state}"
     assert authed_client.get("/auth/me").status_code == 401
-
-
-def test_callback_rejects_state_for_a_deleted_user(
-    authed_client: TestClient, db_connection, google_configured: None, google_token_endpoint
-) -> None:
-    """If the user who started the connect no longer exists, nothing is stored."""
-    state = _start(authed_client)["state"][0]
-    db_connection.execute("DELETE FROM users")
-    db_connection.commit()
-    location = _callback(authed_client, code="auth-code", state=state)
-    assert location == "overwatch://calendar?calendar_error=state_invalid"
 
 
 def test_callback_reports_denied_consent(client: TestClient) -> None:
@@ -292,36 +360,33 @@ def test_callback_reports_missing_code_or_state(client: TestClient) -> None:
     assert location == "overwatch://calendar?calendar_error=missing_code_or_state"
 
 
-def test_callback_reports_a_failed_exchange(
+def test_complete_reports_a_failed_exchange(
     authed_client: TestClient, db_connection, google_configured: None, google_token_endpoint
 ) -> None:
-    """Google rejecting the code deep-links 'exchange_failed' and stores nothing."""
+    """Google rejecting the code (or the verifier) is 'exchange_failed'; nothing stored."""
     google_token_endpoint[0]["reply"].update(status=400, body={"error": "invalid_grant"})
     state = _start(authed_client)["state"][0]
-    location = _callback(authed_client, code="bad-code", state=state)
-    assert location == "overwatch://calendar?calendar_error=exchange_failed"
-    assert db_connection.execute("SELECT COUNT(*) FROM google_calendar_tokens").fetchone()[0] == 0
+    response = _complete(authed_client, state, code="bad-code")
+    assert response.status_code == 400
+    assert response.json()["detail"] == "exchange_failed"
+    assert _stored_tokens(db_connection) == 0
 
 
-def test_callback_reports_unticked_calendar_permission(
+def test_complete_reports_unticked_calendar_permission(
     authed_client: TestClient, db_connection, google_configured: None, google_token_endpoint
 ) -> None:
     """Consent without the calendar scope (granular consent) isn't stored."""
     google_token_endpoint[0]["reply"]["body"]["scope"] = "openid"
     state = _start(authed_client)["state"][0]
-    location = _callback(authed_client, code="auth-code", state=state)
-    assert location == "overwatch://calendar?calendar_error=scope_denied"
-    assert db_connection.execute("SELECT COUNT(*) FROM google_calendar_tokens").fetchone()[0] == 0
+    assert _complete(authed_client, state).json()["detail"] == "scope_denied"
+    assert _stored_tokens(db_connection) == 0
 
 
 def test_disconnect_revokes_and_removes_the_token(
     authed_client: TestClient, db_connection, google_configured: None, google_token_endpoint
 ) -> None:
     """Disconnect revokes the refresh token at Google and deletes the row."""
-    token = authed_client.headers["Authorization"]
-    state = _start(authed_client)["state"][0]
-    _callback(authed_client, code="auth-code", state=state)
-    authed_client.headers["Authorization"] = token
+    _connect(authed_client)
 
     assert authed_client.post("/calendar/disconnect").status_code == 204
     revoke = google_token_endpoint[-1]
@@ -331,14 +396,14 @@ def test_disconnect_revokes_and_removes_the_token(
 
 
 def test_disconnect_still_removes_token_when_revoke_fails(
-    authed_client: TestClient, db_connection, google_configured: None,
-    google_token_endpoint, monkeypatch: pytest.MonkeyPatch,
+    authed_client: TestClient,
+    db_connection,
+    google_configured: None,
+    google_token_endpoint,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Google being unreachable doesn't stop the user disconnecting."""
-    token = authed_client.headers["Authorization"]
-    state = _start(authed_client)["state"][0]
-    _callback(authed_client, code="auth-code", state=state)
-    authed_client.headers["Authorization"] = token
+    _connect(authed_client)
 
     def broken_post(*_args, **_kwargs):
         raise requests.ConnectionError("offline")

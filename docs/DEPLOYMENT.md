@@ -211,8 +211,8 @@ If a deploy fails, Railway keeps the previous version running. Fix the bug, push
 ### Calendar events not showing
 
 - Connect it in the app: tap your avatar → **Settings** → **Connect Google Calendar** (ADR-0031)
-- `calendar_error=exchange_failed` / `redirect_uri_mismatch`: the calendar callback URI isn't registered in GCP (§5)
-- `calendar_error=scope_denied`: the calendar checkbox was left unticked on Google's consent screen
+- `redirect_uri_mismatch` on Google's screen, or "Google didn't accept the connection" (`exchange_failed`): the calendar callback URI isn't registered in GCP (§5)
+- "Calendar access was left unticked" (`scope_denied`): the calendar checkbox was left unticked on Google's consent screen
 - Events show on the Today timeline only for the current local day; the morning briefing doesn't use them yet (ADR-0011)
 
 ### "Database is locked" errors in Railway logs

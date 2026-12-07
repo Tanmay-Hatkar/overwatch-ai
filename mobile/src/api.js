@@ -55,6 +55,7 @@ async function apiFetch(path, options = {}) {
         }
         const err = new Error(`HTTP ${response.status}: ${response.statusText}`)
         err.status = response.status
+        err.detail = await errorDetail(response)
         throw err
       }
       if (response.status === 204) return null
@@ -67,6 +68,16 @@ async function apiFetch(path, options = {}) {
     }
   }
   throw lastErr
+}
+
+// FastAPI's {detail: "<code>"} for a failed request, when it's a plain string.
+async function errorDetail(response) {
+  try {
+    const body = await response.json()
+    return typeof body?.detail === 'string' ? body.detail : null
+  } catch {
+    return null
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -243,14 +254,22 @@ export async function getCalendarConnection() {
   return apiFetch('/calendar/connection')
 }
 
-/** { auth_url } — Google's consent URL, carrying a signed state for this user. */
-export async function startCalendarConnect() {
-  return apiFetch('/calendar/connect/google/start', { method: 'POST' })
+/** { auth_url } — Google's consent URL for this user and PKCE challenge. */
+export async function startCalendarConnect(codeChallenge) {
+  return apiFetch('/calendar/connect/google/start', {
+    method: 'POST',
+    body: JSON.stringify({ code_challenge: codeChallenge }),
+  })
+}
+
+/** Finish the connect on this device: { code, state, code_verifier }. */
+export async function completeCalendarConnect(body) {
+  return apiFetch('/calendar/connect/google/complete', { method: 'POST', body: JSON.stringify(body) })
 }
 
 /** Open the system browser and link Google Calendar; resolves when linked. */
 export async function connectCalendar() {
-  return connectGoogleCalendar(startCalendarConnect)
+  return connectGoogleCalendar(startCalendarConnect, completeCalendarConnect)
 }
 
 /** Revoke and forget the stored calendar token. */

@@ -37,3 +37,27 @@ class CalendarConnectStart(BaseModel):
     """Response of POST /calendar/connect/google/start (ADR-0031)."""
 
     auth_url: str = Field(..., description="Google consent URL to open in the system browser")
+
+
+class CalendarConnectStartRequest(BaseModel):
+    """Body of POST /calendar/connect/google/start (ADR-0031)."""
+
+    code_challenge: str = Field(
+        ...,
+        pattern=r"^[A-Za-z0-9_-]{43}$",
+        description="PKCE S256 challenge: base64url (unpadded) SHA-256 of the app's verifier",
+    )
+
+
+class CalendarConnectComplete(BaseModel):
+    """Body of POST /calendar/connect/google/complete (ADR-0031)."""
+
+    code: str = Field(
+        ..., min_length=1, description="Authorization code from the callback deep link"
+    )
+    state: str = Field(..., min_length=1, description="The state from the callback deep link")
+    code_verifier: str = Field(
+        ...,
+        pattern=r"^[A-Za-z0-9._~-]{43,128}$",
+        description="The PKCE verifier the app kept since /start",
+    )

@@ -6,15 +6,20 @@ Display (per signed-in user):
   GET  /calendar/connection   {connected: bool} — has the user linked Google?
 
 Connect from the mobile app (ADR-0031):
-  POST /calendar/connect/google/start     Bearer-authenticated. Returns
+  POST /calendar/connect/google/start     Bearer-authenticated, body
+                                          {code_challenge} (PKCE S256). Returns
                                           {auth_url} — Google's consent URL
-                                          carrying a signed state naming the user.
-  GET  /calendar/connect/google/callback  Google's redirect target. No bearer
-                                          (it's a browser redirect): the signed
-                                          state identifies the user. Stores the
-                                          token and deep-links to
-                                          overwatch://calendar?calendar=connected
+                                          carrying a signed state naming the
+                                          user and the challenge.
+  GET  /calendar/connect/google/callback  Google's redirect target. Stores
+                                          nothing: deep-links the code and state
+                                          to overwatch://calendar?code=&state=
                                           (or ?calendar_error=<code>).
+  POST /calendar/connect/google/complete  Bearer-authenticated, body {code,
+                                          state, code_verifier}. The state must
+                                          name the bearer user; the exchange
+                                          needs the PKCE verifier. 204, or 400
+                                          {detail: <code>}.
   POST /calendar/disconnect               Revoke + remove the stored token.
 
 Display endpoints return empty arrays (not 503) if the provider is
@@ -27,13 +32,19 @@ for its calendar context; that path is not user-scoped yet (see ADR-0011).
 import logging
 import sqlite3
 from datetime import datetime
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import RedirectResponse
 
 from app.config import settings
 from app.database import get_db
-from app.models.event import CalendarConnectStart, CalendarEvent
+from app.models.event import (
+    CalendarConnectComplete,
+    CalendarConnectStart,
+    CalendarConnectStartRequest,
+    CalendarEvent,
+)
 from app.models.user import UserResponse
 from app.providers.calendar_provider import CalendarProvider
 from app.providers.empty_calendar_provider import EmptyCalendarProvider
@@ -41,7 +52,6 @@ from app.providers.mock_calendar_provider import MockCalendarProvider
 from app.repositories.google_calendar_tokens_repository import (
     GoogleCalendarTokensRepository,
 )
-from app.repositories.user_repository import UserRepository
 from app.routes.auth import current_user
 from app.services import google_calendar_oauth
 from app.services.calendar_connection_service import (
@@ -86,9 +96,7 @@ def get_connection_service(
     conn: sqlite3.Connection = Depends(get_db),
 ) -> CalendarConnectionService:
     """FastAPI dependency wiring a CalendarConnectionService to the request's DB."""
-    return CalendarConnectionService(
-        GoogleCalendarTokensRepository(conn), UserRepository(conn)
-    )
+    return CalendarConnectionService(GoogleCalendarTokensRepository(conn))
 
 
 # ---------------------------------------------------------------------------
@@ -132,11 +140,15 @@ def get_connection_status(
 
 @router.post("/connect/google/start", response_model=CalendarConnectStart)
 def start_google_connect(
+    body: CalendarConnectStartRequest,
     user: UserResponse = Depends(current_user),
     service: CalendarConnectionService = Depends(get_connection_service),
 ) -> CalendarConnectStart:
     """
     Begin linking Google Calendar: return the consent URL for the app to open.
+
+    Args:
+        body: The app's PKCE S256 code_challenge.
 
     Returns:
         {auth_url} — open it in the system browser.
@@ -150,7 +162,7 @@ def start_google_connect(
             detail="Google Calendar connect is not configured on this server.",
         )
     try:
-        return CalendarConnectStart(auth_url=service.start(user))
+        return CalendarConnectStart(auth_url=service.start(user, body.code_challenge))
     except google_calendar_oauth.CalendarOAuthError as exc:
         logger.exception("calendar: could not start connect")
         raise HTTPException(
@@ -164,10 +176,12 @@ def google_connect_callback(
     code: str | None = None,
     state: str | None = None,
     error: str | None = None,
-    service: CalendarConnectionService = Depends(get_connection_service),
 ) -> RedirectResponse:
     """
-    Receive Google's redirect, store the token, and deep-link back to the app.
+    Receive Google's redirect and hand the code back to the app.
+
+    Nothing is exchanged or stored here: only the app that started the
+    connect holds the PKCE verifier, and it finishes via /complete.
 
     Args:
         code: Authorization code from Google.
@@ -175,20 +189,37 @@ def google_connect_callback(
         error: Present when the user declined or Google reported an error.
 
     Returns:
-        302 to overwatch://calendar?calendar=connected, or
-        ?calendar_error=<denied|missing_code_or_state|state_invalid|
-        scope_denied|exchange_failed|store_failed>.
+        302 to overwatch://calendar?code=<code>&state=<state>, or
+        ?calendar_error=<denied|missing_code_or_state>.
     """
     if error:
         logger.info("Calendar OAuth callback returned error: %s", error)
-        return _finish_connect(error="denied")
+        return _to_app({"calendar_error": "denied"})
     if not code or not state:
-        return _finish_connect(error="missing_code_or_state")
+        return _to_app({"calendar_error": "missing_code_or_state"})
+    return _to_app({"code": code, "state": state})
+
+
+@router.post("/connect/google/complete", status_code=status.HTTP_204_NO_CONTENT)
+def complete_google_connect(
+    body: CalendarConnectComplete,
+    user: UserResponse = Depends(current_user),
+    service: CalendarConnectionService = Depends(get_connection_service),
+) -> None:
+    """
+    Finish linking Google Calendar for the signed-in user.
+
+    Args:
+        body: The code and state from the callback deep link, and the PKCE
+            verifier the app kept since /start.
+
+    Raises:
+        400 with detail <state_invalid|scope_denied|exchange_failed|store_failed>.
+    """
     try:
-        service.complete(code, state)
+        service.complete(user.id, body.code, body.state, body.code_verifier)
     except CalendarConnectError as exc:
-        return _finish_connect(error=exc.code)
-    return _finish_connect()
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=exc.code) from exc
 
 
 @router.post("/disconnect", status_code=status.HTTP_204_NO_CONTENT)
@@ -200,17 +231,17 @@ def disconnect_google(
     service.disconnect(user.id)
 
 
-def _finish_connect(error: str | None = None) -> RedirectResponse:
+def _to_app(params: dict[str, str]) -> RedirectResponse:
     """
-    Deep-link the connect outcome back into the mobile app.
+    Deep-link the callback outcome back into the mobile app.
 
     Args:
-        error: A short failure code, or None on success.
+        params: Query parameters for the deep link.
 
     Returns:
         302 redirect to the app's custom URL scheme.
     """
-    query = f"calendar_error={error}" if error else "calendar=connected"
     return RedirectResponse(
-        url=f"{_NATIVE_CALENDAR_REDIRECT}?{query}", status_code=status.HTTP_302_FOUND
+        url=f"{_NATIVE_CALENDAR_REDIRECT}?{urlencode(params)}",
+        status_code=status.HTTP_302_FOUND,
     )

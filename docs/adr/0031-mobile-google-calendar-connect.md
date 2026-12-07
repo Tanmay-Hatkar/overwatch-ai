@@ -1,4 +1,4 @@
-# 0031: Connect Google Calendar from the mobile app with a signed OAuth state; show today's events on the timeline
+# 0031: Connect Google Calendar from the mobile app with a signed OAuth state and PKCE; show today's events on the timeline
 
 - **Status:** Accepted
 - **Date:** 2026-11-30
@@ -24,11 +24,13 @@ UTC day, so for a user in New York every event after 7pm fell on "tomorrow".
 
 ## Decision
 
-**The OAuth `state` identifies the user.** The app calls
-`POST /calendar/connect/google/start` with its bearer token. The server
-returns `{auth_url}`: Google's consent URL for `calendar.readonly` (offline
-access, `prompt=consent`, `login_hint` = the user's email) whose `state` is a
-JWT signed with the session secret:
+**The OAuth `state` identifies the user; PKCE binds the flow to the device.**
+The app creates a fresh PKCE `code_verifier` (RFC 7636; kept in memory for
+this one connect) and calls `POST /calendar/connect/google/start` with its
+bearer token and the verifier's S256 `code_challenge`. The server returns `{auth_url}`: Google's consent URL for `calendar.readonly` (offline
+access, `prompt=consent`, `login_hint` = the user's email,
+`code_challenge_method=S256`) whose `state` is a JWT signed with the session
+secret:
 
 - claims `sub` (user id), `aud = overwatch:calendar-connect`, `iat`, `exp`
   (10 minutes, `CALENDAR_CONNECT_STATE_TTL_MINUTES`), and a random `nonce`;
@@ -38,13 +40,22 @@ JWT signed with the session secret:
 
 The app opens `auth_url` with `WebBrowser.openAuthSessionAsync`, listening for
 `overwatch://calendar`. `GET /calendar/connect/google/callback` (the same path
-ADR-0011 registered with Google) verifies the state, checks the user still
-exists, exchanges the code, refuses the grant if `calendar.readonly` isn't in
-the granted scopes (Google's granular consent lets the user untick it), stores
-the token with the existing repository, and redirects to
-`overwatch://calendar?calendar=connected` or `?calendar_error=<code>`
-(`denied`, `missing_code_or_state`, `state_invalid`, `scope_denied`,
-`exchange_failed`, `store_failed`).
+ADR-0011 registered with Google) exchanges and stores nothing: it deep-links
+Google's answer back as `overwatch://calendar?code=…&state=…` (or
+`?calendar_error=denied|missing_code_or_state`). The app then calls
+`POST /calendar/connect/google/complete` with its bearer token and
+`{code, state, code_verifier}`. The server checks the state is valid and
+names the bearer user, exchanges the code with the verifier (Google refuses
+the exchange without the verifier matching the challenge), refuses the grant
+if `calendar.readonly` isn't in the granted scopes (Google's granular consent
+lets the user untick it), and stores the token with the existing repository.
+It answers 204, or 400 with `detail` = `state_invalid`, `scope_denied`,
+`exchange_failed`, or `store_failed`.
+
+So a consent URL forwarded to someone else is useless to the sender: the
+code lands on the recipient's device, never on the sender's, and finishing
+needs both the sender's bearer session and the verifier that only the
+sender's app holds.
 
 **Disconnect revokes.** `POST /calendar/disconnect` now also revokes the token
 at Google (best-effort; a failure still deletes the row).
@@ -80,6 +91,10 @@ per-user provider, so the routes no longer reach into the token repository.
   rejected for now: a migration and cleanup job for something a signed,
   10-minute token covers; the authorization code is single-use at Google
   anyway, so replaying a state alone gets nothing.
+- **Exchange the code in the callback** (state alone names the user) —
+  rejected: anyone handed a fresh consent URL could grant *their* calendar
+  to the URL's account, since nothing tied the browser that consented to
+  the app that started. Finishing app-side with PKCE closes that.
 - **Native Google Sign-In SDK with server auth code** — rejected: a new
   native dependency and Play-services coupling for one consent screen; the
   system-browser flow already works for sign-in.
@@ -100,12 +115,10 @@ per-user provider, so the routes no longer reach into the token repository.
 
 - A second redirect URI (`/calendar/connect/google/callback`) and the Google
   Calendar API must be enabled in GCP (DEPLOYMENT.md §5).
-- Someone holding a fresh consent URL could, within 10 minutes, get another
-  person to grant *their* calendar to the URL's account. The person still
-  has to approve Google's consent screen (which preselects the account's own
-  email), and sign-in is allowlisted for a private deploy. A server-side,
-  single-use state bound to the device would close this if Overwatch is ever
-  hosted for others.
+- `expo-crypto` (random bytes and SHA-256 for PKCE) is a new native module,
+  so the Android dev/release build must be rebuilt.
+- If the app is killed while the browser is open, the verifier is lost and
+  the user just taps Connect again.
 - In development, a user who hasn't connected still sees the mock provider's
   events on the timeline (unchanged provider selection from ADR-0011).
 - `calendar.readonly` is a sensitive scope: public hosting would need Google
@@ -125,4 +138,5 @@ per-user provider, so the routes no longer reach into the token repository.
 - `mobile/src/lib/googleCalendar.js`, `mobile/src/screens/SettingsScreen.js`,
   `mobile/src/lib/today.js`
 - [Google OAuth 2.0 for web server apps — state, offline access](https://developers.google.com/identity/protocols/oauth2/web-server)
+- [RFC 7636 — Proof Key for Code Exchange](https://www.rfc-editor.org/rfc/rfc7636)
 - [Granular OAuth consent](https://developers.google.com/identity/protocols/oauth2/resources/granular-permissions)

@@ -19,7 +19,6 @@ from app.providers.mock_calendar_provider import MockCalendarProvider
 from app.repositories.google_calendar_tokens_repository import (
     GoogleCalendarTokensRepository,
 )
-from app.repositories.user_repository import UserRepository
 from app.services import google_calendar_oauth
 from app.services.calendar_connection_service import (
     CalendarConnectError,
@@ -44,11 +43,9 @@ def tokens(db_connection: sqlite3.Connection) -> GoogleCalendarTokensRepository:
 
 
 @pytest.fixture
-def connection(
-    db_connection: sqlite3.Connection, tokens: GoogleCalendarTokensRepository
-) -> CalendarConnectionService:
+def connection(tokens: GoogleCalendarTokensRepository) -> CalendarConnectionService:
     """The service under test, wired to the test database."""
-    return CalendarConnectionService(tokens, UserRepository(db_connection))
+    return CalendarConnectionService(tokens)
 
 
 def _provider(service: CalendarConnectionService, user_id) -> object:
@@ -72,7 +69,8 @@ def test_calendar_for_unconnected_user_in_development_is_mock(
 
 
 def test_calendar_for_unconnected_user_in_production_is_empty(
-    connection: CalendarConnectionService, test_user: UserResponse,
+    connection: CalendarConnectionService,
+    test_user: UserResponse,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Production never invents events."""
@@ -106,12 +104,19 @@ def test_refresh_persistence_failure_is_swallowed(
     tokens = MagicMock(spec=GoogleCalendarTokensRepository)
     tokens.get.return_value = TOKEN_ROW
     tokens.upsert.side_effect = sqlite3.OperationalError("locked")
-    service = CalendarConnectionService(tokens, MagicMock(spec=UserRepository))
+    service = CalendarConnectionService(tokens)
     provider = service.calendar_for(test_user.id)._provider
-    provider._on_refresh(SimpleNamespace(
-        token="t", refresh_token=None, token_uri="u", client_id="c",
-        client_secret="s", scopes=None, expiry=None,
-    ))  # no exception
+    provider._on_refresh(
+        SimpleNamespace(
+            token="t",
+            refresh_token=None,
+            token_uri="u",
+            client_id="c",
+            client_secret="s",
+            scopes=None,
+            expiry=None,
+        )
+    )  # no exception
 
 
 def test_complete_reports_store_failure(
@@ -119,20 +124,19 @@ def test_complete_reports_store_failure(
 ) -> None:
     """If the token can't be saved the app hears 'store_failed', not a 500."""
     monkeypatch.setattr(google_calendar_oauth, "verify_state", lambda _s: test_user.id)
-    monkeypatch.setattr(google_calendar_oauth, "exchange_code", lambda _c: dict(TOKEN_ROW))
+    monkeypatch.setattr(google_calendar_oauth, "exchange_code", lambda _c, _v: dict(TOKEN_ROW))
     tokens = MagicMock(spec=GoogleCalendarTokensRepository)
     tokens.upsert.side_effect = sqlite3.OperationalError("disk full")
-    users = MagicMock(spec=UserRepository)
-    users.get_by_id.return_value = test_user
-    service = CalendarConnectionService(tokens, users)
+    service = CalendarConnectionService(tokens)
 
     with pytest.raises(CalendarConnectError) as excinfo:
-        service.complete("code", "state")
+        service.complete(test_user.id, "code", "state", "verifier")
     assert excinfo.value.code == "store_failed"
 
 
 def test_disconnect_without_a_token_does_nothing(
-    connection: CalendarConnectionService, test_user: UserResponse,
+    connection: CalendarConnectionService,
+    test_user: UserResponse,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Nothing stored → nothing revoked, returns False."""

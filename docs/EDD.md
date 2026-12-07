@@ -219,13 +219,18 @@ Considerations to address there:
 _To be filled in slice 2 (first integration slice)._
 
 Read-only (`calendar.readonly`). Connected from the mobile app's Settings
-screen (ADR-0031): `POST /calendar/connect/google/start` (bearer) returns
-Google's consent URL with a signed `state` — a 10-minute JWT naming the
-user, under its own audience so it can't double as a session token. The app
-opens it in the system browser; `GET /calendar/connect/google/callback`
-verifies the state, exchanges the code, stores the per-user token in
-`google_calendar_tokens` (ADR-0011), and deep-links back to
-`overwatch://calendar?calendar=connected` (or `?calendar_error=<code>`).
+screen (ADR-0031), bound to the device with PKCE (S256): the app keeps a
+fresh `code_verifier` and sends its `code_challenge` to
+`POST /calendar/connect/google/start` (bearer), which returns Google's
+consent URL with that challenge and a signed `state` — a 10-minute JWT
+naming the user, under its own audience so it can't double as a session
+token. The app opens it in the system browser;
+`GET /calendar/connect/google/callback` only deep-links the code and state
+back to `overwatch://calendar?code=…&state=…` (or `?calendar_error=<code>`).
+The app finishes with `POST /calendar/connect/google/complete` (bearer,
+`{code, state, code_verifier}`): the state must name the bearer user, the
+code is exchanged with the verifier, and the per-user token is stored in
+`google_calendar_tokens` (ADR-0011).
 `POST /calendar/disconnect` revokes the token at Google and deletes the row.
 
 `GET /calendar/today?timezone=` returns the events on the user's local day

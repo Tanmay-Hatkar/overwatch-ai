@@ -7,10 +7,15 @@ profile, no stored tokens). This module requests the calendar.readonly
 scope with offline access so Google returns a refresh token, and returns
 the full credential set for persistence in google_calendar_tokens.
 
-The callback can't rely on a cookie or a bearer header — it is a plain
-browser redirect from Google — so the OAuth `state` itself names the user:
-a short-lived JWT signed with the session secret, under its own audience
-so it can never be replayed as a session token (and vice versa).
+The flow is bound to the device that started it with PKCE (RFC 7636,
+S256): the app keeps the code_verifier and sends only its code_challenge,
+which goes into the consent URL. Google's redirect to the callback only
+hands the code back to the app; the app then finishes with a
+bearer-authenticated request carrying the verifier, and the token exchange
+needs that verifier. The OAuth `state` is a short-lived JWT naming the user
+who started, signed with the session secret under its own audience so it
+can never be replayed as a session token (and vice versa); finishing
+requires the bearer user to be that same user.
 
 Security: the returned access/refresh tokens are sensitive. Callers store
 them in the database (never the repo) and only ever transmit them to
@@ -136,12 +141,14 @@ def verify_state(state: str) -> UUID:
         raise CalendarOAuthError("Invalid or expired calendar-connect state") from exc
 
 
-def build_authorization_url(state: str, login_hint: str | None = None) -> str:
+def build_authorization_url(state: str, code_challenge: str, login_hint: str | None = None) -> str:
     """
     Build the Google consent URL for read-only calendar access.
 
     Args:
         state: A signed state from issue_state().
+        code_challenge: The app's PKCE S256 challenge (base64url SHA-256 of
+            the verifier it keeps).
         login_hint: The user's email, so Google preselects that account.
 
     Returns:
@@ -158,6 +165,8 @@ def build_authorization_url(state: str, login_hint: str | None = None) -> str:
         "redirect_uri": redirect_uri(),
         "scope": CALENDAR_SCOPE,
         "state": state,
+        "code_challenge": code_challenge,
+        "code_challenge_method": "S256",
         # offline + consent => Google returns a refresh token so we can
         # keep reading events after the access token expires.
         "access_type": "offline",
@@ -168,12 +177,13 @@ def build_authorization_url(state: str, login_hint: str | None = None) -> str:
     return f"{_AUTH_URL}?{urlencode(params)}"
 
 
-def exchange_code(code: str) -> dict:
+def exchange_code(code: str, code_verifier: str) -> dict:
     """
     Trade an authorization code for calendar credentials.
 
     Args:
-        code: The `code` query param from the calendar callback.
+        code: The authorization code Google sent to the callback.
+        code_verifier: The PKCE verifier the app kept for this connect.
 
     Returns:
         A dict ready for GoogleCalendarTokensRepository.upsert():
@@ -186,7 +196,7 @@ def exchange_code(code: str) -> dict:
     """
     if not is_configured():
         raise CalendarOAuthError("Google OAuth client credentials are not configured.")
-    data = _post_token_request(code)
+    data = _post_token_request(code, code_verifier)
 
     access_token = data.get("access_token")
     if not access_token:
@@ -230,13 +240,14 @@ def revoke_token(token: str) -> bool:
     return response.ok
 
 
-def _post_token_request(code: str) -> dict:
-    """POST the code to Google's token endpoint and return the JSON body."""
+def _post_token_request(code: str, code_verifier: str) -> dict:
+    """POST the code and PKCE verifier to Google's token endpoint; return the JSON body."""
     try:
         response = requests.post(
             _TOKEN_URL,
             data={
                 "code": code,
+                "code_verifier": code_verifier,
                 "client_id": settings.google_client_id,
                 "client_secret": settings.google_client_secret,
                 "redirect_uri": redirect_uri(),

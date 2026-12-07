@@ -3,9 +3,11 @@ calendar_connection_service.py — Link, unlink, and read a user's Google
 Calendar (ADR-0011, ADR-0031).
 
 Owns the business rules around the google_calendar_tokens row:
-  - start():      mint a signed state and the Google consent URL
-  - complete():   verify the state Google hands back, exchange the code,
-                  and store the read-only token for the user it names
+  - start():      mint a signed state and the Google consent URL carrying
+                  the app's PKCE challenge
+  - complete():   for the signed-in user, check the state names them,
+                  exchange the code with the app's PKCE verifier, and store
+                  the read-only token
   - disconnect(): revoke the token at Google (best-effort) and delete it
   - calendar_for(): build a CalendarService for one user's events
 
@@ -26,7 +28,6 @@ from app.providers.mock_calendar_provider import MockCalendarProvider
 from app.repositories.google_calendar_tokens_repository import (
     GoogleCalendarTokensRepository,
 )
-from app.repositories.user_repository import UserRepository
 from app.services import google_calendar_oauth
 from app.services.calendar_service import CalendarService
 
@@ -35,10 +36,9 @@ logger = logging.getLogger(__name__)
 
 class CalendarConnectError(Exception):
     """
-    A connect callback that can't be completed.
+    A connect that can't be completed.
 
-    `code` is the short, stable reason deep-linked back to the app
-    (overwatch://calendar?calendar_error=<code>).
+    `code` is the short, stable reason returned to the app.
     """
 
     def __init__(self, code: str, message: str) -> None:
@@ -49,16 +49,12 @@ class CalendarConnectError(Exception):
 class CalendarConnectionService:
     """Business logic for a user's Google Calendar connection."""
 
-    def __init__(
-        self, tokens: GoogleCalendarTokensRepository, users: UserRepository
-    ) -> None:
+    def __init__(self, tokens: GoogleCalendarTokensRepository) -> None:
         """
         Args:
             tokens: Data access for stored calendar credentials.
-            users: Data access for users (to confirm the state's user exists).
         """
         self._tokens = tokens
-        self._users = users
 
     def is_connected(self, user_id: UUID) -> bool:
         """
@@ -70,40 +66,44 @@ class CalendarConnectionService:
         """
         return self._tokens.get(user_id) is not None
 
-    def start(self, user: UserResponse) -> str:
+    def start(self, user: UserResponse, code_challenge: str) -> str:
         """
         Begin connecting: return the Google consent URL for this user.
 
         Args:
             user: The signed-in user.
+            code_challenge: PKCE S256 challenge of the verifier the app keeps.
 
         Returns:
-            An accounts.google.com URL carrying a signed state for `user`.
+            An accounts.google.com URL carrying a signed state for `user`
+            and the PKCE challenge.
 
         Raises:
             CalendarOAuthError: If Google OAuth isn't configured on this server.
         """
         state = google_calendar_oauth.issue_state(user.id)
-        return google_calendar_oauth.build_authorization_url(state, login_hint=user.email)
+        return google_calendar_oauth.build_authorization_url(
+            state, code_challenge, login_hint=user.email
+        )
 
-    def complete(self, code: str, state: str) -> UUID:
+    def complete(self, user_id: UUID, code: str, state: str, code_verifier: str) -> None:
         """
-        Finish connecting: verify state, exchange the code, store the token.
+        Finish connecting for the signed-in user: check the state names them,
+        exchange the code with the PKCE verifier, and store the token.
 
         Args:
+            user_id: The signed-in user finishing the connect.
             code: Authorization code from Google.
             state: The signed state from start(), as Google returned it.
-
-        Returns:
-            The id of the user whose calendar is now connected.
+            code_verifier: The PKCE verifier whose challenge went to start().
 
         Raises:
             CalendarConnectError: With code 'state_invalid', 'scope_denied',
                 'exchange_failed', or 'store_failed'.
         """
-        user_id = self._user_from_state(state)
+        self._check_state(state, user_id)
         try:
-            creds = google_calendar_oauth.exchange_code(code)
+            creds = google_calendar_oauth.exchange_code(code, code_verifier)
         except google_calendar_oauth.CalendarScopeDeniedError as exc:
             raise CalendarConnectError("scope_denied", str(exc)) from exc
         except google_calendar_oauth.CalendarOAuthError as exc:
@@ -115,7 +115,6 @@ class CalendarConnectionService:
             logger.exception("calendar: failed to store token for user %s", user_id)
             raise CalendarConnectError("store_failed", "Could not save the calendar token") from exc
         logger.info("Calendar connected for user %s", user_id)
-        return user_id
 
     def disconnect(self, user_id: UUID) -> bool:
         """
@@ -160,16 +159,16 @@ class CalendarConnectionService:
             return CalendarService(EmptyCalendarProvider())
         return CalendarService(MockCalendarProvider())
 
-    def _user_from_state(self, state: str) -> UUID:
-        """Verify the state and confirm its user still exists."""
+    def _check_state(self, state: str, user_id: UUID) -> None:
+        """Verify the state and that it was issued to the user finishing."""
         try:
-            user_id = google_calendar_oauth.verify_state(state)
+            state_user = google_calendar_oauth.verify_state(state)
         except google_calendar_oauth.CalendarOAuthError as exc:
             logger.warning("calendar: rejected connect state: %s", exc)
             raise CalendarConnectError("state_invalid", str(exc)) from exc
-        if self._users.get_by_id(user_id) is None:
-            raise CalendarConnectError("state_invalid", "State names an unknown user")
-        return user_id
+        if state_user != user_id:
+            logger.warning("calendar: connect state belongs to another user")
+            raise CalendarConnectError("state_invalid", "State was issued to another user")
 
     def _persist_refresh(self, user_id: UUID, creds) -> None:
         """Write a refreshed access token back (best-effort)."""

@@ -88,7 +88,7 @@ After that, you're not just "familiar" — you can confidently add a feature.
        └────────┬──────────────────────┬───────────────────────┬────────────────┘
                 │                      │                       │
         SQLite (data/overwatch.db)  Ollama/Groq/OpenAI    Google Calendar API
-                                    (LLM fallback chain)   (read-only, dormant)
+                                    (LLM fallback chain)   (read-only, ADR-0031)
 ```
 
 The web SPA and its Capacitor wrapper were removed in ADR-0024 (tag

@@ -157,10 +157,12 @@ def test_list_local_day_drops_events_outside_the_local_day() -> None:
     """Events wholly before local midnight or after the next one are left out."""
     yesterday = datetime(2026, 11, 30, 3, 0, tzinfo=UTC)  # 10pm Nov 29 in New York
     tomorrow = datetime(2026, 12, 1, 6, 0, tzinfo=UTC)  # 1am Dec 1 in New York
-    provider = _FixedProvider([
-        _event("late-yesterday", yesterday, yesterday + timedelta(hours=1)),
-        _event("early-tomorrow", tomorrow, tomorrow + timedelta(hours=1)),
-    ])
+    provider = _FixedProvider(
+        [
+            _event("late-yesterday", yesterday, yesterday + timedelta(hours=1)),
+            _event("early-tomorrow", tomorrow, tomorrow + timedelta(hours=1)),
+        ]
+    )
     assert CalendarService(provider).list_local_day(DAY, NEW_YORK) == []
 
 
@@ -180,6 +182,7 @@ def test_list_local_day_keeps_a_point_event_at_its_start() -> None:
 
 def test_list_local_day_matches_all_day_events_by_date() -> None:
     """All-day events belong to their dates in every timezone, not shifted by offset."""
+
     def all_day(event_id: str, d: date) -> CalendarEvent:
         return _event(
             event_id,
@@ -188,11 +191,13 @@ def test_list_local_day_matches_all_day_events_by_date() -> None:
             all_day=True,
         )
 
-    provider = _FixedProvider([
-        all_day("yesterday", date(2026, 11, 29)),
-        all_day("today", DAY),
-        all_day("tomorrow", date(2026, 12, 1)),
-    ])
+    provider = _FixedProvider(
+        [
+            all_day("yesterday", date(2026, 11, 29)),
+            all_day("today", DAY),
+            all_day("tomorrow", date(2026, 12, 1)),
+        ]
+    )
     assert [e.id for e in CalendarService(provider).list_local_day(DAY, NEW_YORK)] == ["today"]
 
 
@@ -200,5 +205,7 @@ def test_list_local_day_is_sorted() -> None:
     """Results come back sorted by start time."""
     a = datetime(2026, 11, 30, 20, 0, tzinfo=UTC)
     b = datetime(2026, 11, 30, 14, 0, tzinfo=UTC)
-    provider = _FixedProvider([_event("a", a, a + timedelta(hours=1)), _event("b", b, b + timedelta(hours=1))])
+    provider = _FixedProvider(
+        [_event("a", a, a + timedelta(hours=1)), _event("b", b, b + timedelta(hours=1))]
+    )
     assert [e.id for e in CalendarService(provider).list_local_day(DAY, NEW_YORK)] == ["b", "a"]

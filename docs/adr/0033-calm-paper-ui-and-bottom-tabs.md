@@ -164,10 +164,13 @@ We looked at planners known for calm, friendly UI:
     - **Chat ("receipts").** Under a reply, a slim receipt with an orange
       edge says what changed: "Added: …" with the time and guard,
       "Updated: …", a new weekly goal, or logged progress with a small
-      ring. Undo appears where it is exact: deleting a todo chat just
-      added, or removing the goal log it just wrote. An update can't be
-      reversed (the old values aren't returned), and a new goal may have
-      re-targeted an existing one, so those get no Undo. Suggestion chips
+      ring. Undo appears only where it is exact: deleting a todo chat
+      just added. An update can't be reversed (the old values aren't
+      returned), a new goal may have re-targeted an existing one, and
+      undoing a goal log removes the week's latest log for that goal,
+      which may not be the one chat wrote, so those get no Undo. Receipts
+      exist only for replies received in this session; when the tab
+      reloads history they are kept on the matching replies. Suggestion chips
       ("Plan my evening", "Log progress", "What's next?") over an empty
       composer only type the text in. The design's mic is left out: there
       is no voice input.
@@ -184,6 +187,8 @@ We looked at planners known for calm, friendly UI:
       today and from earlier (up to five), each with **Move to tomorrow**
       (same clock time, or 9 AM) and **Let it go**, which marks it
       abandoned after a confirm; both use the existing todo update.
+      Repeating items are listed without those two choices: they roll
+      forward on their own, and letting one go would end the series.
     - **Login ("editorial").** The wordmark, an orange gradient card
       quoting a plan ("I'll start prep at 2:30 today."), the headline
       "Plans you'll actually come back to.", one calm line, and a

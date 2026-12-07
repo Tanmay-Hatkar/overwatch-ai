@@ -3,7 +3,7 @@
  * can be undone.
  */
 import { describe, it, expect } from '@jest/globals'
-import { commitmentDetail, receiptFor } from './chatReceipts'
+import { commitmentDetail, mergeReceipts, receiptFor } from './chatReceipts'
 import { clockTime } from './today'
 
 const NOW = new Date(2026, 9, 13, 14, 0)
@@ -13,7 +13,7 @@ describe('receiptFor', () => {
   it('offers Undo for a todo chat just added', () => {
     const r = receiptFor({ intent: 'add_commitment', commitment: { id: 'c1', text: 'Call mom' } }, NOW)
     expect(r).toMatchObject({ kind: 'added', title: 'Added: Call mom', detail: null })
-    expect(r.undo).toEqual({ type: 'commitment', id: 'c1' })
+    expect(r.undo).toEqual({ id: 'c1' })
   })
 
   it('has no Undo for an update or a new goal, which it cannot reverse exactly', () => {
@@ -23,18 +23,55 @@ describe('receiptFor', () => {
     expect(goal).toMatchObject({ title: 'Weekly goal: Gym', detail: '4 a week', undo: null })
   })
 
-  it('shows logged progress with a ring fraction and an Undo of that log', () => {
+  it('shows logged progress with a ring fraction and no Undo (the backend removes the latest log, not this one)', () => {
     const r = receiptFor(
       { intent: 'log_goal', goal: { id: 'g1', text: 'Job applications', done_this_week: 6, target_count: 10 } },
       NOW,
     )
     expect(r).toMatchObject({ title: 'Job applications', detail: '6 of 10 this week', progress: 0.6 })
-    expect(r.undo).toEqual({ type: 'goalLog', id: 'g1' })
+    expect(r.undo).toBeNull()
   })
 
   it('is null for a reply that changed nothing', () => {
     expect(receiptFor({ intent: 'clarify', reply: 'What time?' }, NOW)).toBeNull()
     expect(receiptFor({ intent: 'add_commitment', commitment: null }, NOW)).toBeNull()
+  })
+})
+
+describe('mergeReceipts', () => {
+  const receipt = (title) => ({ title, undo: null })
+
+  it('puts each receipt back on the matching reply, in order, keeping its Undo state', () => {
+    const local = [
+      { role: 'user', content: 'gym at 7' },
+      { role: 'assistant', content: 'Got it.', receipt: { ...receipt('Added: Gym'), undoState: 'done' } },
+      { role: 'user', content: 'call mom at 3' },
+      { role: 'assistant', content: 'Got it.', receipt: receipt('Added: Call mom') },
+    ]
+    const server = [
+      { role: 'assistant', content: 'Morning!' },
+      { role: 'user', content: 'gym at 7' },
+      { role: 'assistant', content: 'Got it.' },
+      { role: 'user', content: 'call mom at 3' },
+      { role: 'assistant', content: 'Got it.' },
+      { role: 'assistant', content: 'Still on for the gym?' },
+    ]
+    const merged = mergeReceipts(server, local)
+    expect(merged.map((t) => t.receipt?.title)).toEqual([
+      undefined,
+      undefined,
+      'Added: Gym',
+      undefined,
+      'Added: Call mom',
+      undefined,
+    ])
+    expect(merged[2].receipt.undoState).toBe('done')
+  })
+
+  it('drops a receipt whose reply is no longer in the history', () => {
+    const local = [{ role: 'assistant', content: 'Got it.', receipt: receipt('Added: Gym') }]
+    const server = [{ role: 'assistant', content: 'Something else.' }]
+    expect(mergeReceipts(server, local)).toEqual(server)
   })
 })
 

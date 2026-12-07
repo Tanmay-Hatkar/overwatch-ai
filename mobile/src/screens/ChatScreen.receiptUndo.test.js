@@ -9,10 +9,9 @@ jest.mock('../api', () => ({
   sendChatMessage: jest.fn(),
   getChatHistory: jest.fn(() => Promise.resolve([])),
   deleteCommitment: jest.fn(() => Promise.resolve()),
-  undoGoalLog: jest.fn(),
 }))
 
-import { deleteCommitment, sendChatMessage, undoGoalLog } from '../api'
+import { deleteCommitment, sendChatMessage } from '../api'
 import ChatScreen from './ChatScreen'
 import { navigation, sendViaInput } from './chatScreenTestUtils'
 
@@ -34,7 +33,6 @@ describe('ChatScreen — receipt Undo', () => {
     })
 
     expect(deleteCommitment).toHaveBeenCalledWith('c7')
-    expect(undoGoalLog).not.toHaveBeenCalled()
     await waitFor(() => expect(screen.getByText('Undone')).toBeTruthy())
     expect(screen.queryByLabelText('Undo Added: Call mom')).toBeNull()
   })

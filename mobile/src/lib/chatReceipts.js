@@ -4,10 +4,11 @@
  * a new weekly goal, or progress logged on one.
  *
  * Undo is offered only where the app can take the change back exactly:
- * deleting a todo chat just added, or removing the goal log chat just
- * wrote. An update to a todo can't be reversed (the old values aren't
- * returned), and a new weekly goal may have re-targeted an existing goal,
- * so neither gets an Undo.
+ * deleting a todo chat just added (by its id). An update to a todo can't be
+ * reversed (the old values aren't returned), a new weekly goal may have
+ * re-targeted an existing goal, and undoing a goal log removes the week's
+ * latest log for that goal, which may not be the one chat wrote, so none of
+ * those gets an Undo.
  */
 import { clockTime, isSameDay } from './today'
 
@@ -20,7 +21,7 @@ import { clockTime, isSameDay } from './today'
  *
  * Returns:
  *   { kind, icon, title, detail, undo, progress } or null, where `undo` is
- *   { type: 'commitment' | 'goalLog', id } or null, and `progress` (for
+ *   { id } of the todo to delete, or null, and `progress` (for
  *   goals) is 0..1 with `done`/`target` for the ring.
  */
 export function receiptFor(result, now = new Date()) {
@@ -31,7 +32,7 @@ export function receiptFor(result, now = new Date()) {
       icon: commitment.focus ? 'shield' : 'checkmark-circle',
       title: `Added: ${commitment.text}`,
       detail: commitmentDetail(commitment, now),
-      undo: commitment.id ? { type: 'commitment', id: commitment.id } : null,
+      undo: commitment.id ? { id: commitment.id } : null,
     }
   }
   if (intent === 'modify_commitment' && commitment) {
@@ -58,11 +59,36 @@ export function receiptFor(result, now = new Date()) {
       icon: 'flag',
       title: goal.text,
       detail: `${goal.done_this_week} of ${goal.target_count} this week`,
-      undo: goal.id ? { type: 'goalLog', id: goal.id } : null,
+      undo: null,
       progress: goal.target_count ? Math.min(1, goal.done_this_week / goal.target_count) : 0,
     }
   }
   return null
+}
+
+/**
+ * Carry this session's receipts (and their Undo state) onto a freshly
+ * loaded history, whose server turns have no receipt data. Receipts are
+ * matched to assistant turns by content, in order.
+ *
+ * Args:
+ *   serverTurns: the reloaded turns, oldest first.
+ *   localTurns: the turns shown before the reload, oldest first.
+ *
+ * Returns:
+ *   serverTurns, with `receipt` set on each matched assistant turn.
+ */
+export function mergeReceipts(serverTurns, localTurns) {
+  const merged = [...serverTurns]
+  let cursor = 0
+  for (const local of localTurns) {
+    if (local.role !== 'assistant' || !local.receipt) continue
+    const at = merged.findIndex((t, i) => i >= cursor && t.role === 'assistant' && t.content === local.content)
+    if (at === -1) continue
+    merged[at] = { ...merged[at], receipt: local.receipt }
+    cursor = at + 1
+  }
+  return merged
 }
 
 /**

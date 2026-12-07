@@ -1,7 +1,8 @@
 /**
  * ReflectionScreen.openItems.test.js — the evening's "Still open" list:
  * Move to tomorrow keeps the clock time, Let it go marks the item abandoned
- * after a confirm. One scenario per file; see chatScreenTestUtils.js.
+ * after a confirm, and a repeating item is listed without either (it rolls
+ * forward on its own; letting it go would end the series). One scenario per file; see chatScreenTestUtils.js.
  */
 import { describe, it, expect, jest, beforeAll, afterAll } from '@jest/globals'
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native'
@@ -38,6 +39,7 @@ describe('ReflectionScreen — still open', () => {
       { id: 'a', text: 'Send invoice', status: 'open', due_at: at(16, 30, -1) },
       { id: 'b', text: 'Call mom', status: 'open', due_at: at(18) },
       { id: 'c', text: 'Run', status: 'done', due_at: at(7) },
+      { id: 'd', text: 'Stretch', status: 'open', due_at: at(8), recurrence: 'daily' },
     ])
     const screen = await render(
       <NavigationContainer>
@@ -47,6 +49,10 @@ describe('ReflectionScreen — still open', () => {
     await waitFor(() => screen.getByLabelText('Move Send invoice to tomorrow'))
     // Done items aren't "still open".
     expect(screen.queryByLabelText('Move Run to tomorrow')).toBeNull()
+    // A repeating item is still listed, but without Move or Let it go.
+    expect(screen.getByText('Stretch')).toBeTruthy()
+    expect(screen.queryByLabelText('Move Stretch to tomorrow')).toBeNull()
+    expect(screen.queryByLabelText('Let Stretch go')).toBeNull()
 
     await act(async () => {
       fireEvent.press(screen.getByLabelText('Move Send invoice to tomorrow'))

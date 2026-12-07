@@ -11,12 +11,12 @@ import {
   TextInput,
   View,
 } from 'react-native'
-import { deleteCommitment, getChatHistory, sendChatMessage, undoGoalLog } from '../api'
+import { deleteCommitment, getChatHistory, sendChatMessage } from '../api'
 import { contentMaxWidth, font, makeStyles, radius, spacing, type, useTheme, weight } from '../theme'
 import ScreenHeader from '../components/ScreenHeader'
 import EmptyState from '../components/EmptyState'
 import ProgressRing from '../components/ProgressRing'
-import { receiptFor } from '../lib/chatReceipts'
+import { mergeReceipts, receiptFor } from '../lib/chatReceipts'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
 
 const MAX_HISTORY_TURNS = 20
@@ -41,7 +41,8 @@ export const SUGGESTIONS = ['Plan my evening', 'Log progress', "What's next?"]
  *
  * Chat is a tab (ADR-0033), so it stays mounted between visits; it reloads
  * the history each time the tab comes back into focus, as the pushed
- * screen it replaced did on every open.
+ * screen it replaced did on every open, keeping this session's receipts
+ * on the replies they belong to.
  *
  * Laid out after the Stitch "receipts" design (ADR-0033): near-black user
  * bubbles, assistant replies with a small sparkle, and under a reply a
@@ -78,7 +79,8 @@ export default function ChatScreen({ navigation, route }) {
     getChatHistory()
       .then((turns) => {
         if (!cancelled && Array.isArray(turns)) {
-          setHistory(turns.slice(-MAX_HISTORY_TURNS).map((t) => ({ ...t, id: makeId() })))
+          const loaded = turns.slice(-MAX_HISTORY_TURNS).map((t) => ({ ...t, id: makeId() }))
+          setHistory((prev) => mergeReceipts(loaded, prev))
         }
       })
       .catch(() => {
@@ -169,8 +171,7 @@ export default function ChatScreen({ navigation, route }) {
       setHistory((prev) => prev.map((t) => (t.id === turnId ? { ...t, receipt: { ...t.receipt, undoState: state } } : t)))
     mark('busy')
     try {
-      if (receipt.undo.type === 'commitment') await deleteCommitment(receipt.undo.id)
-      else await undoGoalLog(receipt.undo.id)
+      await deleteCommitment(receipt.undo.id)
       mark('done')
     } catch {
       mark('failed')

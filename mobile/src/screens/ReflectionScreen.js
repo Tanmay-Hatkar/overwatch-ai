@@ -24,7 +24,8 @@ export const OPEN_ITEMS_LIMIT = 5
  * days (Stitch "journal" design), each with two calm choices: Move to
  * tomorrow (same clock time, or 9 AM if it had none) or Let it go, which
  * marks it abandoned after a confirm — a choice, never a failure
- * (PRD §5 principle 3).
+ * (PRD §5 principle 3). Recurring items are listed without those two
+ * choices: they roll forward on their own.
  */
 export default function ReflectionScreen({ navigation }) {
   const styles = useStyles()
@@ -136,8 +137,19 @@ export default function ReflectionScreen({ navigation }) {
 }
 
 /**
+ * Whether a commitment repeats (it rolls forward on its own).
+ *
+ * Args: commitment — a commitment from the API.
+ * Returns: true for daily/weekly items.
+ */
+function isRecurring(commitment) {
+  return !!commitment.recurrence && commitment.recurrence !== 'none'
+}
+
+/**
  * "Still open": up to OPEN_ITEMS_LIMIT open items, each with Move to
- * tomorrow and Let it go.
+ * tomorrow and Let it go — except recurring ones, which roll forward on
+ * their own and so get neither (letting one go would end the series).
  */
 function OpenItems({ items, onMove, onLetGo }) {
   const styles = useStyles()
@@ -157,25 +169,27 @@ function OpenItems({ items, onMove, onLetGo }) {
           <Text style={styles.itemText} numberOfLines={2}>
             {c.text}
           </Text>
-          <View style={styles.itemActions}>
-            <Pressable
-              onPress={() => onMove(c)}
-              accessibilityRole="button"
-              accessibilityLabel={`Move ${c.text} to tomorrow`}
-              style={({ pressed }) => [styles.move, pressed && styles.movePressed]}
-            >
-              <Ionicons name="calendar-outline" size={15} color={color.textPrimary} />
-              <Text style={styles.moveText}>Move to tomorrow</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => onLetGo(c)}
-              accessibilityRole="button"
-              accessibilityLabel={`Let ${c.text} go`}
-              style={({ pressed }) => [styles.letGo, pressed && styles.movePressed]}
-            >
-              <Text style={styles.letGoText}>Let it go</Text>
-            </Pressable>
-          </View>
+          {isRecurring(c) ? null : (
+            <View style={styles.itemActions}>
+              <Pressable
+                onPress={() => onMove(c)}
+                accessibilityRole="button"
+                accessibilityLabel={`Move ${c.text} to tomorrow`}
+                style={({ pressed }) => [styles.move, pressed && styles.movePressed]}
+              >
+                <Ionicons name="calendar-outline" size={15} color={color.textPrimary} />
+                <Text style={styles.moveText}>Move to tomorrow</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => onLetGo(c)}
+                accessibilityRole="button"
+                accessibilityLabel={`Let ${c.text} go`}
+                style={({ pressed }) => [styles.letGo, pressed && styles.movePressed]}
+              >
+                <Text style={styles.letGoText}>Let it go</Text>
+              </Pressable>
+            </View>
+          )}
         </View>
       ))}
       {more > 0 && <Text style={styles.more}>{more} more on Today</Text>}

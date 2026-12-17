@@ -1,7 +1,7 @@
 """
 test_focus_service.py — Unit tests for FocusService and FocusRepository (ADR-0029).
 
-Real in-memory DB (migrations applied), pinned clock so "today" is fixed.
+Real Postgres test DB (migrations applied), pinned clock so "today" is fixed.
 """
 
 from datetime import UTC, date, datetime, timedelta

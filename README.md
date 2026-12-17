@@ -22,7 +22,7 @@ See [`docs/PRD.md`](docs/PRD.md) for the full product vision.
 
 - **Backend:** Python 3.12, FastAPI
 - **Mobile app:** React Native + Expo (Android) — the only client
-- **Database:** SQLite (Railway volume in production, local file in dev)
+- **Database:** Postgres — Supabase in production, any local Postgres in dev and tests (ADR-0038)
 - **LLM:** OpenAI → Groq → Ollama fallback chain
 
 ## Install on your phone
@@ -51,9 +51,10 @@ repo's Actions secrets (`.github/workflows/android-apk.yml`).
 See [`docs/HANDBOOK.md`](docs/HANDBOOK.md) §6 for full setup. Short version:
 
 ```bash
-# Backend (Python 3.12)
+# Backend (Python 3.12). Needs a Postgres: e.g.
+#   docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=hyperfocus postgres:17
 cd backend && python -m venv .venv && . .venv/bin/activate
-pip install -e ".[dev]" && cp .env.example .env   # fill in keys
+pip install -e ".[dev]" && cp .env.example .env   # fill in keys and DATABASE_URL
 uvicorn app.main:app --reload --port 8000
 
 # Mobile

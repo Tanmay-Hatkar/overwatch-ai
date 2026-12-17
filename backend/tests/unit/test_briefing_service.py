@@ -38,7 +38,7 @@ def _uid_user(db_connection: Connection) -> None:
 
 @pytest.fixture
 def briefing_repo(db_connection) -> BriefingRepository:
-    """Fresh briefing repository wired to the in-memory db."""
+    """Fresh briefing repository wired to the test database."""
     return BriefingRepository(db_connection)
 
 
@@ -46,7 +46,7 @@ def briefing_repo(db_connection) -> BriefingRepository:
 def briefing_service(
     service: CommitmentService, briefing_repo: BriefingRepository
 ) -> BriefingService:
-    """BriefingService wired to the in-memory commitment service + briefing repo."""
+    """BriefingService wired to the test commitment service + briefing repo."""
     return BriefingService(service, briefing_repo)
 
 

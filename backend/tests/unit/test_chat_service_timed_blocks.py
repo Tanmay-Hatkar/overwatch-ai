@@ -37,7 +37,7 @@ def _uid_user(db_connection: Connection) -> None:
 
 @pytest.fixture
 def chat_service(service: CommitmentService) -> ChatService:
-    """ChatService wired to the in-memory CommitmentService + mock calendar."""
+    """ChatService wired to the test CommitmentService + mock calendar."""
     return ChatService(service, CalendarService(MockCalendarProvider()))
 
 

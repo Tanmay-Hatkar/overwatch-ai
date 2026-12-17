@@ -2,7 +2,7 @@
 test_usage_routes.py — Integration tests for the /usage endpoints (ADR-0036).
 
 Full stack through TestClient -> route -> UsageService -> repositories ->
-in-memory DB. Checks wiring, auth, the report token, and that no caller
+test Postgres DB. Checks wiring, auth, the report token, and that no caller
 can read another account's events.
 """
 

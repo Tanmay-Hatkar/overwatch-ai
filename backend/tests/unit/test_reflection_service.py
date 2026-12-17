@@ -43,7 +43,7 @@ def _today_at_noon_utc() -> datetime:
 
 @pytest.fixture
 def reflection_repo(db_connection) -> ReflectionRepository:
-    """Fresh reflection repository wired to the in-memory db."""
+    """Fresh reflection repository wired to the test database."""
     return ReflectionRepository(db_connection)
 
 

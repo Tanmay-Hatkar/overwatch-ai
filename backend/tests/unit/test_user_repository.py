@@ -15,7 +15,7 @@ from app.repositories.user_repository import UserRepository
 
 @pytest.fixture
 def user_repo(db_connection) -> UserRepository:
-    """A UserRepository wired to the shared in-memory DB."""
+    """A UserRepository wired to the test database."""
     return UserRepository(db_connection)
 
 

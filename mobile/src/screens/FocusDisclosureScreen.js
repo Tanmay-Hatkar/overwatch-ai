@@ -5,6 +5,7 @@ import { Ionicons } from '@react-native-vector-icons/ionicons'
 import ScreenHeader from '../components/ScreenHeader'
 import IconButton from '../components/IconButton'
 import { grantConsent, isFocusGuardSupported } from '../lib/focusGuard'
+import { track } from '../lib/usageLog'
 import { font, makeStyles, radius, spacing, useTheme, weight } from '../theme'
 
 /**
@@ -63,6 +64,7 @@ export default function FocusDisclosureScreen({ navigation }) {
 
   async function handleAgree() {
     setSaving(true)
+    track('permission_result', { permission: 'focus_guard_disclosure', granted: true })
     await grantConsent()
     setSaving(false)
     navigation.navigate('FocusGuard')
@@ -109,7 +111,10 @@ export default function FocusDisclosureScreen({ navigation }) {
             </Pressable>
             <Pressable
               style={({ pressed }) => [styles.btn, styles.declineBtn, pressed && styles.pressed]}
-              onPress={() => navigation.goBack()}
+              onPress={() => {
+                track('permission_result', { permission: 'focus_guard_disclosure', granted: false })
+                navigation.goBack()
+              }}
               accessibilityRole="button"
               accessibilityLabel="Not now"
             >

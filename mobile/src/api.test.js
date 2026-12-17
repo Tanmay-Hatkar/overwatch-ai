@@ -45,6 +45,7 @@ import {
   startCalendarConnect,
   completeCalendarConnect,
 } from './api'
+import { trackApiError } from './lib/usageLog'
 
 function mockFetchOnce(body, { status = 200 } = {}) {
   global.fetch = jest.fn(() =>
@@ -241,5 +242,34 @@ describe('api.js — calendar connect (ADR-0031)', () => {
     expect(url).toBe('https://api.test/calendar/connect/google/complete')
     expect(options.headers.Authorization).toBe('Bearer test-token')
     expect(JSON.parse(options.body)).toEqual(body)
+  })
+})
+
+describe('api.js — usage log (ADR-0035)', () => {
+  beforeEach(() => jest.clearAllMocks())
+
+  it('reports a failed call with method, path, status and latency', async () => {
+    mockFetchOnce({ detail: 'boom' }, { status: 500 })
+    await expect(updateCommitment('c1', { status: 'done' })).rejects.toMatchObject({ status: 500 })
+    expect(trackApiError).toHaveBeenCalledWith({
+      method: 'PATCH',
+      path: '/commitments/c1',
+      status: 500,
+      latencyMs: expect.any(Number),
+      network: false,
+    })
+  })
+
+  it('reports a network failure once, after the last retry', async () => {
+    global.fetch = jest.fn(() => Promise.reject(new TypeError('Network request failed')))
+    await expect(createCommitment({ text: 'x' })).rejects.toBeInstanceOf(TypeError)
+    expect(trackApiError).toHaveBeenCalledTimes(1)
+    expect(trackApiError).toHaveBeenCalledWith(expect.objectContaining({ method: 'POST', status: null, network: true }))
+  })
+
+  it('does not report successful calls', async () => {
+    mockFetchOnce([])
+    await listFocusTargets()
+    expect(trackApiError).not.toHaveBeenCalled()
   })
 })

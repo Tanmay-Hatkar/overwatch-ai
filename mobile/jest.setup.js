@@ -43,3 +43,26 @@ jest.mock('react-native-safe-area-context', () => {
   Animated.timing = instant
   Animated.spring = instant
 }
+
+/**
+ * The private usage log (ADR-0035) is imported by api.js and most screens.
+ * Its real import graph (backend URL, token store, native modules) doesn't
+ * load under the per-test module mocks, and no test should upload events,
+ * so every test sees inert stubs. Tests that check what gets logged assert
+ * on these mocks; usageLog's own tests call jest.unmock('./usageLog').
+ */
+jest.mock('./src/lib/usageLog', () => ({
+  track: jest.fn(),
+  trackOnce: jest.fn(() => true),
+  trackScreen: jest.fn(),
+  trackError: jest.fn(),
+  trackApiError: jest.fn(),
+  trackNativeError: jest.fn(),
+  trackPermission: jest.fn(),
+  setCurrentScreen: jest.fn(),
+  isUsageLogEnabled: jest.fn(() => false),
+  flushUsageEvents: jest.fn(() => Promise.resolve()),
+  startUsageLog: jest.fn(() => () => {}),
+  endUsageSession: jest.fn(() => Promise.resolve()),
+  installErrorHandlers: jest.fn(() => () => {}),
+}))

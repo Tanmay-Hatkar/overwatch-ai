@@ -32,6 +32,7 @@ from app.routes import (
     focus,
     goals,
     reflections,
+    usage,
 )
 from app.services.stale_check_scheduler import StaleCheckScheduler
 
@@ -117,6 +118,9 @@ app.include_router(goals.router)
 
 # Focus rules — distraction targets, today's guarded blocks, outcomes (ADR-0029)
 app.include_router(focus.router)
+
+# Usage log — the app's private usage events and daily summary (ADR-0035)
+app.include_router(usage.router)
 
 # Briefings — daily LLM-generated summary with cache
 app.include_router(briefings.router)

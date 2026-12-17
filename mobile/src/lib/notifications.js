@@ -16,6 +16,7 @@
 import { Platform } from 'react-native'
 import * as Notifications from 'expo-notifications'
 import { updateCommitment } from '../api'
+import { track, trackNativeError, trackOnce, trackPermission } from './usageLog'
 
 const CHANNEL_ID = 'reminders'
 const CATEGORY_ID = 'COMMITMENT_REMINDER'
@@ -65,8 +66,9 @@ async function ensureChannel() {
       lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
       vibrationPattern: [0, 250, 250, 250],
     })
-  } catch {
-    // ignore -- channel setup failing shouldn't break the app
+  } catch (err) {
+    // channel setup failing shouldn't break the app
+    trackNativeError('notifications', 'setNotificationChannel', err)
   }
 }
 
@@ -78,8 +80,8 @@ async function ensureCategory() {
       { identifier: 'SNOOZE', buttonTitle: `Snooze ${SNOOZE_MINUTES} min` },
       { identifier: 'DONE', buttonTitle: 'Mark done' },
     ])
-  } catch {
-    // ignore
+  } catch (err) {
+    trackNativeError('notifications', 'setNotificationCategory', err)
   }
 }
 
@@ -89,10 +91,15 @@ export async function ensureNotificationPermission() {
   if (!isSupported()) return false
   try {
     const existing = await Notifications.getPermissionsAsync()
-    if (existing.granted) return true
+    if (existing.granted) {
+      trackPermission('notifications', true, { asked: false })
+      return true
+    }
     const requested = await Notifications.requestPermissionsAsync()
+    trackPermission('notifications', !!requested.granted, { asked: true })
     return requested.granted
-  } catch {
+  } catch (err) {
+    trackNativeError('notifications', 'requestPermissions', err)
     return false
   }
 }
@@ -182,12 +189,18 @@ export async function initNotificationActions() {
     const actionId = response.actionIdentifier
     const data = response.notification.request.content.data || {}
     const id = response.notification.request.identifier
+    logReminderResponse(response.notification, actionId)
     if (actionId === 'SNOOZE' || actionId === 'DONE') {
       await applyReminderAction(actionId, { ...data, id })
     }
   })
+  const received = Notifications.addNotificationReceivedListener(logReminderDelivered)
+  logPresentedReminders()
 
-  return () => subscription.remove()
+  return () => {
+    subscription.remove()
+    received.remove()
+  }
 }
 
 /**
@@ -249,7 +262,55 @@ export async function syncCommitmentReminders(commitments) {
     for (const request of [...reminders, ...staleChecks]) {
       await Notifications.scheduleNotificationAsync(request)
     }
-  } catch {
+  } catch (err) {
     // best-effort -- never let reminder scheduling break the app
+    trackNativeError('notifications', 'scheduleReminders', err)
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Usage log (ADR-0035): reminders and check-ins delivered and acted on.
+// Ids and kinds only; the notification's text is never logged.
+// ---------------------------------------------------------------------------
+
+/** 'reminder' or 'stale_check', from a notification's data. */
+export function reminderKind(notification) {
+  return notification?.request?.content?.data?.staleCheck ? 'stale_check' : 'reminder'
+}
+
+const ACTION_NAMES = { SNOOZE: 'snooze', DONE: 'done' }
+
+/** A delivered reminder, logged once per notification (id + delivery time). */
+export function logReminderDelivered(notification) {
+  const request = notification?.request
+  if (!request?.identifier) return
+  const deliveredAt = Number.isFinite(notification.date) ? notification.date : Date.now()
+  trackOnce(
+    `reminder_delivered:${request.identifier}@${deliveredAt}`,
+    'reminder_delivered',
+    { commitment_id: request.content?.data?.commitmentId ?? null, kind: reminderKind(notification) },
+    deliveredAt,
+  )
+}
+
+/** What the user did with a reminder: snooze, done, or opened (a tap on it). */
+export function logReminderResponse(notification, actionId) {
+  logReminderDelivered(notification)
+  const deliveredAt = Number.isFinite(notification?.date) ? notification.date : null
+  track('reminder_response', {
+    commitment_id: notification?.request?.content?.data?.commitmentId ?? null,
+    kind: reminderKind(notification),
+    action: ACTION_NAMES[actionId] ?? 'opened',
+    response_ms: deliveredAt ? Math.max(0, Date.now() - deliveredAt) : null,
+  })
+}
+
+/** Reminders that arrived while the app was closed and still sit in the tray. */
+async function logPresentedReminders() {
+  try {
+    const presented = await Notifications.getPresentedNotificationsAsync()
+    for (const notification of presented || []) logReminderDelivered(notification)
+  } catch (err) {
+    trackNativeError('notifications', 'getPresentedNotifications', err)
   }
 }

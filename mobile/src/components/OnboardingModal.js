@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
 import { EXAMPLE_CHAT_MESSAGE, onboardingSteps } from '../onboarding/onboardingSteps'
 import Button from './Button'
 import ProgressRing from './ProgressRing'
+import { track } from '../lib/usageLog'
 import { font, makeStyles, radius, spacing, type, useTheme, weight } from '../theme'
 
 /**
@@ -43,14 +44,24 @@ export default function OnboardingModal({ visible, preview, onClose, onTryExampl
   const isFirst = index === 0
   const isLast = index === steps.length - 1
 
+  // Usage log (ADR-0035): each step seen, and how the walkthrough ended.
+  const stepKey = step?.key
+  useEffect(() => {
+    if (visible && stepKey) track('onboarding_step', { step: stepKey, index, action: 'viewed' })
+  }, [visible, stepKey, index])
+  const finish = (action) => {
+    track('onboarding_step', { step: stepKey, index, action })
+    onClose()
+  }
+
   return (
-    <Modal visible={visible} animationType="fade" onRequestClose={onClose}>
+    <Modal visible={visible} animationType="fade" onRequestClose={() => finish('dismissed')}>
       <View style={[styles.screen, { paddingTop: insets.top + spacing.md, paddingBottom: insets.bottom + spacing.xl }]}>
         <View style={styles.column} accessibilityViewIsModal>
           <View style={styles.topRow}>
             <Text style={styles.kicker}>How Hyperfocus works</Text>
             <Pressable
-              onPress={onClose}
+              onPress={() => finish('skipped')}
               hitSlop={8}
               style={({ pressed }) => [styles.skipBtn, pressed && styles.skipPressed]}
               accessibilityRole="button"
@@ -73,7 +84,10 @@ export default function OnboardingModal({ visible, preview, onClose, onTryExampl
             {isLast && (
               <Pressable
                 style={({ pressed }) => [styles.example, pressed && styles.pressed]}
-                onPress={() => onTryExample(EXAMPLE_CHAT_MESSAGE)}
+                onPress={() => {
+                  track('onboarding_step', { step: stepKey, index, action: 'try_example' })
+                  onTryExample(EXAMPLE_CHAT_MESSAGE)
+                }}
                 accessibilityRole="button"
                 accessibilityLabel="Try an example in chat"
               >
@@ -101,7 +115,7 @@ export default function OnboardingModal({ visible, preview, onClose, onTryExampl
               iconAfter
               size="lg"
               block
-              onPress={isLast ? onClose : () => setIndex(index + 1)}
+              onPress={isLast ? () => finish('finished') : () => setIndex(index + 1)}
               style={styles.next}
             />
           </View>

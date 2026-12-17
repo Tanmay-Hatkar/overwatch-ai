@@ -17,6 +17,8 @@ import ScreenHeader from '../components/ScreenHeader'
 import EmptyState from '../components/EmptyState'
 import ProgressRing from '../components/ProgressRing'
 import { mergeReceipts, receiptFor } from '../lib/chatReceipts'
+import { track } from '../lib/usageLog'
+import { planProps } from '../lib/usageEvents'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
 
 const MAX_HISTORY_TURNS = 20
@@ -126,12 +128,14 @@ export default function ChatScreen({ navigation, route }) {
     setInput('')
     setBusy(true)
     busyRef.current = true
+    const sentAt = Date.now()
 
     try {
       const promptHistory = nextHistory
         .slice(-HISTORY_FOR_PROMPT - 1, -1)
         .map(({ role, content }) => ({ role, content }))
       const result = await sendChatMessage(trimmed, promptHistory)
+      logChatResult(trimmed.length, Date.now() - sentAt, result)
 
       const assistantTurn = {
         id: makeId(),
@@ -143,6 +147,7 @@ export default function ChatScreen({ navigation, route }) {
       }
       setHistory((prev) => [...prev, assistantTurn].slice(-MAX_HISTORY_TURNS))
     } catch (err) {
+      track('chat_message_sent', { length: trimmed.length, reply_ms: Date.now() - sentAt, ok: false })
       const message = err.message?.includes('503')
         ? "I'm having trouble thinking right now. Try again in a moment."
         : err.message || 'Something went wrong.'
@@ -172,6 +177,7 @@ export default function ChatScreen({ navigation, route }) {
     mark('busy')
     try {
       await deleteCommitment(receipt.undo.id)
+      track('plan_deleted', { commitment_id: receipt.undo.id, source: 'chat_undo' })
       mark('done')
     } catch {
       mark('failed')
@@ -386,6 +392,20 @@ function Receipt({ receipt, onUndo }) {
         ))}
     </View>
   )
+}
+
+/**
+ * Usage log (ADR-0035): a sent message by length and outcome only (never
+ * its words), and the plan it created or changed.
+ */
+function logChatResult(length, replyMs, result) {
+  track('chat_message_sent', { length, intent: result?.intent ?? null, reply_ms: replyMs, ok: true })
+  const commitment = result?.commitment
+  if (!commitment?.id) return
+  if (result.intent === 'add_commitment') track('plan_created', { ...planProps(commitment), source: 'chat' })
+  if (result.intent === 'modify_commitment') {
+    track('plan_changed', { commitment_id: commitment.id, source: 'chat', timed: planProps(commitment).timed })
+  }
 }
 
 const useStyles = makeStyles(({ color, elevation, scheme }) => ({

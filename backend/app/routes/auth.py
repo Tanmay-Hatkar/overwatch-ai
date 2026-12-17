@@ -51,7 +51,7 @@ def _build_repo(conn: sqlite3.Connection = Depends(get_db)) -> UserRepository:
     return UserRepository(conn)
 
 
-def _bearer_token(authorization: str | None) -> str | None:
+def bearer_token(authorization: str | None) -> str | None:
     """
     Extract the session token from an `Authorization: Bearer <token>` header.
 
@@ -209,7 +209,7 @@ def get_current_user_endpoint(
     Raises:
         401 if the token is missing, expired, or invalid.
     """
-    user = _user_from_token(_bearer_token(authorization), repo)
+    user = _user_from_token(bearer_token(authorization), repo)
     repo.update_last_login(user.id)
     return user
 
@@ -250,7 +250,7 @@ def current_user(
     Raises:
         401 if the token is missing, invalid, or the user no longer exists.
     """
-    return _user_from_token(_bearer_token(authorization), repo)
+    return _user_from_token(bearer_token(authorization), repo)
 
 
 # ---------------------------------------------------------------------------

@@ -21,6 +21,7 @@ import { Platform } from 'react-native'
 import * as SecureStore from 'expo-secure-store'
 import FocusGuard from '../../modules/focus-guard'
 import { addFocusTarget, deleteFocusTarget, getFocusToday, postFocusEvent } from '../api'
+import { flushUsageEvents, track, trackNativeError, trackPermission } from './usageLog'
 
 /** Bump when the disclosure text changes materially, so users see it again. */
 export const DISCLOSURE_VERSION = '1'
@@ -65,8 +66,9 @@ export async function grantConsent() {
   try {
     await SecureStore.setItemAsync(CONSENT_KEY, DISCLOSURE_VERSION)
     await FocusGuard.setEnabled(true)
-  } catch {
+  } catch (err) {
     // best-effort: the screen re-checks consent on its next visit
+    trackNativeError('focus_guard', 'grantConsent', err)
   }
   await syncFocusPlan()
 }
@@ -74,6 +76,7 @@ export async function grantConsent() {
 /** Withdraw consent: stop evaluating immediately and forget the cached plan. */
 export async function withdrawConsent() {
   if (!isFocusGuardSupported()) return
+  track('permission_result', { permission: 'focus_guard_disclosure', granted: false, via: 'turned_off' })
   try {
     await SecureStore.deleteItemAsync(CONSENT_KEY)
   } catch {
@@ -81,8 +84,8 @@ export async function withdrawConsent() {
   }
   try {
     await FocusGuard.setEnabled(false)
-  } catch {
-    // ignore
+  } catch (err) {
+    trackNativeError('focus_guard', 'setEnabled', err)
   }
   await clearFocusPlan()
 }
@@ -106,8 +109,8 @@ export async function clearFocusPlan() {
   if (!isFocusGuardSupported()) return
   try {
     await FocusGuard.clearPlan()
-  } catch {
-    // ignore
+  } catch (err) {
+    trackNativeError('focus_guard', 'clearPlan', err)
   }
 }
 
@@ -146,12 +149,18 @@ export function androidTargets(targets) {
 export async function syncFocusPlan() {
   const generation = planGeneration
   if (!(await hasConsent())) return
+  let today
   try {
-    const today = await getFocusToday()
-    if (generation !== planGeneration) return
-    await FocusGuard.setPlan(JSON.stringify(toNativePlan(today)))
+    today = await getFocusToday()
   } catch {
-    // offline or server error -- keep guarding with the cached plan
+    // offline or server error (api.js logs it) -- keep guarding with the cached plan
+    return
+  }
+  if (generation !== planGeneration) return
+  try {
+    await FocusGuard.setPlan(JSON.stringify(toNativePlan(today)))
+  } catch (err) {
+    trackNativeError('focus_guard', 'setPlan', err)
   }
 }
 
@@ -164,7 +173,8 @@ export async function listLaunchableApps() {
   if (!isFocusGuardSupported()) return []
   try {
     return (await FocusGuard.listLaunchableApps()) || []
-  } catch {
+  } catch (err) {
+    trackNativeError('focus_guard', 'listLaunchableApps', err)
     return []
   }
 }
@@ -198,8 +208,11 @@ export async function setAppDistracting(packageName, distracting, targets) {
 export async function isServiceEnabled() {
   if (!isFocusGuardSupported()) return false
   try {
-    return await FocusGuard.isServiceEnabled()
-  } catch {
+    const enabled = await FocusGuard.isServiceEnabled()
+    trackPermission('accessibility_service', !!enabled)
+    return enabled
+  } catch (err) {
+    trackNativeError('focus_guard', 'isServiceEnabled', err)
     return false
   }
 }
@@ -208,8 +221,8 @@ export async function openAccessibilitySettings() {
   if (!isFocusGuardSupported()) return
   try {
     await FocusGuard.openAccessibilitySettings()
-  } catch {
-    // ignore
+  } catch (err) {
+    trackNativeError('focus_guard', 'openAccessibilitySettings', err)
   }
 }
 
@@ -296,7 +309,8 @@ async function flushOnce(now) {
   let drained = []
   try {
     drained = (await FocusGuard.drainAnsweredNudges()) || []
-  } catch {
+  } catch (err) {
+    trackNativeError('focus_guard', 'drainAnsweredNudges', err)
     drained = []
   }
   const fresh = drained.filter((a) => a.outcome === 'moved' && now - a.occurredAt <= MOVE_FRESH_MS)
@@ -328,6 +342,8 @@ export function initFocusGuard() {
   if (!isFocusGuardSupported()) return () => {}
   const subscription = FocusGuard.addListener('nudgeAnswered', () => {
     flushAnsweredNudges()
+    // The answer's usage-log entry (response, time to respond) goes up too.
+    flushUsageEvents()
   })
   flushAnsweredNudges()
   syncFocusPlan()

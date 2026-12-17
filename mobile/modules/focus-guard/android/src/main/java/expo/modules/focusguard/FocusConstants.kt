@@ -29,6 +29,11 @@ object FocusConstants {
     const val EXTRA_TEXT = "text"
     const val EXTRA_PHRASE = "reminderPhrase"
     const val EXTRA_CAN_SNOOZE = "canSnooze"
+    const val EXTRA_PACKAGE = "observedPackage"
+    const val EXTRA_SHOWN_AT = "shownAt"
+
+    /** Most usage-log entries kept while JS hasn't drained them (ADR-0035). */
+    const val USAGE_QUEUE_MAX = 500
 
     // SharedPreferences (all private to the app).
     const val PREFS_NAME = "overwatch_focus_guard"
@@ -36,4 +41,6 @@ object FocusConstants {
     const val PREFS_KEY_ENABLED = "enabled"
     const val PREFS_KEY_NUDGE_STATE = "nudgeState"
     const val PREFS_KEY_OUTCOME_QUEUE = "outcomeQueue"
+    const val PREFS_KEY_USAGE_ENABLED = "usageLogEnabled"
+    const val PREFS_KEY_USAGE_QUEUE = "usageQueue"
 }

@@ -16,6 +16,7 @@ import { Platform } from 'react-native'
 import * as SecureStore from 'expo-secure-store'
 import RingAlarm from '../../modules/ring-alarm'
 import { notifId, applyReminderAction } from './notifications'
+import { track } from './usageLog'
 
 /** Minutes after due_at that Tier 2 rings, if the commitment is still open. */
 export const ESCALATE_AFTER_MINUTES = 10
@@ -176,6 +177,7 @@ export function initRingActionListener() {
   if (!isSupported()) return () => {}
 
   const subscription = RingAlarm.addListener('ringAction', (event) => {
+    logRingAction(event)
     applyReminderAction(event.action, {
       id: notifId(event.commitmentId),
       commitmentId: event.commitmentId,
@@ -185,6 +187,7 @@ export function initRingActionListener() {
   RingAlarm.drainPendingRingActions()
     .then((actions) => {
       for (const a of actions || []) {
+        logRingAction(a)
         applyReminderAction(a.action, { id: notifId(a.commitmentId), commitmentId: a.commitmentId })
       }
     })
@@ -193,4 +196,10 @@ export function initRingActionListener() {
     })
 
   return () => subscription.remove()
+}
+
+/** Usage log (ADR-0036): what the user did on the full-screen ring. */
+function logRingAction(event) {
+  const action = { DONE: 'done', SNOOZE: 'snooze' }[event?.action] ?? 'opened'
+  track('reminder_response', { commitment_id: event?.commitmentId ?? null, kind: 'ring', action })
 }

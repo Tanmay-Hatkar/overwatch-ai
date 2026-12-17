@@ -67,6 +67,25 @@ class UserRepository:
         ).fetchone()
         return self._row_to_response(row) if row is not None else None
 
+    def get_by_email(self, email: str) -> UserResponse | None:
+        """
+        Look up a user by email, ignoring case.
+
+        Only the usage-log report token uses this, to find the one account
+        it may read (ADR-0036). Everything else keys on the UUID.
+
+        Args:
+            email: The address to match.
+
+        Returns:
+            UserResponse if exactly that address has signed in, else None.
+        """
+        row = self._conn.execute(
+            "SELECT * FROM users WHERE lower(email) = lower(?) ORDER BY created_at LIMIT 1",
+            (email.strip(),),
+        ).fetchone()
+        return self._row_to_response(row) if row is not None else None
+
     def list_all_ids(self) -> list[UUID]:
         """
         Return every user's id. Used by the StaleCheckScheduler to iterate

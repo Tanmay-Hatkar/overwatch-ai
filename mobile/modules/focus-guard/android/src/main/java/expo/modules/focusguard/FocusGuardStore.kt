@@ -13,11 +13,13 @@ import org.json.JSONObject
  *  - the guard switch (on only after the user consented in-app);
  *  - the cached plan (today's guarded blocks + distracting packages);
  *  - per-occurrence nudge memory (snooze used, quiet-until);
- *  - a queue of answered nudges waiting for JS to post them.
+ *  - a queue of answered nudges waiting for JS to post them;
+ *  - the private usage log's switch and queue (ADR-0036).
  *
- * Nothing here records which app was open: the queue holds the block id,
- * the outcome and when it was chosen — the same three fields the server
- * accepts (ADR-0029).
+ * The answered-nudge queue holds only the block id, the outcome and when it
+ * was chosen — the same three fields POST /focus/events accepts (ADR-0029).
+ * The usage-log queue does name the distracting app's package, and only
+ * while JS has switched the usage log on (it is off until then).
  *
  * Single responsibility: persistence only. Every method is best-effort and
  * never throws; methods are synchronized because the service (main thread)
@@ -159,5 +161,56 @@ object FocusGuardStore {
             }
         } catch (e: Exception) {
             emptyList()
+        }
+
+    // -- usage log (ADR-0036) -------------------------------------------------
+
+    @Synchronized
+    fun isUsageLogEnabled(context: Context): Boolean =
+        try {
+            prefs(context).getBoolean(FocusConstants.PREFS_KEY_USAGE_ENABLED, false)
+        } catch (e: Exception) {
+            false
+        }
+
+    /** Switch usage logging; switching it off also drops anything queued. */
+    @Synchronized
+    fun setUsageLogEnabled(context: Context, enabled: Boolean) {
+        try {
+            val edit = prefs(context).edit().putBoolean(FocusConstants.PREFS_KEY_USAGE_ENABLED, enabled)
+            if (!enabled) edit.remove(FocusConstants.PREFS_KEY_USAGE_QUEUE)
+            edit.apply()
+        } catch (e: Exception) {
+            // best-effort
+        }
+    }
+
+    /** Queue one usage-log entry (see [UsageEvents]) if the usage log is on. */
+    @Synchronized
+    fun enqueueUsage(context: Context, entry: JSONObject) {
+        try {
+            if (!isUsageLogEnabled(context)) return
+            val p = prefs(context)
+            val queue = UsageEvents.append(
+                p.getString(FocusConstants.PREFS_KEY_USAGE_QUEUE, null),
+                entry,
+                FocusConstants.USAGE_QUEUE_MAX,
+            )
+            p.edit().putString(FocusConstants.PREFS_KEY_USAGE_QUEUE, queue).apply()
+        } catch (e: Exception) {
+            // best-effort: a lost entry only means one fewer data point
+        }
+    }
+
+    /** Read and clear the usage-log queue, as a JSON array string. */
+    @Synchronized
+    fun drainUsage(context: Context): String =
+        try {
+            val p = prefs(context)
+            val queue = p.getString(FocusConstants.PREFS_KEY_USAGE_QUEUE, null) ?: "[]"
+            p.edit().remove(FocusConstants.PREFS_KEY_USAGE_QUEUE).apply()
+            queue
+        } catch (e: Exception) {
+            "[]"
         }
 }

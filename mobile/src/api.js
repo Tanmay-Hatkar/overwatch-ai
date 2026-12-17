@@ -8,22 +8,21 @@
  * with the OAuth browser session in the first place.
  */
 
-import Constants from 'expo-constants'
+import { apiBase } from './lib/apiBase'
 import { getStoredToken, setStoredToken, clearStoredToken } from './lib/auth'
 import { googleLogin } from './lib/googleLogin'
 import { connectGoogleCalendar } from './lib/googleCalendar'
 import { getDeviceTimezone } from './lib/timezone'
 import { isPreviewActive } from './preview/previewMode'
 import { previewBackend } from './preview/previewBackend'
+import { trackApiError } from './lib/usageLog'
 
-// EXPO_PUBLIC_API_BASE_URL (inlined by Expo at bundle time) overrides the
-// app.json value, e.g. to point a dev build or web preview at a local backend.
-const API_BASE =
-  process.env.EXPO_PUBLIC_API_BASE_URL ?? Constants.expoConfig?.extra?.apiBaseUrl ?? ''
+const API_BASE = apiBase()
 
-export function apiBase() {
-  return API_BASE
-}
+export { apiBase }
+
+// A signed-out app asks /auth/me on every start; that 401 isn't a problem.
+const QUIET_401_PATHS = ['/auth/me']
 
 async function apiFetch(path, options = {}) {
   // Web preview (ADR-0030): answer from sample data, never the network.
@@ -34,6 +33,12 @@ async function apiFetch(path, options = {}) {
 
   const method = (options.method || 'GET').toUpperCase()
   const maxAttempts = method === 'GET' ? 3 : 1
+
+  const started = Date.now()
+  const report = (status, network) => {
+    if (status === 401 && QUIET_401_PATHS.includes(path)) return
+    trackApiError({ method, path, status, latencyMs: Date.now() - started, network })
+  }
 
   let lastErr
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -48,6 +53,7 @@ async function apiFetch(path, options = {}) {
       })
 
       if (!response.ok) {
+        report(response.status, false)
         if (response.status === 401) {
           const err = new Error('Not signed in')
           err.status = 401
@@ -62,6 +68,7 @@ async function apiFetch(path, options = {}) {
       return await response.json()
     } catch (err) {
       const isNetworkError = err instanceof TypeError
+      if (isNetworkError && attempt === maxAttempts) report(null, true)
       if (!isNetworkError || attempt === maxAttempts) throw err
       lastErr = err
       await new Promise((resolve) => setTimeout(resolve, attempt * 400))

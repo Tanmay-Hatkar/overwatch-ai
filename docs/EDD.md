@@ -144,7 +144,8 @@ guarded block runs (`[start, end)`) and a target covers the observation.
 ### Android distraction guard (ADR-0034)
 
 `mobile/modules/focus-guard` (Kotlin Expo module) is the phone side of the
-focus rules. Nothing about which apps the user opens leaves the device.
+focus rules. The focus API never learns which apps the user opens; only the
+private usage log does, while it is switched on (ADR-0036).
 
 - `FocusGuardService` — an AccessibilityService subscribed only to
   `TYPE_WINDOW_STATE_CHANGED`, `canRetrieveWindowContent=false`. It reads
@@ -166,6 +167,43 @@ focus rules. Nothing about which apps the user opens leaves the device.
   with `kind=android_package`). Both are hidden routes of the bottom
   tab navigator (no tab, bar hidden while open), opened from the shield
   icon in Today's header on Android; back returns to Today.
+- Usage log (ADR-0036): while JS has switched it on
+  (`setUsageLogEnabled`), the service and nudge also queue
+  `distraction_detected`, `nudge_shown` and `nudge_response` (with the
+  package and time to respond) in `FocusGuardStore`; `UsageEvents.kt`
+  builds the entries (pure, JVM-tested) and JS drains them
+  (`drainUsageEvents`).
+
+### Private usage log (ADR-0036)
+
+The app's own record of how the developer uses it and what goes wrong, for
+a daily/weekly review. Our backend only; no third-party analytics.
+
+- `usage_events` — `id, user_id, client_event_id, type, occurred_at (UTC),
+  properties (flat JSON), received_at`, unique per `(user_id,
+  client_event_id)` so retried uploads are ignored. Indexed by
+  `(user_id, occurred_at)`.
+- Event types (`UsageEventType` in `models/usage.py`): `app_opened`,
+  `app_backgrounded`, `screen_viewed`, `block_started|ended|completed|moved|
+  skipped|edited`, `distraction_detected`, `nudge_shown`, `nudge_response`,
+  `plan_created|changed|deleted`, `chat_message_sent`, `reminder_delivered`,
+  `reminder_response`, `onboarding_step`, `permission_result`,
+  `client_error`, `api_error`, `native_error`.
+- Properties are short scalars; keys that would carry chat or plan text are
+  rejected; only error events may carry a long `message`/`stack`.
+- Collection is owner-only: only the `USAGE_REPORT_EMAIL` account is
+  logged (unset = nobody), and only while `USAGE_LOG_ENABLED` is on. Any
+  other account gets `enabled: false` and its uploads store nothing.
+- `UsageRepository` (SQL) → `UsageService` (per-event validation, the
+  owner check and `USAGE_LOG_ENABLED` switch, local-day ranges) + pure
+  `usage_summary.summarize_day` → `routes/usage.py`. `UsageReportAuth`
+  resolves `USAGE_REPORT_TOKEN` to the one `USAGE_REPORT_EMAIL` account.
+- Mobile: `lib/usageLog.js` (queue, batching, error handlers, session),
+  `lib/usageStore.js` (JSON file via `expo-file-system`, localStorage on
+  web), `lib/usageEvents.js` (pure: block phases, edit diffs). Screens and
+  `api.js` call `track*`; `App.js` logs screen views from navigation state.
+- `backend/scripts/usage_summary.py` prints a day (or `--days 7`) from a
+  laptop; `--json` and `--raw` for the full data.
 
 ## 4. API design
 
@@ -199,6 +237,16 @@ Focus rules (ADR-0029):
 | POST | `/focus/targets` | add `{kind, value}` (409 duplicate or over the cap) |
 | DELETE | `/focus/targets/{id}` | remove a target |
 | POST | `/focus/events` | `{block_id, outcome, occurred_at}`, nothing else (extra fields → 422) |
+
+Usage log (ADR-0036). "Reader" = the user's session token, or
+`USAGE_REPORT_TOKEN` for the `USAGE_REPORT_EMAIL` account only:
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/usage/settings` | `{enabled}` — should the app collect; true only for the owner account (session) |
+| POST | `/usage/events` | up to 200 `{id, type, occurred_at, properties}` → `{accepted, duplicates, rejected, enabled}` (session) |
+| GET | `/usage/summary?day=&timezone=` | one local day aggregated, incl. `errors` and `timeline` (reader) |
+| GET | `/usage/events?start=&end=&timezone=` | raw events, ≤31 days (reader) |
 
 ## 5. LLM strategy
 
@@ -259,6 +307,10 @@ the backend.
 _To be filled in slice 1 — conventions established with the first feature._
 
 Likely: structured logging via Python's `logging` module with JSON formatter. Standard fields: timestamp, level, request_id, action, latency_ms.
+
+What happens on the phone (screens, nudges, JS exceptions, failed API calls,
+native module failures) is recorded by the private usage log (ADR-0036,
+§3) and read with `GET /usage/summary` or `backend/scripts/usage_summary.py`.
 
 ## 9. Testing strategy
 

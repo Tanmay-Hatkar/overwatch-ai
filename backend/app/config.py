@@ -164,6 +164,48 @@ class Settings(BaseSettings):
     )
 
     # =========================================================================
+    # Private usage log (ADR-0036)
+    # =========================================================================
+    # The global on/off switch. Even when on, only the owner account
+    # (USAGE_REPORT_EMAIL) is logged; unset email means nobody is. Off (or
+    # any other account): ingest stores nothing and tells the app to stop
+    # collecting (and drop what it queued). Reading already stored events
+    # and summaries still works.
+    usage_log_enabled: bool = Field(
+        default=True, description="Record app usage events sent by the mobile app"
+    )
+    # A long random string that lets a script read the owner's usage log
+    # (USAGE_REPORT_EMAIL) without a phone session. Empty disables it; the
+    # owner's own session token always works too.
+    usage_report_token: str = Field(
+        default="", description="Bearer token for reading the owner's usage log from a script"
+    )
+    usage_report_email: str = Field(
+        default="",
+        description="The owner: the only account whose usage is logged and the report token reads",
+    )
+    usage_ingest_max_batch: int = Field(default=200, description="Most events in one upload")
+    usage_event_max_properties: int = Field(default=16, description="Most properties per event")
+    usage_property_max_length: int = Field(
+        default=120, description="Longest string property value (ids, packages, screen names)"
+    )
+    # Error detail (message, stack) is allowed to run longer than other text.
+    usage_error_detail_max_length: int = Field(
+        default=4000, description="Longest error message or stack trace property"
+    )
+    usage_event_max_future_skew_minutes: int = Field(
+        default=10, description="Allowed device clock skew for a usage event's timestamp"
+    )
+    usage_event_max_age_days: int = Field(
+        default=30, description="Oldest event an upload may carry (offline queues drain late)"
+    )
+    usage_query_max_days: int = Field(default=31, description="Longest date range one read covers")
+    usage_query_max_events: int = Field(
+        default=20000, description="Most raw events one read returns"
+    )
+    usage_summary_top_n: int = Field(default=10, description="Rows in 'top distractors' lists")
+
+    # =========================================================================
     # Loader config
     # =========================================================================
     # env_file: load from backend/.env (relative to where uvicorn runs)

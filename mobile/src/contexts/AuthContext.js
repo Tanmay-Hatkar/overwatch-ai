@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { getCurrentUser, logout as apiLogout, startGoogleLogin } from '../api'
 import { clearFocusPlan } from '../lib/focusGuard'
+import { endUsageSession } from '../lib/usageLog'
 import { canUsePreview, isPreviewActive, startPreview, stopPreview } from '../preview/previewMode'
 import { previewBackend } from '../preview/previewBackend'
 
@@ -53,6 +54,9 @@ export function AuthProvider({ children }) {
       setUser(null)
       return
     }
+    // Last usage-log upload while the token still works, then forget the
+    // queue so nothing is sent under the next account (ADR-0036).
+    await endUsageSession()
     try {
       await apiLogout()
     } catch {

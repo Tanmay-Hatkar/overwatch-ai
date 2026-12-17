@@ -21,8 +21,8 @@ private class MissingContextException :
  *
  * JS -> native: hand over the cached plan (setPlan / clearPlan), switch the
  * guard on after in-app consent (setEnabled), check and open the system
- * Accessibility settings, list launchable apps for the picker, and drain
- * answered nudges.
+ * Accessibility settings, list launchable apps for the picker, drain
+ * answered nudges, and switch and drain the usage-log queue (ADR-0036).
  * Native -> JS: the "nudgeAnswered" event (no payload) tells a live bridge
  * to drain the queue; the queue is the single source of answers, so an
  * answer is never delivered twice.
@@ -92,6 +92,18 @@ class FocusGuardModule : Module() {
         AsyncFunction("listLaunchableApps") {
             val context = appContext.reactContext ?: return@AsyncFunction emptyList<Map<String, Any>>()
             launchableApps(context)
+        }
+
+        /** Switch the native half of the private usage log (ADR-0036); off drops its queue. */
+        AsyncFunction("setUsageLogEnabled") { enabled: Boolean ->
+            val context = appContext.reactContext ?: throw MissingContextException()
+            FocusGuardStore.setUsageLogEnabled(context, enabled)
+        }
+
+        /** Usage-log entries the guard queued, as a JSON array string (read and cleared). */
+        AsyncFunction("drainUsageEvents") {
+            val context = appContext.reactContext ?: return@AsyncFunction "[]"
+            FocusGuardStore.drainUsage(context)
         }
 
         /** Answered nudges waiting to be posted to POST /focus/events (read and cleared). */

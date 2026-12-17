@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { ActivityIndicator, View } from 'react-native'
 import { StatusBar } from 'expo-status-bar'
-import { NavigationContainer, DarkTheme, DefaultTheme } from '@react-navigation/native'
+import { NavigationContainer, DarkTheme, DefaultTheme, useNavigationContainerRef } from '@react-navigation/native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import {
   useFonts,
@@ -18,6 +18,7 @@ import PreviewBanner from './src/components/PreviewBanner'
 import { ensureNotificationPermission, initNotificationActions } from './src/lib/notifications'
 import { initRingActionListener } from './src/lib/ringAlarm'
 import { initFocusGuard } from './src/lib/focusGuard'
+import { installErrorHandlers, startUsageLog, trackScreen } from './src/lib/usageLog'
 import { makeStyles, themes, useTheme } from './src/theme'
 
 /**
@@ -58,10 +59,12 @@ function Root() {
     })
     const unsubscribeRing = initRingActionListener()
     const unsubscribeFocus = initFocusGuard()
+    const stopUsageLog = startUsageLog()
     return () => {
       unsubscribe?.()
       unsubscribeRing?.()
       unsubscribeFocus?.()
+      stopUsageLog?.()
     }
   }, [user])
 
@@ -99,6 +102,11 @@ const FONTS = {
 
 export default function App() {
   const { scheme, color } = useTheme()
+  const navigationRef = useNavigationContainerRef()
+  // Usage log (ADR-0036): JS exceptions and unhandled rejections become events.
+  useEffect(() => installErrorHandlers(), [])
+  // Which screen is showing: logged on every change, and kept as error context.
+  const onNavigationChange = () => trackScreen(navigationRef.getCurrentRoute()?.name)
   // Wait for the fonts so text doesn't jump from the system font; if they
   // fail to load, carry on with the system font rather than a blank screen.
   const [fontsLoaded, fontError] = useFonts(FONTS)
@@ -108,7 +116,12 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <AuthProvider>
-        <NavigationContainer theme={NAV_THEMES[scheme]}>
+        <NavigationContainer
+          ref={navigationRef}
+          theme={NAV_THEMES[scheme]}
+          onReady={onNavigationChange}
+          onStateChange={onNavigationChange}
+        >
           <StatusBar style="auto" />
           <Root />
         </NavigationContainer>

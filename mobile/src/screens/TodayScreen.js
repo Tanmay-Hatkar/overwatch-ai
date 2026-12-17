@@ -15,6 +15,8 @@ import { daySummary, pickNowNext, planToday, todaySections } from '../lib/today'
 import { formatDuration } from '../lib/duration'
 import { useNow } from '../lib/useNow'
 import { syncCommitmentReminders } from '../lib/notifications'
+import { track, trackOnce } from '../lib/usageLog'
+import { blockPhaseEvents, changedFields, isTimedBlock, minutesMoved, planProps } from '../lib/usageEvents'
 import { reconcileRingAlarms } from '../lib/ringAlarm'
 import {
   clearMoveRequest,
@@ -77,6 +79,7 @@ export default function TodayScreen({ navigation }) {
   const [editing, setEditing] = useState(null) // commitment being edited, or null for "new"
   const [pendingDelete, setPendingDelete] = useState(null) // commitment awaiting delete confirmation
   const [moveRequest, setMoveRequest] = useState(null) // block id from the nudge's "Move it"
+  const [editSource, setEditSource] = useState('manual') // where the edit sheet was opened from (usage log)
 
   // Calendar events are context, not the plan: a failure (offline, Google
   // down) just leaves them off the timeline, with no alert.
@@ -132,9 +135,16 @@ export default function TodayScreen({ navigation }) {
     const block = commitments.find((c) => c.id === moveRequest)
     if (block) {
       setEditing(block)
+      setEditSource('nudge')
       setModalVisible(true)
     }
   }, [moveRequest, loading, commitments])
+
+  // Usage log (ADR-0036): blocks that started or ended, each logged once.
+  useEffect(() => {
+    if (loading) return
+    for (const e of blockPhaseEvents(commitments, now)) trackOnce(e.key, e.type, e.properties, e.at)
+  }, [commitments, now, loading])
 
   async function openFocusGuard() {
     navigation.navigate((await hasConsent()) ? 'FocusGuard' : 'FocusDisclosure')
@@ -147,6 +157,7 @@ export default function TodayScreen({ navigation }) {
 
   async function handleToggle(commitment) {
     const newStatus = commitment.status === 'done' ? 'open' : 'done'
+    logToggle(commitment, newStatus)
     setCommitments((prev) =>
       prev.map((c) => (c.id === commitment.id ? { ...c, status: newStatus } : c)),
     )
@@ -172,6 +183,7 @@ export default function TodayScreen({ navigation }) {
     setPendingDelete(null)
     if (!commitment) return
     setCommitments((prev) => prev.filter((c) => c.id !== commitment.id))
+    logDelete(commitment, now)
     try {
       await deleteCommitment(commitment.id)
     } catch (err) {
@@ -182,11 +194,13 @@ export default function TodayScreen({ navigation }) {
 
   function openCreate() {
     setEditing(null)
+    setEditSource('manual')
     setModalVisible(true)
   }
 
-  function openEdit(commitment) {
+  function openEdit(commitment, source = 'manual') {
     setEditing(commitment)
+    setEditSource(source)
     setModalVisible(true)
   }
 
@@ -200,8 +214,10 @@ export default function TodayScreen({ navigation }) {
     try {
       if (editing) {
         await updateCommitment(editing.id, fields)
+        logEdit(editing, fields, editSource)
       } else {
-        await createCommitment(fields)
+        const created = await createCommitment(fields)
+        track('plan_created', { ...planProps(created ?? fields), source: 'manual' })
       }
       await load()
     } catch (err) {
@@ -232,12 +248,12 @@ export default function TodayScreen({ navigation }) {
     if (item.kind === 'event') return <TimelineEvent key={item.key} entry={item.entry} {...edges} />
     if (item.kind === 'all-day') return <AllDayEvent key={item.key} event={item.event} {...edges} />
     if (item.kind === 'block') {
-      return <TimelineBlock key={item.key} block={item.block} onToggle={handleToggle} onPress={openEdit} {...edges} />
+      return <TimelineBlock key={item.key} block={item.block} onToggle={handleToggle} onPress={(c) => openEdit(c)} {...edges} />
     }
     const { commitment } = item
     return (
       <SwipeRow key={item.key} done={commitment.status === 'done'} onComplete={() => handleToggle(commitment)}>
-        <TodoItem commitment={commitment} onToggle={handleToggle} onPress={openEdit} />
+        <TodoItem commitment={commitment} onToggle={handleToggle} onPress={(c) => openEdit(c)} />
       </SwipeRow>
     )
   }
@@ -268,7 +284,7 @@ export default function TodayScreen({ navigation }) {
             focus={focus}
             now={now}
             onDone={handleDone}
-            onMove={openEdit}
+            onMove={(c) => openEdit(c, 'now_card')}
             onTalk={() => navigation.navigate('Chat')}
           />
         )}
@@ -348,6 +364,37 @@ export default function TodayScreen({ navigation }) {
       />
     </View>
   )
+}
+
+/** Usage log: a todo or block marked done (or reopened) from Today. */
+function logToggle(commitment, newStatus) {
+  if (newStatus === 'done' && isTimedBlock(commitment)) {
+    track('block_completed', { block_id: commitment.id, source: 'today' })
+    return
+  }
+  track('plan_changed', { commitment_id: commitment.id, source: 'manual', fields: 'status', status: newStatus })
+}
+
+/** Usage log: a deleted plan; a block deleted before it ended counts as skipped. */
+function logDelete(commitment, now) {
+  track('plan_deleted', { ...planProps(commitment), source: 'manual' })
+  const end = isTimedBlock(commitment)
+    ? Date.parse(commitment.due_at) + commitment.duration_minutes * 60_000
+    : null
+  if (end && end > now.getTime()) track('block_skipped', { block_id: commitment.id, reason: 'deleted' })
+}
+
+/** Usage log: an edit-sheet save, by field name (never values), plus block moves. */
+function logEdit(before, fields, source) {
+  const changed = changedFields(before, fields)
+  if (!changed.length) return
+  track('plan_changed', { commitment_id: before.id, source, fields: changed.join(',') })
+  if (!isTimedBlock(before) && !isTimedBlock({ ...before, ...fields })) return
+  if (changed.includes('due_at')) {
+    track('block_moved', { block_id: before.id, minutes: minutesMoved(before, fields), source })
+  }
+  const other = changed.filter((f) => f !== 'due_at')
+  if (other.length) track('block_edited', { block_id: before.id, fields: other.join(','), source })
 }
 
 /**

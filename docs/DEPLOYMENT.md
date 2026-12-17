@@ -88,6 +88,11 @@ ENVIRONMENT=production
 LOG_LEVEL=INFO
 DATABASE_PATH=/data/overwatch.db
 
+# Private usage log (ADR-0036). Only USAGE_REPORT_EMAIL is logged; unset = nobody.
+USAGE_LOG_ENABLED=true
+USAGE_REPORT_TOKEN=<run: python -c "import secrets; print(secrets.token_urlsafe(48))">
+USAGE_REPORT_EMAIL=<the Google account you sign in with>
+
 # URLs — fill these in AFTER first deploy generates them (see section 3.5)
 BACKEND_URL=<https://...up.railway.app, fill in section 3.5>
 # CORS_ORIGINS is not needed in production: the native app isn't subject to CORS.
@@ -156,6 +161,38 @@ Testing mode, the `calendar.readonly` scope works for listed test users without 
 **If anything breaks here, see §8 Troubleshooting.**
 
 ---
+
+## 6a. Pull a day's usage summary (ADR-0036)
+
+The app uploads usage events and errors to the backend while
+`USAGE_LOG_ENABLED=true` (the default), and only for the owner account set
+in `USAGE_REPORT_EMAIL`. With that unset nothing is collected; any other
+account that signs in is told the log is off and nothing it sends is stored.
+To read them from a laptop:
+
+1. On Railway, set `USAGE_REPORT_EMAIL` (the Google account you sign in to
+   the app with) and `USAGE_REPORT_TOKEN` (a long random string, see §3.3),
+   and let it redeploy. That account must have signed in to the app at least
+   once.
+2. From `backend/` (needs `requests`, already a backend dependency):
+
+   ```bash
+   export OVERWATCH_API_BASE_URL=https://<your-backend>.up.railway.app
+   export OVERWATCH_USAGE_TOKEN=<the USAGE_REPORT_TOKEN value>
+   export OVERWATCH_TIMEZONE=America/Toronto   # where your day starts; default UTC
+
+   python scripts/usage_summary.py                       # today, readable
+   python scripts/usage_summary.py --day 2026-12-15      # one day
+   python scripts/usage_summary.py --days 7 --json > week.json   # weekly review
+   python scripts/usage_summary.py --day 2026-12-15 --raw        # raw events
+   ```
+
+   Or directly:
+   `curl -H "Authorization: Bearer $OVERWATCH_USAGE_TOKEN" "$OVERWATCH_API_BASE_URL/usage/summary?day=2026-12-15&timezone=America/Toronto"`.
+
+The token reads only that one account's usage log; it can't call any other
+endpoint. To stop collecting, set `USAGE_LOG_ENABLED=false`: the server stores
+nothing more and the app drops its queue the next time it uploads or starts.
 
 ## 7. Re-deploy procedure (for future updates)
 

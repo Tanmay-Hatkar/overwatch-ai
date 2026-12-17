@@ -4,7 +4,7 @@
  * nothing is switched on until the user taps "Agree and continue".
  */
 import { describe, it, expect, jest, beforeEach } from '@jest/globals'
-import { fireEvent, render, waitFor } from '@testing-library/react-native'
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native'
 
 jest.mock('../lib/focusGuard', () => ({
   isFocusGuardSupported: () => true,
@@ -14,6 +14,7 @@ jest.mock('../lib/focusGuard', () => ({
 jest.mock('../contexts/AuthContext', () => ({ useOptionalAuth: () => null }))
 
 import { grantConsent } from '../lib/focusGuard'
+import { isUsageLogEnabled, onUsageLogEnabledChange } from '../lib/usageLog'
 import FocusDisclosureScreen from './FocusDisclosureScreen'
 
 async function renderScreen() {
@@ -23,7 +24,10 @@ async function renderScreen() {
 }
 
 describe('FocusDisclosureScreen', () => {
-  beforeEach(() => jest.clearAllMocks())
+  beforeEach(() => {
+    jest.clearAllMocks()
+    isUsageLogEnabled.mockReturnValue(false)
+  })
 
   it('discloses the data accessed, its use, and what is shared', async () => {
     const { screen } = await renderScreen()
@@ -34,6 +38,22 @@ describe('FocusDisclosureScreen', () => {
     expect(screen.getByText('What leaves your phone')).toBeTruthy()
     expect(screen.getByText(/apps you mark as distracting is saved to your Hyperfocus account/)).toBeTruthy()
     expect(screen.getByText(/apps you actually open, and when, never leave your phone/)).toBeTruthy()
+  })
+
+  it('says app names and times go to your server while the usage log is on (ADR-0036)', async () => {
+    isUsageLogEnabled.mockReturnValue(true)
+    const { screen } = await renderScreen()
+    expect(await screen.findByText(/names of apps you open during focus blocks, and when, are sent to your own Hyperfocus server/)).toBeTruthy()
+    expect(screen.queryByText(/never leave your phone/)).toBeNull()
+  })
+
+  it('follows the usage log being switched off while open', async () => {
+    isUsageLogEnabled.mockReturnValue(true)
+    const { screen } = await renderScreen()
+    await screen.findByText(/sent to your own Hyperfocus server/)
+    const listener = onUsageLogEnabledChange.mock.calls.at(-1)[0]
+    await act(() => listener(false))
+    expect(await screen.findByText(/never leave your phone/)).toBeTruthy()
   })
 
   it('records consent only on an affirmative tap, then opens the app picker', async () => {

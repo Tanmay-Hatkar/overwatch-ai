@@ -24,9 +24,12 @@ import java.util.Date
  *  - 5 min   -> outcome snoozed; quiet for five minutes, offered once per
  *               block occurrence.
  * Back, Home, or leaving the screen any other way counts as dismissed.
+ * The usage log (ADR-0036) tells those apart: Back is "dismissed", leaving
+ * without choosing (Home, screen off) is "ignored".
  *
  * Each answer goes through [record]: update the nudge memory, queue the
- * outcome for JS to POST /focus/events, and signal a live JS bridge.
+ * outcome for JS to POST /focus/events, queue the usage-log answer with
+ * its time to respond, and signal a live JS bridge.
  */
 class NudgeActivity : AppCompatActivity() {
 
@@ -38,7 +41,7 @@ class NudgeActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(
             this,
             object : OnBackPressedCallback(true) {
-                override fun handleOnBackPressed() = answer(FocusOutcome.DISMISSED)
+                override fun handleOnBackPressed() = answer(FocusOutcome.DISMISSED, RESPONSE_DISMISSED)
             },
         )
         bind(intent)
@@ -54,7 +57,7 @@ class NudgeActivity : AppCompatActivity() {
     override fun onStop() {
         super.onStop()
         // Home, recents, screen off: the user left without choosing.
-        if (!answered && !isChangingConfigurations) answer(FocusOutcome.DISMISSED)
+        if (!answered && !isChangingConfigurations) answer(FocusOutcome.DISMISSED, RESPONSE_IGNORED)
     }
 
     private fun bind(intent: Intent) {
@@ -76,7 +79,7 @@ class NudgeActivity : AppCompatActivity() {
         }
     }
 
-    private fun answer(outcome: FocusOutcome) {
+    private fun answer(outcome: FocusOutcome, response: String = outcome.wire) {
         if (answered) return
         answered = true
         val blockId = intent.getStringExtra(FocusConstants.EXTRA_BLOCK_ID) ?: run {
@@ -94,6 +97,11 @@ class NudgeActivity : AppCompatActivity() {
             ),
             outcome,
             System.currentTimeMillis(),
+            NudgeAnswer(
+                response = response,
+                observedPackage = intent.getStringExtra(FocusConstants.EXTRA_PACKAGE),
+                shownAtMillis = intent.getLongExtra(FocusConstants.EXTRA_SHOWN_AT, 0L),
+            ),
         )
         try {
             when (outcome) {
@@ -112,10 +120,29 @@ class NudgeActivity : AppCompatActivity() {
     private fun homeIntent(): Intent =
         Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
+    /** How the nudge was answered, for the usage log (ADR-0036). */
+    data class NudgeAnswer(
+        val response: String,
+        val observedPackage: String?,
+        val shownAtMillis: Long,
+    )
+
     companion object {
 
+        /** Usage-log response for Back on the nudge. */
+        const val RESPONSE_DISMISSED = "dismissed"
+
+        /** Usage-log response for leaving the nudge without choosing. */
+        const val RESPONSE_IGNORED = "ignored"
+
         /** The intent the service uses to open the nudge for [block]. */
-        fun intentFor(context: Context, block: GuardedBlock, canSnooze: Boolean): Intent =
+        fun intentFor(
+            context: Context,
+            block: GuardedBlock,
+            canSnooze: Boolean,
+            observedPackage: String,
+            shownAtMillis: Long,
+        ): Intent =
             Intent(context, NudgeActivity::class.java).apply {
                 flags = FocusGuardService.NUDGE_FLAGS
                 putExtra(FocusConstants.EXTRA_BLOCK_ID, block.id)
@@ -124,14 +151,23 @@ class NudgeActivity : AppCompatActivity() {
                 putExtra(FocusConstants.EXTRA_TEXT, block.text)
                 putExtra(FocusConstants.EXTRA_PHRASE, block.reminderPhrase)
                 putExtra(FocusConstants.EXTRA_CAN_SNOOZE, canSnooze)
+                putExtra(FocusConstants.EXTRA_PACKAGE, observedPackage)
+                putExtra(FocusConstants.EXTRA_SHOWN_AT, shownAtMillis)
             }
 
         /**
          * Persist an answer: advance the occurrence's nudge memory, queue the
-         * outcome (block id + outcome + time, nothing about the app), and
-         * tell a live JS bridge to drain the queue. Best-effort.
+         * outcome (block id + outcome + time, nothing about the app), queue
+         * the usage-log answer (when that log is on), and tell a live JS
+         * bridge to drain the queue. Best-effort.
          */
-        fun record(context: Context, block: GuardedBlock, outcome: FocusOutcome, nowMillis: Long) {
+        fun record(
+            context: Context,
+            block: GuardedBlock,
+            outcome: FocusOutcome,
+            nowMillis: Long,
+            answer: NudgeAnswer,
+        ) {
             try {
                 val state = FocusGuardStore.readState(context, block.key)
                 FocusGuardStore.writeState(
@@ -140,9 +176,19 @@ class NudgeActivity : AppCompatActivity() {
                     NudgePolicy.afterOutcome(state, outcome, nowMillis, block),
                 )
                 FocusGuardStore.enqueueOutcome(context, block.id, outcome, nowMillis)
+                FocusGuardStore.enqueueUsage(
+                    context,
+                    UsageEvents.nudgeResponse(
+                        block.id,
+                        answer.observedPackage,
+                        answer.response,
+                        answer.shownAtMillis,
+                        nowMillis,
+                    ),
+                )
                 context.sendBroadcast(Intent(FocusConstants.ACTION_NUDGE_ANSWERED).setPackage(context.packageName))
             } catch (e: Exception) {
-                // best-effort
+                FocusGuardStore.enqueueUsage(context, UsageEvents.nativeError("recordNudgeAnswer", e, nowMillis))
             }
         }
     }

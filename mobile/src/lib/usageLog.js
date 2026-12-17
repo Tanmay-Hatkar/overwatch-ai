@@ -18,8 +18,13 @@
  * queue that is saved to a file (usageStore.js), so they survive the app
  * being killed or offline, and upload later. Properties are short scalars
  * only; never chat text, plan text or what's on screen. The server's
- * USAGE_LOG_ENABLED switch turns it all off: the app then drops its queue
- * and stops collecting until a later start finds it switched back on.
+ * server decides per account (GET /usage/settings): only the owner account
+ * is logged. Off: the app drops its queue and stops collecting until a later
+ * start finds it on. Nothing is recorded while signed out, and the on/off
+ * answer is forgotten at sign-out so the next account must be asked again.
+ *
+ *   isUsageLogEnabled()          collecting right now?
+ *   onUsageLogEnabledChange(fn)  hear when that answer changes
  */
 import { AppState, Platform } from 'react-native'
 import { apiBase } from './apiBase'
@@ -52,7 +57,9 @@ let state = null // {queue, seen, enabled}, loaded on first use
 let persistTimer = null
 let flushing = null
 let screen = null
+let sessionActive = false
 const permissionsLogged = new Map()
+const enabledListeners = new Set()
 
 // ---------------------------------------------------------------------------
 // State
@@ -84,9 +91,30 @@ export function newEventId() {
   return `${Date.now().toString(36)}-${random()}${random()}${random()}`
 }
 
-/** Whether events are being collected right now. */
+/** Whether events are being collected right now (signed in, on for this account). */
 export function isUsageLogEnabled() {
-  return load().enabled && !isPreviewActive()
+  return sessionActive && load().enabled && !isPreviewActive()
+}
+
+/**
+ * Call `listener(enabled)` whenever isUsageLogEnabled() may have changed.
+ *
+ * @returns {() => void} unsubscribe
+ */
+export function onUsageLogEnabledChange(listener) {
+  enabledListeners.add(listener)
+  return () => enabledListeners.delete(listener)
+}
+
+function notifyEnabled() {
+  const enabled = isUsageLogEnabled()
+  for (const listener of enabledListeners) {
+    try {
+      listener(enabled)
+    } catch {
+      // a listener must not break logging
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -211,7 +239,7 @@ export function trackNativeError(module, operation, error) {
  * last logged for it, so checking on every screen visit doesn't flood.
  */
 export function trackPermission(permission, granted, extra = {}) {
-  if (permissionsLogged.get(permission) === granted) return
+  if (!isUsageLogEnabled() || permissionsLogged.get(permission) === granted) return
   permissionsLogged.set(permission, granted)
   track('permission_result', { permission, granted, ...extra })
 }
@@ -264,6 +292,7 @@ async function disable() {
   s.enabled = false
   s.queue = []
   persistNow()
+  notifyEnabled()
   await setNativeEnabled(false)
 }
 
@@ -335,6 +364,7 @@ async function refreshEnabled() {
     if (enabled === true && !load().enabled) {
       load().enabled = true
       persistNow()
+      notifyEnabled()
     }
   } catch {
     // offline: keep the last known setting
@@ -372,16 +402,21 @@ export function installErrorHandlers() {
 }
 
 /**
- * Start logging for the signed-in user: check the server switch, turn on
- * the native half, log the launch, and upload on a timer and whenever the
- * app goes to the background. Returns a stop function.
+ * Start logging for the signed-in user: ask the server whether this account
+ * is logged, set the native half to match, log the launch, and upload on a
+ * timer and whenever the app goes to the background. Returns a stop function.
  */
 export function startUsageLog() {
   if (isPreviewActive()) return () => {}
   load()
-  track('app_opened', { source: 'launch' })
-  refreshEnabled().then(() => setNativeEnabled(isUsageLogEnabled()))
-  flushUsageEvents()
+  sessionActive = true
+  notifyEnabled()
+  const openedAt = Date.now()
+  refreshEnabled().then(() => {
+    track('app_opened', { source: 'launch' }, openedAt)
+    setNativeEnabled(isUsageLogEnabled())
+    flushUsageEvents()
+  })
   let appState = AppState?.currentState
   const subscription = AppState?.addEventListener?.('change', (next) => {
     if (next === 'active' && appState !== 'active') track('app_opened', { source: 'foreground' })
@@ -401,28 +436,34 @@ export function startUsageLog() {
 }
 
 /**
- * Sign-out: try a last upload (briefly), then forget this account's queue
- * and stop the native half, so nothing is sent under the next account.
+ * Sign-out: try a last upload (briefly), then stop recording, forget this
+ * account's queue and on/off answer, and stop the native half, so nothing
+ * is recorded while signed out or sent under the next account.
  */
 export async function endUsageSession() {
   await Promise.race([
     flushUsageEvents(),
     new Promise((resolve) => setTimeout(resolve, END_SESSION_TIMEOUT_MS)),
   ])
+  sessionActive = false
   const s = load()
   s.queue = []
+  s.enabled = false
   persistNow()
+  notifyEnabled()
   permissionsLogged.clear()
   screen = null
   await setNativeEnabled(false)
 }
 
-/** Test hook: forget in-memory state. */
-export function __resetForTests() {
+/** Test hook: forget in-memory state; `signedIn` marks a session as started. */
+export function __resetForTests({ signedIn = true } = {}) {
   if (persistTimer) clearTimeout(persistTimer)
   persistTimer = null
   state = null
   flushing = null
   screen = null
+  sessionActive = signedIn
   permissionsLogged.clear()
+  enabledListeners.clear()
 }

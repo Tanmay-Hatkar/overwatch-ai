@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
 import ScreenHeader from '../components/ScreenHeader'
 import IconButton from '../components/IconButton'
 import { grantConsent, isFocusGuardSupported } from '../lib/focusGuard'
-import { track } from '../lib/usageLog'
+import { isUsageLogEnabled, onUsageLogEnabledChange, track } from '../lib/usageLog'
 import { font, makeStyles, radius, spacing, useTheme, weight } from '../theme'
 
 /**
@@ -15,40 +15,59 @@ import { font, makeStyles, radius, spacing, useTheme, weight } from '../theme'
  * other permission or the privacy policy), says what is read, how it is
  * used and what is shared, and nothing is switched on until the user taps
  * "Agree". "Not now" leaves everything off.
+ *
+ * What leaves the phone depends on the private usage log (ADR-0035): while
+ * it is on for this account, the apps opened during focus blocks are sent
+ * to the user's own server, and the disclosure says so.
  */
-export const DISCLOSURE_POINTS = [
-  {
-    icon: 'eye-outline',
-    title: 'What it reads',
-    body:
-      'Hyperfocus uses Android’s Accessibility Service to see the name of the app on your screen. ' +
-      'Only the app’s name, nothing else: it never reads what’s on screen, what you type, or your ' +
-      'notifications, and it never taps or does anything for you.',
-  },
-  {
-    icon: 'time-outline',
-    title: 'How it’s used',
-    body:
-      'On your phone, that name is compared with the apps you mark as distracting. If one opens ' +
-      'during a focus block you planned, Hyperfocus shows a reminder of what you said you’d do. ' +
-      'Outside your focus blocks nothing happens.',
-  },
-  {
-    icon: 'lock-closed-outline',
-    title: 'What leaves your phone',
-    body:
-      'The list of apps you mark as distracting is saved to your Hyperfocus account. The apps you ' +
-      'actually open, and when, never leave your phone. Otherwise Hyperfocus’s server only gets what ' +
-      'you chose on a reminder (went back, moved it, snoozed, or dismissed) and when.',
-  },
-  {
-    icon: 'power-outline',
-    title: 'You’re in control',
-    body:
-      'After you agree, you turn the service on yourself in Android Settings › Accessibility. ' +
-      'You can turn it off at any time there or in Hyperfocus.',
-  },
-]
+const SHARED_ALWAYS =
+  'The list of apps you mark as distracting is saved to your Hyperfocus account. '
+const SHARED_WITHOUT_LOG =
+  'The apps you actually open, and when, never leave your phone. Otherwise Hyperfocus’s server only ' +
+  'gets what you chose on a reminder (went back, moved it, snoozed, or dismissed) and when.'
+const SHARED_WITH_LOG =
+  'While your private usage log is on, the names of apps you open during focus blocks, and when, are ' +
+  'sent to your own Hyperfocus server, along with what you chose on a reminder (went back, moved it, ' +
+  'snoozed, or dismissed).'
+
+/**
+ * The disclosure's points.
+ *
+ * @param {boolean} usageLogOn whether the private usage log is on for this account
+ * @returns {Array<{icon: string, title: string, body: string}>}
+ */
+export function disclosurePoints(usageLogOn) {
+  return [
+    {
+      icon: 'eye-outline',
+      title: 'What it reads',
+      body:
+        'Hyperfocus uses Android’s Accessibility Service to see the name of the app on your screen. ' +
+        'Only the app’s name, nothing else: it never reads what’s on screen, what you type, or your ' +
+        'notifications, and it never taps or does anything for you.',
+    },
+    {
+      icon: 'time-outline',
+      title: 'How it’s used',
+      body:
+        'On your phone, that name is compared with the apps you mark as distracting. If one opens ' +
+        'during a focus block you planned, Hyperfocus shows a reminder of what you said you’d do. ' +
+        'Outside your focus blocks nothing happens.',
+    },
+    {
+      icon: 'lock-closed-outline',
+      title: 'What leaves your phone',
+      body: SHARED_ALWAYS + (usageLogOn ? SHARED_WITH_LOG : SHARED_WITHOUT_LOG),
+    },
+    {
+      icon: 'power-outline',
+      title: 'You’re in control',
+      body:
+        'After you agree, you turn the service on yourself in Android Settings › Accessibility. ' +
+        'You can turn it off at any time there or in Hyperfocus.',
+    },
+  ]
+}
 
 /** Closes a guard screen; its header has no tab bar to leave by (ADR-0033). */
 export function BackButton({ onPress }) {
@@ -61,6 +80,12 @@ export default function FocusDisclosureScreen({ navigation }) {
   const insets = useSafeAreaInsets()
   const [saving, setSaving] = useState(false)
   const supported = isFocusGuardSupported()
+  const [usageLogOn, setUsageLogOn] = useState(isUsageLogEnabled)
+
+  useEffect(() => {
+    setUsageLogOn(isUsageLogEnabled())
+    return onUsageLogEnabledChange(setUsageLogOn)
+  }, [])
 
   async function handleAgree() {
     setSaving(true)
@@ -82,7 +107,7 @@ export default function FocusDisclosureScreen({ navigation }) {
           distracting. Here is exactly what that needs.
         </Text>
 
-        {DISCLOSURE_POINTS.map((p) => (
+        {disclosurePoints(usageLogOn).map((p) => (
           <View key={p.title} style={styles.point}>
             <View style={styles.pointIcon}>
               <Ionicons name={p.icon} size={18} color={color.accentText} />

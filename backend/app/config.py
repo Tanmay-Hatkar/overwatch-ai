@@ -166,20 +166,23 @@ class Settings(BaseSettings):
     # =========================================================================
     # Private usage log (ADR-0035)
     # =========================================================================
-    # The single on/off switch. Off: ingest stores nothing and tells the app
-    # to stop collecting (and drop what it queued). Reading already stored
-    # events and summaries still works.
+    # The global on/off switch. Even when on, only the owner account
+    # (USAGE_REPORT_EMAIL) is logged; unset email means nobody is. Off (or
+    # any other account): ingest stores nothing and tells the app to stop
+    # collecting (and drop what it queued). Reading already stored events
+    # and summaries still works.
     usage_log_enabled: bool = Field(
         default=True, description="Record app usage events sent by the mobile app"
     )
-    # A long random string that lets a script read ONE account's usage log
+    # A long random string that lets a script read the owner's usage log
     # (USAGE_REPORT_EMAIL) without a phone session. Empty disables it; the
     # owner's own session token always works too.
     usage_report_token: str = Field(
         default="", description="Bearer token for reading the owner's usage log from a script"
     )
     usage_report_email: str = Field(
-        default="", description="The one account USAGE_REPORT_TOKEN may read"
+        default="",
+        description="The owner: the only account whose usage is logged and the report token reads",
     )
     usage_ingest_max_batch: int = Field(default=200, description="Most events in one upload")
     usage_event_max_properties: int = Field(default=16, description="Most properties per event")

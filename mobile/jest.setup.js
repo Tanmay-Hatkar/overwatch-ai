@@ -61,6 +61,7 @@ jest.mock('./src/lib/usageLog', () => ({
   trackPermission: jest.fn(),
   setCurrentScreen: jest.fn(),
   isUsageLogEnabled: jest.fn(() => false),
+  onUsageLogEnabledChange: jest.fn(() => () => {}),
   flushUsageEvents: jest.fn(() => Promise.resolve()),
   startUsageLog: jest.fn(() => () => {}),
   endUsageSession: jest.fn(() => Promise.resolve()),

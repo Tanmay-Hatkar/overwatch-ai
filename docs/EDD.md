@@ -191,8 +191,11 @@ a daily/weekly review. Our backend only; no third-party analytics.
   `client_error`, `api_error`, `native_error`.
 - Properties are short scalars; keys that would carry chat or plan text are
   rejected; only error events may carry a long `message`/`stack`.
+- Collection is owner-only: only the `USAGE_REPORT_EMAIL` account is
+  logged (unset = nobody), and only while `USAGE_LOG_ENABLED` is on. Any
+  other account gets `enabled: false` and its uploads store nothing.
 - `UsageRepository` (SQL) → `UsageService` (per-event validation, the
-  `USAGE_LOG_ENABLED` switch, local-day ranges) + pure
+  owner check and `USAGE_LOG_ENABLED` switch, local-day ranges) + pure
   `usage_summary.summarize_day` → `routes/usage.py`. `UsageReportAuth`
   resolves `USAGE_REPORT_TOKEN` to the one `USAGE_REPORT_EMAIL` account.
 - Mobile: `lib/usageLog.js` (queue, batching, error handlers, session),
@@ -240,7 +243,7 @@ Usage log (ADR-0035). "Reader" = the user's session token, or
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/usage/settings` | `{enabled}` — should the app collect (session) |
+| GET | `/usage/settings` | `{enabled}` — should the app collect; true only for the owner account (session) |
 | POST | `/usage/events` | up to 200 `{id, type, occurred_at, properties}` → `{accepted, duplicates, rejected, enabled}` (session) |
 | GET | `/usage/summary?day=&timezone=` | one local day aggregated, incl. `errors` and `timeline` (reader) |
 | GET | `/usage/events?start=&end=&timezone=` | raw events, ≤31 days (reader) |

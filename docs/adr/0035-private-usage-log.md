@@ -52,17 +52,24 @@ is revisited before anyone else uses the app.
    caps values near 2 KB), uploads in batches of 100 every minute, when the
    app goes to the background, and when 100 are waiting. Offline, 401 and
    5xx keep events for later; other 4xx drop the batch. Failures are
-   silent. Sign-out tries a last upload, then forgets the queue so nothing
-   is sent under the next account. The web preview never logs.
+   silent. Nothing is recorded while signed out. Sign-out tries a last
+   upload, then forgets the queue and the on/off answer, so nothing is sent
+   under the next account and that account is asked afresh. The web preview
+   never logs.
 6. **The Android guard reports what only it sees.** While JS has switched
    the usage log on, the accessibility service queues
    `distraction_detected` (package, block, whether it nudged) once per entry
    into a distracting app, `nudge_shown`, and the nudge's `nudge_response`
    with time to respond. Back is `dismissed`; leaving without choosing is
    `ignored`. `POST /focus/events` is unchanged (still outcome only).
-7. **One switch.** `USAGE_LOG_ENABLED` (default on). Off: ingest stores
-   nothing and answers `enabled: false`, and the app drops its queue and
-   stops collecting, native side included, until a later start finds it on.
+7. **Owner only, plus one switch.** Only the owner account
+   (`USAGE_REPORT_EMAIL`, matched ignoring case) is ever logged; with it
+   unset nobody is. `USAGE_LOG_ENABLED` (default on) is the global switch on
+   top. For any other account, or with the switch off, `GET /usage/settings`
+   answers `enabled: false`, ingest stores nothing and answers
+   `enabled: false`, and the app drops its queue and stops collecting,
+   native side included, until a later start finds it on. A fresh install
+   collects nothing until the server has said yes.
 8. **Reading it.** `GET /usage/summary?day=&timezone=` (one local day:
    app opens and screens, nudge counts and response rates, top distractors,
    blocks kept vs moved vs skipped, plans by source, chat, reminders,
@@ -73,6 +80,11 @@ is revisited before anyone else uses the app.
    and can't call anything else. The account always comes from the
    credential, never a parameter. `backend/scripts/usage_summary.py` prints
    a day or a week from a laptop.
+9. **The disclosure follows the log.** The distraction guard's prominent
+   disclosure (ADR-0034) says what leaves the phone. While the usage log is
+   on for the signed-in account it says that the names of apps opened during
+   focus blocks, and when, are sent to the user's own server; when it is
+   off it keeps ADR-0034's "never leave your phone" wording.
 
 ## Alternatives considered
 

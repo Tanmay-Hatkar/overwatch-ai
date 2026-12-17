@@ -15,9 +15,9 @@ import { Platform } from 'react-native'
 export const USAGE_FILE_NAME = 'ow-usage-log.v1.json'
 const WEB_KEY = 'ow.usageLog.v1'
 
-/** The empty state: nothing queued, nothing seen, logging on. */
+/** The empty state: nothing queued, nothing seen, logging off until the server says on. */
 export function emptyUsageState() {
-  return { queue: [], seen: [], enabled: true }
+  return { queue: [], seen: [], enabled: false }
 }
 
 function usageFile() {
@@ -45,7 +45,7 @@ export function readUsageState() {
     return {
       queue: Array.isArray(parsed.queue) ? parsed.queue : [],
       seen: Array.isArray(parsed.seen) ? parsed.seen : [],
-      enabled: parsed.enabled !== false,
+      enabled: parsed.enabled === true,
     }
   } catch {
     return emptyUsageState()

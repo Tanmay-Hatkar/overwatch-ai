@@ -53,12 +53,14 @@ import {
   flushUsageEvents,
   isUsageLogEnabled,
   newEventId,
+  onUsageLogEnabledChange,
   startUsageLog,
   track,
   trackApiError,
   trackError,
   trackOnce,
   trackPermission,
+  trackScreen,
 } from './usageLog'
 
 function respond(status, body = { accepted: 1, duplicates: 0, rejected: 0, enabled: true }) {
@@ -250,6 +252,40 @@ describe('session', () => {
     await endUsageSession()
     expect(store.__saved().queue).toEqual([])
     expect(FocusGuard.setUsageLogEnabled).toHaveBeenCalledWith(false)
+  })
+
+  it('records nothing while signed out, so nothing is sent under the next account', async () => {
+    await endUsageSession()
+    expect(isUsageLogEnabled()).toBe(false)
+    trackScreen('SignIn')
+    trackApiError({ method: 'POST', path: '/auth/google', status: 500, latencyMs: 5 })
+    trackError(new Error('signed-out crash'))
+    global.fetch.mockClear()
+    global.fetch.mockImplementation((url) => (url.endsWith('/usage/settings') ? respond(200, { enabled: true }) : respond(200)))
+    const stop = startUsageLog()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await flushUsageEvents()
+    expect(uploads().flat().map((e) => e.type)).toEqual(['app_opened'])
+    stop()
+  })
+
+  it('asks again after sign-out and stays off for an account the server does not log', async () => {
+    const heard = []
+    onUsageLogEnabledChange((enabled) => heard.push(enabled))
+    await endUsageSession()
+    expect(store.__saved().enabled).toBe(false)
+    global.fetch.mockClear()
+    global.fetch.mockImplementation((url) => (url.endsWith('/usage/settings') ? respond(200, { enabled: false }) : respond(200)))
+    const stop = startUsageLog()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    track('screen_viewed', { screen: 'Today' })
+    await flushUsageEvents()
+    expect(isUsageLogEnabled()).toBe(false)
+    expect(uploads()).toEqual([])
+    expect(FocusGuard.setUsageLogEnabled).toHaveBeenLastCalledWith(false)
+    expect(heard.at(-1)).toBe(false)
+    expect(heard).not.toContain(true)
+    stop()
   })
 })
 

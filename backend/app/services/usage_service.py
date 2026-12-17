@@ -1,9 +1,12 @@
 """
 usage_service.py — Business logic for the private usage log (ADR-0035).
 
-  - settings(): is the log switched on (settings.usage_log_enabled)?
+  - collects_for(): is the log on for this account? Only the owner
+    (USAGE_REPORT_EMAIL) is ever logged, and only while
+    settings.usage_log_enabled is on; no owner email means nobody.
+  - settings(): that answer, for the app.
   - ingest(): validate an uploaded batch event by event and store it
-    (idempotent per client event id). Off -> store nothing.
+    (idempotent per client event id). Off for this account -> store nothing.
   - events(): raw events for a local date range.
   - summary(): one local day, aggregated by usage_summary.summarize_day.
 
@@ -28,6 +31,7 @@ from app.models.usage import (
     UsageIngestResponse,
     UsageSettingsResponse,
 )
+from app.models.user import UserResponse
 from app.repositories.usage_repository import UsageRepository
 from app.services.usage_summary import summarize_day
 
@@ -51,32 +55,47 @@ class UsageService:
         self._repo = repo
         self._clock = clock
 
-    def settings(self) -> UsageSettingsResponse:
-        """Whether the app should collect events at all."""
-        return UsageSettingsResponse(enabled=settings.usage_log_enabled)
+    @staticmethod
+    def collects_for(user: UserResponse) -> bool:
+        """
+        Whether this account's usage is logged.
 
-    def ingest(self, user_id: UUID, batch: UsageBatchIn) -> UsageIngestResponse:
+        Args:
+            user: The signed-in account.
+
+        Returns:
+            True only when the log is switched on and `user` is the owner
+            (USAGE_REPORT_EMAIL, ignoring case). Unset email: False for all.
+        """
+        owner = settings.usage_report_email.strip().casefold()
+        return settings.usage_log_enabled and bool(owner) and user.email.casefold() == owner
+
+    def settings(self, user: UserResponse) -> UsageSettingsResponse:
+        """Whether the app should collect events for this account."""
+        return UsageSettingsResponse(enabled=self.collects_for(user))
+
+    def ingest(self, user: UserResponse, batch: UsageBatchIn) -> UsageIngestResponse:
         """
         Store a batch of events for a user.
 
         Args:
-            user_id: Owner (from the session, never the body).
+            user: The account (from the session, never the body).
             batch: Raw events; each is validated on its own.
 
         Returns:
             Counts of accepted, duplicate and rejected events, and whether
-            the log is on. When it is off nothing is stored.
+            the log is on for this account. When it is off nothing is stored.
 
         Raises:
             sqlite3.DatabaseError: If the write fails.
         """
-        if not settings.usage_log_enabled:
+        if not self.collects_for(user):
             return UsageIngestResponse(accepted=0, duplicates=0, rejected=0, enabled=False)
         valid = [e for e in (self._validate(raw) for raw in batch.events) if e is not None]
         rejected = len(batch.events) - len(valid)
-        accepted = self._repo.insert_many(user_id, valid) if valid else 0
+        accepted = self._repo.insert_many(user.id, valid) if valid else 0
         if rejected:
-            logger.info("Usage upload for user %s: %d events rejected", user_id, rejected)
+            logger.info("Usage upload for user %s: %d events rejected", user.id, rejected)
         return UsageIngestResponse(
             accepted=accepted,
             duplicates=len(valid) - accepted,
@@ -142,12 +161,12 @@ class UsageService:
             events=rows[:limit],
         )
 
-    def summary(self, user_id: UUID, day: date | None, tz: ZoneInfo) -> UsageDaySummary:
+    def summary(self, user: UserResponse, day: date | None, tz: ZoneInfo) -> UsageDaySummary:
         """
         One local day's summary.
 
         Args:
-            user_id: Owner.
+            user: The account whose events are summarized.
             day: The local date, or None for today in `tz`.
             tz: Zone the day is cut in.
 
@@ -156,13 +175,13 @@ class UsageService:
         """
         day = day or self._clock.now(UTC).astimezone(tz).date()
         rows = self._repo.list_between(
-            user_id,
+            user.id,
             _local_midnight(day, tz),
             _local_midnight(day + timedelta(days=1), tz),
             settings.usage_query_max_events,
         )
         return summarize_day(
-            rows, day, tz.key, settings.usage_log_enabled, settings.usage_summary_top_n
+            rows, day, tz.key, self.collects_for(user), settings.usage_summary_top_n
         )
 
 

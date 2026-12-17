@@ -36,6 +36,12 @@ def _event(event_id: str, type_: str = "screen_viewed", **props: object) -> dict
     }
 
 
+@pytest.fixture(autouse=True)
+def owner_is_test_user(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Only the owner (USAGE_REPORT_EMAIL) is logged; make that test_user."""
+    monkeypatch.setattr(settings, "usage_report_email", "test@example.com")
+
+
 @pytest.fixture
 def other_client(db_connection: sqlite3.Connection) -> Generator[TestClient, None, None]:
     """A second signed-in account, sharing the test database."""
@@ -109,16 +115,28 @@ def test_summary_and_events_for_own_account(authed_client: TestClient) -> None:
     assert [e["id"] for e in events["events"]] == ["evt-00004", "evt-00005", "evt-00006"]
 
 
-def test_no_cross_user_reads(authed_client: TestClient, other_client: TestClient) -> None:
+def test_other_accounts_are_not_logged(authed_client: TestClient, other_client: TestClient) -> None:
+    assert other_client.get("/usage/settings").json() == {"enabled": False}
+    refused = other_client.post("/usage/events", json={"events": [_event("evt-00008")]}).json()
+    assert refused == {"accepted": 0, "duplicates": 0, "rejected": 0, "enabled": False}
+    assert authed_client.get("/usage/settings").json() == {"enabled": True}
     authed_client.post("/usage/events", json={"events": [_event("evt-00007")]})
-    other_client.post("/usage/events", json={"events": [_event("evt-00007"), _event("evt-00008")]})
     mine = authed_client.get(f"/usage/events?start={_today()}&timezone=UTC").json()
     theirs = other_client.get(f"/usage/events?start={_today()}&timezone=UTC").json()
     assert [e["id"] for e in mine["events"]] == ["evt-00007"]
-    assert [e["id"] for e in theirs["events"]] == ["evt-00007", "evt-00008"]
+    assert theirs["events"] == []
     # No parameter selects an account: a stray user_id is ignored.
     sneaky = other_client.get(f"/usage/summary?day={_today()}&user_id=anything").json()
-    assert sneaky["total_events"] == 2
+    assert (sneaky["total_events"], sneaky["enabled"]) == (0, False)
+
+
+def test_unset_owner_email_logs_nobody(
+    authed_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "usage_report_email", "")
+    assert authed_client.get("/usage/settings").json() == {"enabled": False}
+    result = authed_client.post("/usage/events", json={"events": [_event("evt-00012")]}).json()
+    assert result["accepted"] == 0 and result["enabled"] is False
 
 
 def test_report_token_reads_only_the_owner(

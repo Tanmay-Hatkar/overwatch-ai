@@ -88,7 +88,7 @@ ENVIRONMENT=production
 LOG_LEVEL=INFO
 DATABASE_PATH=/data/overwatch.db
 
-# Private usage log (ADR-0035): reading your own usage summary from a laptop
+# Private usage log (ADR-0035). Only USAGE_REPORT_EMAIL is logged; unset = nobody.
 USAGE_LOG_ENABLED=true
 USAGE_REPORT_TOKEN=<run: python -c "import secrets; print(secrets.token_urlsafe(48))">
 USAGE_REPORT_EMAIL=<the Google account you sign in with>
@@ -165,11 +165,15 @@ Testing mode, the `calendar.readonly` scope works for listed test users without 
 ## 6a. Pull a day's usage summary (ADR-0035)
 
 The app uploads usage events and errors to the backend while
-`USAGE_LOG_ENABLED=true` (the default). To read them from a laptop:
+`USAGE_LOG_ENABLED=true` (the default), and only for the owner account set
+in `USAGE_REPORT_EMAIL`. With that unset nothing is collected; any other
+account that signs in is told the log is off and nothing it sends is stored.
+To read them from a laptop:
 
-1. On Railway, set `USAGE_REPORT_TOKEN` (a long random string, see §3.3) and
-   `USAGE_REPORT_EMAIL` (the Google account you sign in to the app with), and
-   let it redeploy. That account must have signed in to the app at least once.
+1. On Railway, set `USAGE_REPORT_EMAIL` (the Google account you sign in to
+   the app with) and `USAGE_REPORT_TOKEN` (a long random string, see §3.3),
+   and let it redeploy. That account must have signed in to the app at least
+   once.
 2. From `backend/` (needs `requests`, already a backend dependency):
 
    ```bash

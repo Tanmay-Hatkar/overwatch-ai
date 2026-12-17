@@ -1,7 +1,7 @@
 """
 usage.py — FastAPI routes for the private usage log (ADR-0035).
 
-  GET  /usage/settings   is the log switched on? (session)
+  GET  /usage/settings   is the log on for this account? (session)
   POST /usage/events     upload a batch of events (session)
   GET  /usage/events     raw events for ?start=&end= local dates (reader)
   GET  /usage/summary    one local day, aggregated, ?date= (reader)
@@ -11,6 +11,9 @@ accepts USAGE_REPORT_TOKEN, which reads only the USAGE_REPORT_EMAIL
 account, so a script can pull the owner's summary without a phone
 session. Either way a caller only ever sees one account's events: the
 user comes from the credential, never from a parameter.
+
+Only the owner account (USAGE_REPORT_EMAIL) is ever logged: for anyone
+else settings answer enabled=false and uploads store nothing.
 
 Reads take `?timezone=` (IANA) to decide where local days begin;
 missing or unknown falls back to UTC.
@@ -77,11 +80,11 @@ def usage_reader(
 
 @router.get("/settings", response_model=UsageSettingsResponse)
 def get_settings(
-    _user: UserResponse = Depends(current_user),
+    user: UserResponse = Depends(current_user),
     service: UsageService = Depends(_build_service),
 ) -> UsageSettingsResponse:
-    """Whether the app should collect usage events."""
-    return service.settings()
+    """Whether the app should collect usage events for this account."""
+    return service.settings(user)
 
 
 @router.post("/events", response_model=UsageIngestResponse)
@@ -92,7 +95,7 @@ def upload_events(
 ) -> UsageIngestResponse:
     """Store a batch of usage events for the signed-in user."""
     try:
-        return service.ingest(user.id, payload)
+        return service.ingest(user, payload)
     except sqlite3.DatabaseError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Could not store events"
@@ -124,4 +127,4 @@ def get_summary(
     service: UsageService = Depends(_build_service),
 ) -> UsageDaySummary:
     """One local day's usage summary (`?day=YYYY-MM-DD`, default today)."""
-    return service.summary(user.id, day, resolve_timezone(timezone))
+    return service.summary(user, day, resolve_timezone(timezone))

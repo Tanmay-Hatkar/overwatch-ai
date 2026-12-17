@@ -5,12 +5,12 @@
  * system browser (WebBrowser.openAuthSessionAsync), runs the same backend
  * flow the web app uses (GET /auth/google/login?native=1), and captures the
  * session token from the deep-link redirect the backend issues:
- *   overwatch://auth?token=<jwt>   (see backend/app/routes/auth.py,
+ *   hyperfocus://auth?token=<jwt>   (see backend/app/routes/auth.py,
  *   _redirect_to_native — the redirect target is a hardcoded literal there,
  *   not negotiated, so this listens on that exact scheme+host rather than
  *   deriving it via Linking.createURL()).
  *
- * Requires a standalone/dev-client build (the "overwatch" scheme has to be
+ * Requires a standalone/dev-client build (the "hyperfocus" scheme has to be
  * registered natively via app.json's `scheme`) — Expo Go can't receive this
  * redirect, since it owns its own exp:// scheme instead.
  */
@@ -19,7 +19,7 @@ import * as WebBrowser from 'expo-web-browser'
 import * as Linking from 'expo-linking'
 import { setStoredToken } from './auth'
 
-const NATIVE_REDIRECT = 'overwatch://auth'
+const NATIVE_REDIRECT = 'hyperfocus://auth'
 
 export async function googleLogin(apiBase) {
   const loginUrl = `${apiBase}/auth/google/login?native=1`

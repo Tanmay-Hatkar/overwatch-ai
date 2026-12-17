@@ -278,7 +278,7 @@ export default function TodayScreen({ navigation }) {
           <EmptyState
             icon="sparkles-outline"
             title="Nothing planned yet"
-            body="Tell Overwatch what you'll do today. It'll check in at the time you said."
+            body="Tell Hyperfocus what you'll do today. It'll check in at the time you said."
           />
         ) : (
           sections.map((section) => (
@@ -301,7 +301,7 @@ export default function TodayScreen({ navigation }) {
             style={({ pressed }) => [styles.captureInput, pressed && styles.capturePressed]}
             onPress={() => navigation.navigate('Chat')}
             accessibilityRole="button"
-            accessibilityLabel="Chat with Overwatch"
+            accessibilityLabel="Chat with Hyperfocus"
           >
             <Ionicons name="sparkles" size={20} color={color.accentText} />
             <Text style={styles.capturePlaceholder} numberOfLines={1}>

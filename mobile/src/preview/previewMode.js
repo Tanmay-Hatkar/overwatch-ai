@@ -3,7 +3,7 @@
  *
  * The browser build exists so the app can be looked at without an Android
  * build. Google sign-in can't finish in a browser (it deep-links back to
- * overwatch://auth), so on web the login screen offers "Explore the
+ * hyperfocus://auth), so on web the login screen offers "Explore the
  * preview" instead: the app runs against in-memory sample data and never
  * talks to the backend. Native builds can never enter this mode.
  */

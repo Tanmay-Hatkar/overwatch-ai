@@ -242,7 +242,7 @@ def test_callback_hands_code_and_state_to_the_app_without_exchanging(
     """The browser redirect only deep-links back; it never redeems the code."""
     state = _start(authed_client)["state"][0]
     location = _callback(authed_client, code="4/0 auth+code", state=state)
-    assert location.startswith("overwatch://calendar?")
+    assert location.startswith("hyperfocus://calendar?")
     assert parse_qs(urlparse(location).query) == {"code": ["4/0 auth+code"], "state": [state]}
     assert len(google_token_endpoint) == 1  # only the reply config — no exchange
     assert _stored_tokens(db_connection) == 0
@@ -351,13 +351,13 @@ def test_state_is_not_accepted_as_a_session_token(
 def test_callback_reports_denied_consent(client: TestClient) -> None:
     """The user tapping Cancel on Google's screen deep-links a 'denied'."""
     location = _callback(client, error="access_denied", state="whatever")
-    assert location == "overwatch://calendar?calendar_error=denied"
+    assert location == "hyperfocus://calendar?calendar_error=denied"
 
 
 def test_callback_reports_missing_code_or_state(client: TestClient) -> None:
     """A callback without code + state is refused."""
     location = _callback(client, code="auth-code")
-    assert location == "overwatch://calendar?calendar_error=missing_code_or_state"
+    assert location == "hyperfocus://calendar?calendar_error=missing_code_or_state"
 
 
 def test_complete_reports_a_failed_exchange(

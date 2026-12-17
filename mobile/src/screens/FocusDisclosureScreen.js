@@ -20,7 +20,7 @@ export const DISCLOSURE_POINTS = [
     icon: 'eye-outline',
     title: 'What it reads',
     body:
-      'Overwatch uses Android’s Accessibility Service to see the name of the app on your screen. ' +
+      'Hyperfocus uses Android’s Accessibility Service to see the name of the app on your screen. ' +
       'Only the app’s name, nothing else: it never reads what’s on screen, what you type, or your ' +
       'notifications, and it never taps or does anything for you.',
   },
@@ -29,15 +29,15 @@ export const DISCLOSURE_POINTS = [
     title: 'How it’s used',
     body:
       'On your phone, that name is compared with the apps you mark as distracting. If one opens ' +
-      'during a focus block you planned, Overwatch shows a reminder of what you said you’d do. ' +
+      'during a focus block you planned, Hyperfocus shows a reminder of what you said you’d do. ' +
       'Outside your focus blocks nothing happens.',
   },
   {
     icon: 'lock-closed-outline',
     title: 'What leaves your phone',
     body:
-      'The list of apps you mark as distracting is saved to your Overwatch account. The apps you ' +
-      'actually open, and when, never leave your phone. Otherwise Overwatch’s server only gets what ' +
+      'The list of apps you mark as distracting is saved to your Hyperfocus account. The apps you ' +
+      'actually open, and when, never leave your phone. Otherwise Hyperfocus’s server only gets what ' +
       'you chose on a reminder (went back, moved it, snoozed, or dismissed) and when.',
   },
   {
@@ -45,7 +45,7 @@ export const DISCLOSURE_POINTS = [
     title: 'You’re in control',
     body:
       'After you agree, you turn the service on yourself in Android Settings › Accessibility. ' +
-      'You can turn it off at any time there or in Overwatch.',
+      'You can turn it off at any time there or in Hyperfocus.',
   },
 ]
 

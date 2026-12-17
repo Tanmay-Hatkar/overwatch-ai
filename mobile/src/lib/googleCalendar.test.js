@@ -26,7 +26,7 @@ const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth?x=1'
 const start = jest.fn(() => Promise.resolve({ auth_url: AUTH_URL }))
 const complete = jest.fn(() => Promise.resolve(null))
 const backFromGoogle = (query) =>
-  WebBrowser.openAuthSessionAsync.mockResolvedValue({ type: 'success', url: `overwatch://calendar?${query}` })
+  WebBrowser.openAuthSessionAsync.mockResolvedValue({ type: 'success', url: `hyperfocus://calendar?${query}` })
 
 beforeEach(() => {
   start.mockClear()
@@ -111,13 +111,13 @@ describe('calendarErrorMessage', () => {
 
 describe('deepLinkParams', () => {
   it('decodes the query of a deep link', () => {
-    expect(deepLinkParams('overwatch://calendar?calendar_error=state_invalid&x=a%20b')).toEqual({
+    expect(deepLinkParams('hyperfocus://calendar?calendar_error=state_invalid&x=a%20b')).toEqual({
       calendar_error: 'state_invalid',
       x: 'a b',
     })
   })
 
   it('is empty without a query', () => {
-    expect(deepLinkParams('overwatch://calendar')).toEqual({})
+    expect(deepLinkParams('hyperfocus://calendar')).toEqual({})
   })
 })

@@ -32,7 +32,7 @@ describe('FocusDisclosureScreen', () => {
     expect(screen.getByText(/never reads what’s on screen/)).toBeTruthy()
     expect(screen.getByText('How it’s used')).toBeTruthy()
     expect(screen.getByText('What leaves your phone')).toBeTruthy()
-    expect(screen.getByText(/apps you mark as distracting is saved to your Overwatch account/)).toBeTruthy()
+    expect(screen.getByText(/apps you mark as distracting is saved to your Hyperfocus account/)).toBeTruthy()
     expect(screen.getByText(/apps you actually open, and when, never leave your phone/)).toBeTruthy()
   })
 

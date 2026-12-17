@@ -13,7 +13,7 @@ Connect from the mobile app (ADR-0031):
                                           user and the challenge.
   GET  /calendar/connect/google/callback  Google's redirect target. Stores
                                           nothing: deep-links the code and state
-                                          to overwatch://calendar?code=&state=
+                                          to hyperfocus://calendar?code=&state=
                                           (or ?calendar_error=<code>).
   POST /calendar/connect/google/complete  Bearer-authenticated, body {code,
                                           state, code_verifier}. The state must
@@ -66,7 +66,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/calendar", tags=["calendar"])
 
 # Deep link the connect callback finishes on (mobile/app.json `scheme`).
-_NATIVE_CALENDAR_REDIRECT = "overwatch://calendar"
+_NATIVE_CALENDAR_REDIRECT = "hyperfocus://calendar"
 
 # ---------------------------------------------------------------------------
 # Default (non-user-scoped) provider singleton — used by briefings.py.
@@ -189,7 +189,7 @@ def google_connect_callback(
         error: Present when the user declined or Google reported an error.
 
     Returns:
-        302 to overwatch://calendar?code=<code>&state=<state>, or
+        302 to hyperfocus://calendar?code=<code>&state=<state>, or
         ?calendar_error=<denied|missing_code_or_state>.
     """
     if error:

@@ -19,7 +19,7 @@
         android:textColor="#FFFFFF"
         android:gravity="center"
         android:paddingBottom="16dp"
-        tools:text="Overwatch" />
+        tools:text="Hyperfocus" />
 
     <TextView
         android:id="@+id/ringBody"

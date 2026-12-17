@@ -142,7 +142,7 @@ export default function FocusGuardScreen({ navigation }) {
           <Text style={styles.statusBody}>
             {serviceOn
               ? 'During your focus blocks, opening an app below shows a reminder of your plan.'
-              : 'Turn on “Overwatch distraction guard” in Android’s Accessibility settings.'}
+              : 'Turn on “Hyperfocus distraction guard” in Android’s Accessibility settings.'}
           </Text>
         </View>
       </View>
@@ -216,7 +216,7 @@ export default function FocusGuardScreen({ navigation }) {
       <ConfirmModal
         visible={confirmOff}
         title="Turn off the guard?"
-        message="Overwatch stops checking apps right away and forgets today's plan on this phone. You can also switch the service off in Android's Accessibility settings."
+        message="Hyperfocus stops checking apps right away and forgets today's plan on this phone. You can also switch the service off in Android's Accessibility settings."
         confirmLabel="Turn off"
         destructive
         onConfirm={turnOff}

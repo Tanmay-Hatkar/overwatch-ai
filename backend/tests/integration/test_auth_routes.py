@@ -91,7 +91,7 @@ def test_callback_with_state_mismatch_redirects_with_error(client) -> None:
         follow_redirects=False,
     )
     assert response.status_code == 302
-    assert response.headers["location"] == "overwatch://auth?auth_error=state_mismatch"
+    assert response.headers["location"] == "hyperfocus://auth?auth_error=state_mismatch"
 
 
 def test_callback_with_user_denied_redirects_with_error(client) -> None:
@@ -106,8 +106,8 @@ def test_callback_with_user_denied_redirects_with_error(client) -> None:
 
 
 def _token_from_deep_link(location: str) -> str:
-    """Pull the token out of an overwatch://auth?token=<jwt> redirect."""
-    prefix = "overwatch://auth?token="
+    """Pull the token out of an hyperfocus://auth?token=<jwt> redirect."""
+    prefix = "hyperfocus://auth?token="
     assert location.startswith(prefix)
     return location[len(prefix) :]
 

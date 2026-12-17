@@ -39,7 +39,7 @@ import org.json.JSONArray
  * Never touches the network itself.
  *
  * Row taps and the auth-error prompt both just relaunch the app (no
- * per-commitment deep link) — a `overwatch://commitment/{id}` deep link
+ * per-commitment deep link) — a `hyperfocus://commitment/{id}` deep link
  * would also need React Navigation linking config and a single-commitment
  * detail route that don't exist on mobile yet; deliberately out of scope
  * for this port.
@@ -69,7 +69,7 @@ class CommitmentWidget : GlanceAppWidget() {
                 .padding(12.dp),
         ) {
             Text(
-                text = "Overwatch",
+                text = "Hyperfocus",
                 style = TextStyle(
                     color = ColorProvider(ACCENT_COLOR),
                     fontWeight = FontWeight.Bold,

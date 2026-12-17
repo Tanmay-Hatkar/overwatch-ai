@@ -205,7 +205,7 @@ export default function ChatScreen({ navigation, route }) {
           ListEmptyComponent={
             <EmptyState
               icon="chatbubbles-outline"
-              title="Tell Overwatch what you said you'd do"
+              title="Tell Hyperfocus what you said you'd do"
               body={'"call mom tomorrow at 3pm", "gym 4 times a week"…'}
             />
           }
@@ -246,7 +246,7 @@ export default function ChatScreen({ navigation, route }) {
           <TextInput
             value={input}
             onChangeText={setInput}
-            placeholder="Talk to Overwatch…"
+            placeholder="Talk to Hyperfocus…"
             placeholderTextColor={color.textMuted}
             style={styles.input}
             editable={!busy}

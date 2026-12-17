@@ -8,7 +8,7 @@ import { makeStyles, radius, spacing, type, useTheme, weight } from '../theme'
 
 /**
  * LoginScreen — Google sign-in on Android. On web, where the sign-in
- * redirect (overwatch://auth) can't come back to a browser tab, it offers
+ * redirect (hyperfocus://auth) can't come back to a browser tab, it offers
  * the read-only sample-data preview instead (ADR-0030).
  *
  * Laid out after the Stitch "editorial" login (ADR-0033): the wordmark,
@@ -84,7 +84,7 @@ function Layout({ children }) {
             <Ionicons name="telescope" size={18} color={color.onAccent} />
           </View>
           <Text style={styles.wordmark} accessibilityRole="header">
-            Overwatch
+            Hyperfocus
           </Text>
         </View>
         <HeroCard />

@@ -146,7 +146,7 @@ export async function applyReminderAction(actionId, extra) {
       await Notifications.scheduleNotificationAsync({
         identifier: id,
         content: {
-          title: 'Overwatch',
+          title: 'Hyperfocus',
           body: extra.reminderPhrase || `Still pending: ${extra.text || 'your commitment'}`,
           categoryIdentifier: CATEGORY_ID,
           data: extra,
@@ -222,7 +222,7 @@ export async function syncCommitmentReminders(commitments) {
       .map(({ c, lead, fireAt }) => ({
         identifier: notifId(c.id),
         content: {
-          title: 'Overwatch',
+          title: 'Hyperfocus',
           body:
             c.reminder_phrase ||
             (lead > 0 ? `In ${humanizeLead(lead)}: ${c.text}` : `Time to start: ${c.text}`),
@@ -239,7 +239,7 @@ export async function syncCommitmentReminders(commitments) {
       .map(({ c, fireAt }) => ({
         identifier: staleCheckNotifId(c.id),
         content: {
-          title: 'Overwatch',
+          title: 'Hyperfocus',
           body: `Still the plan — "${c.text}"? Or has today changed?`,
           data: { commitmentId: c.id, text: c.text, staleCheck: true },
         },

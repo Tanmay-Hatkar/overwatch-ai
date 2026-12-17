@@ -76,6 +76,9 @@ def _build_pool(conninfo: str) -> ConnectionPool:
         timeout=settings.database_connect_timeout_seconds,
         kwargs={"row_factory": dict_row, "prepare_threshold": None},
         configure=_configure_connection,
+        # Supabase's pooler may drop a connection that sat idle; test each one
+        # as it's handed out so a request never gets a dead connection.
+        check=ConnectionPool.check_connection,
         name="hyperfocus",
         open=False,
     )

@@ -148,3 +148,14 @@ def test_unreachable_database_times_out() -> None:
     ):
         database.get_pool()
     database.close_pool()
+
+
+def test_pool_replaces_a_connection_the_server_dropped(test_pool: None) -> None:
+    """A pooled connection killed server-side (idle timeout, pooler restart) is not handed out."""
+    with database.connection() as conn:
+        pid = conn.execute("SELECT pg_backend_pid() AS pid").fetchone()["pid"]
+    with pg.connect() as admin:
+        admin.execute("SELECT pg_terminate_backend(%s)", (pid,))
+        admin.commit()
+    with database.connection() as conn:
+        assert conn.execute("SELECT 1 AS one").fetchone()["one"] == 1

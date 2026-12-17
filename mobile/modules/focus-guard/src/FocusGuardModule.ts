@@ -10,7 +10,7 @@ declare class FocusGuardModule extends NativeModule<FocusGuardModuleEvents> {
   openAccessibilitySettings(): Promise<void>
   listLaunchableApps(): Promise<LaunchableApp[]>
   drainAnsweredNudges(): Promise<AnsweredNudge[]>
-  /** Private usage log (ADR-0035): off until JS switches it on; off drops the queue. */
+  /** Private usage log (ADR-0036): off until JS switches it on; off drops the queue. */
   setUsageLogEnabled(enabled: boolean): Promise<void>
   /** Queued usage-log entries as a JSON array of NativeUsageEntry (read and cleared). */
   drainUsageEvents(): Promise<string>

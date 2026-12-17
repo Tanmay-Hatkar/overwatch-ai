@@ -140,7 +140,7 @@ export default function TodayScreen({ navigation }) {
     }
   }, [moveRequest, loading, commitments])
 
-  // Usage log (ADR-0035): blocks that started or ended, each logged once.
+  // Usage log (ADR-0036): blocks that started or ended, each logged once.
   useEffect(() => {
     if (loading) return
     for (const e of blockPhaseEvents(commitments, now)) trackOnce(e.key, e.type, e.properties, e.at)

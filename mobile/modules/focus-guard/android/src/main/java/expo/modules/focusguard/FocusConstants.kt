@@ -32,7 +32,7 @@ object FocusConstants {
     const val EXTRA_PACKAGE = "observedPackage"
     const val EXTRA_SHOWN_AT = "shownAt"
 
-    /** Most usage-log entries kept while JS hasn't drained them (ADR-0035). */
+    /** Most usage-log entries kept while JS hasn't drained them (ADR-0036). */
     const val USAGE_QUEUE_MAX = 500
 
     // SharedPreferences (all private to the app).

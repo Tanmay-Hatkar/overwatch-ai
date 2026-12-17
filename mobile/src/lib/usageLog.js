@@ -1,5 +1,5 @@
 /**
- * usageLog.js — the app's private usage log (ADR-0035).
+ * usageLog.js — the app's private usage log (ADR-0036).
  *
  * Records what the developer does with the app (opens, screens, blocks,
  * nudges, reminders, onboarding, permissions) and what goes wrong in it

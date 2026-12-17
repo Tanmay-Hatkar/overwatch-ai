@@ -1,5 +1,5 @@
 """
-usage_repository.py — Data access for the private usage log (ADR-0035).
+usage_repository.py — Data access for the private usage log (ADR-0036).
 
 Owns all SQL for `usage_events`. Events arrive already validated
 (models/usage.py); no rules live here.

@@ -1,6 +1,6 @@
 /**
  * usageEvents.test.js — pure helpers that turn app state into usage-log
- * events (ADR-0035): block starts/ends, edit diffs, plan shapes.
+ * events (ADR-0036): block starts/ends, edit diffs, plan shapes.
  */
 import { describe, it, expect } from '@jest/globals'
 import { blockPhaseEvents, changedFields, isTimedBlock, minutesMoved, planProps } from './usageEvents'

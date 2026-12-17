@@ -395,7 +395,7 @@ function Receipt({ receipt, onUndo }) {
 }
 
 /**
- * Usage log (ADR-0035): a sent message by length and outcome only (never
+ * Usage log (ADR-0036): a sent message by length and outcome only (never
  * its words), and the plan it created or changed.
  */
 function logChatResult(length, replyMs, result) {

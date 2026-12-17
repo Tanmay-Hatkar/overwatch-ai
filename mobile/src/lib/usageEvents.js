@@ -1,6 +1,6 @@
 /**
  * usageEvents.js — pure helpers that turn app state into usage-log events
- * (ADR-0035). No React, no I/O: the screens call these, then hand the
+ * (ADR-0036). No React, no I/O: the screens call these, then hand the
  * results to usageLog.js.
  *
  *   blockPhaseEvents()  timed blocks that started or ended recently

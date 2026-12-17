@@ -1,5 +1,5 @@
 """
-usage_report_auth.py — The usage-log report token (ADR-0035).
+usage_report_auth.py — The usage-log report token (ADR-0036).
 
 Reading the usage log from a laptop script shouldn't need a session token
 lifted off the phone. Instead the server can be given a long random

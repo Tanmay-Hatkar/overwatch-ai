@@ -40,7 +40,7 @@ describe('FocusDisclosureScreen', () => {
     expect(screen.getByText(/apps you actually open, and when, never leave your phone/)).toBeTruthy()
   })
 
-  it('says app names and times go to your server while the usage log is on (ADR-0035)', async () => {
+  it('says app names and times go to your server while the usage log is on (ADR-0036)', async () => {
     isUsageLogEnabled.mockReturnValue(true)
     const { screen } = await renderScreen()
     expect(await screen.findByText(/names of apps you open during focus blocks, and when, are sent to your own Hyperfocus server/)).toBeTruthy()

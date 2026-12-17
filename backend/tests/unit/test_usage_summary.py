@@ -1,5 +1,5 @@
 """
-test_usage_summary.py — Unit tests for the pure daily usage aggregation (ADR-0035).
+test_usage_summary.py — Unit tests for the pure daily usage aggregation (ADR-0036).
 """
 
 from datetime import UTC, date, datetime, timedelta

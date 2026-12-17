@@ -245,7 +245,7 @@ describe('api.js — calendar connect (ADR-0031)', () => {
   })
 })
 
-describe('api.js — usage log (ADR-0035)', () => {
+describe('api.js — usage log (ADR-0036)', () => {
   beforeEach(() => jest.clearAllMocks())
 
   it('reports a failed call with method, path, status and latency', async () => {

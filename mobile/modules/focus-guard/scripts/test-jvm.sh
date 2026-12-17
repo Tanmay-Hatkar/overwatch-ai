@@ -20,7 +20,7 @@ trap 'rm -rf "$OUT"' EXIT
 CP="$LIBS/junit.jar:$LIBS/hamcrest.jar:$LIBS/json.jar"
 
 # Only the Android-free sources: the evaluator, the nudge policy, the codec,
-# and the usage-log entries (ADR-0035).
+# and the usage-log entries (ADR-0036).
 kotlinc \
   "$MAIN/FocusRules.kt" "$MAIN/NudgePolicy.kt" "$MAIN/FocusConstants.kt" "$MAIN/FocusPlanCodec.kt" \
   "$MAIN/UsageEvents.kt" \

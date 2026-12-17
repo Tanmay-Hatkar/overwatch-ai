@@ -1,6 +1,6 @@
 /**
  * ChatScreen.usageLog.test.js — a sent message is logged in the private
- * usage log (ADR-0035) by length and outcome only, never its words, along
+ * usage log (ADR-0036) by length and outcome only, never its words, along
  * with the plan chat created. One scenario per file deliberately; see
  * chatScreenTestUtils.js for why.
  */

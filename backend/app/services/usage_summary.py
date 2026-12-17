@@ -1,5 +1,5 @@
 """
-usage_summary.py — Pure aggregation of one day's usage events (ADR-0035).
+usage_summary.py — Pure aggregation of one day's usage events (ADR-0036).
 
 Turns a list of stored events into the daily summary the weekly usage
 review reads: app opens and screens, nudge response rates, top

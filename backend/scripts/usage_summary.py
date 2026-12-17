@@ -1,5 +1,5 @@
 """
-usage_summary.py — Pull the private usage log's daily summary (ADR-0035).
+usage_summary.py — Pull the private usage log's daily summary (ADR-0036).
 
 Reads GET /usage/summary (or GET /usage/events with --raw) from a running
 backend and prints it: a short readable report by default, or the JSON.

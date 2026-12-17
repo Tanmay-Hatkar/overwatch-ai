@@ -1,5 +1,5 @@
 """
-usage.py — FastAPI routes for the private usage log (ADR-0035).
+usage.py — FastAPI routes for the private usage log (ADR-0036).
 
   GET  /usage/settings   is the log on for this account? (session)
   POST /usage/events     upload a batch of events (session)

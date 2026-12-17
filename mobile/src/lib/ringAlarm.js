@@ -198,7 +198,7 @@ export function initRingActionListener() {
   return () => subscription.remove()
 }
 
-/** Usage log (ADR-0035): what the user did on the full-screen ring. */
+/** Usage log (ADR-0036): what the user did on the full-screen ring. */
 function logRingAction(event) {
   const action = { DONE: 'done', SNOOZE: 'snooze' }[event?.action] ?? 'opened'
   track('reminder_response', { commitment_id: event?.commitmentId ?? null, kind: 'ring', action })

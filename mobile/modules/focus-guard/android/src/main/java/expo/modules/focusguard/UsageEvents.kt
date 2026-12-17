@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 /**
  * Usage-log entries the distraction guard queues for JS to upload to
- * POST /usage/events (ADR-0035): which app pulled the user away and during
+ * POST /usage/events (ADR-0036): which app pulled the user away and during
  * which block, when the nudge showed, and how and how fast it was
  * answered. Package names are allowed in the usage log; nothing about the
  * app's content is ever read.

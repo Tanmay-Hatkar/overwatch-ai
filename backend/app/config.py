@@ -164,7 +164,7 @@ class Settings(BaseSettings):
     )
 
     # =========================================================================
-    # Private usage log (ADR-0035)
+    # Private usage log (ADR-0036)
     # =========================================================================
     # The global on/off switch. Even when on, only the owner account
     # (USAGE_REPORT_EMAIL) is logged; unset email means nobody is. Off (or

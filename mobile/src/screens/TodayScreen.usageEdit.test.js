@@ -1,6 +1,6 @@
 /**
  * TodayScreen.usageEdit.test.js — an edit opened from the nudge's "Move it"
- * is logged in the private usage log (ADR-0035) by field name, never text.
+ * is logged in the private usage log (ADR-0036) by field name, never text.
  * One scenario per file (see TodayScreen.test.js); usageLog is the global jest.setup.js stub.
  */
 import { describe, it, expect, jest, beforeEach } from '@jest/globals'

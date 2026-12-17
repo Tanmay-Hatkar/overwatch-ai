@@ -14,7 +14,7 @@ import org.json.JSONObject
  *  - the cached plan (today's guarded blocks + distracting packages);
  *  - per-occurrence nudge memory (snooze used, quiet-until);
  *  - a queue of answered nudges waiting for JS to post them;
- *  - the private usage log's switch and queue (ADR-0035).
+ *  - the private usage log's switch and queue (ADR-0036).
  *
  * The answered-nudge queue holds only the block id, the outcome and when it
  * was chosen — the same three fields POST /focus/events accepts (ADR-0029).
@@ -163,7 +163,7 @@ object FocusGuardStore {
             emptyList()
         }
 
-    // -- usage log (ADR-0035) -------------------------------------------------
+    // -- usage log (ADR-0036) -------------------------------------------------
 
     @Synchronized
     fun isUsageLogEnabled(context: Context): Boolean =

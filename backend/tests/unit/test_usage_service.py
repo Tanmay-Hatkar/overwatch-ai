@@ -1,6 +1,6 @@
 """
 test_usage_service.py — Unit tests for UsageService, UsageRepository and the
-event model's privacy rules (ADR-0035).
+event model's privacy rules (ADR-0036).
 
 Real in-memory DB (migrations applied), pinned clock.
 """

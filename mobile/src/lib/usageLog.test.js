@@ -1,6 +1,6 @@
 /**
  * usageLog.test.js — the usage log's queue, persistence and batched upload
- * (ADR-0035). The store is an in-memory fake standing in for the file, and
+ * (ADR-0036). The store is an in-memory fake standing in for the file, and
  * fetch is mocked, so these pin: events survive a restart, uploads go in
  * batches, failures keep events for later, a bad batch is dropped, the
  * server's off switch empties the queue, and nothing ever throws.

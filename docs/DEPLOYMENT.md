@@ -88,7 +88,7 @@ ENVIRONMENT=production
 LOG_LEVEL=INFO
 DATABASE_PATH=/data/overwatch.db
 
-# Private usage log (ADR-0035). Only USAGE_REPORT_EMAIL is logged; unset = nobody.
+# Private usage log (ADR-0036). Only USAGE_REPORT_EMAIL is logged; unset = nobody.
 USAGE_LOG_ENABLED=true
 USAGE_REPORT_TOKEN=<run: python -c "import secrets; print(secrets.token_urlsafe(48))">
 USAGE_REPORT_EMAIL=<the Google account you sign in with>
@@ -162,7 +162,7 @@ Testing mode, the `calendar.readonly` scope works for listed test users without 
 
 ---
 
-## 6a. Pull a day's usage summary (ADR-0035)
+## 6a. Pull a day's usage summary (ADR-0036)
 
 The app uploads usage events and errors to the backend while
 `USAGE_LOG_ENABLED=true` (the default), and only for the owner account set

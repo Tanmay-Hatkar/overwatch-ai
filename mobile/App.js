@@ -103,7 +103,7 @@ const FONTS = {
 export default function App() {
   const { scheme, color } = useTheme()
   const navigationRef = useNavigationContainerRef()
-  // Usage log (ADR-0035): JS exceptions and unhandled rejections become events.
+  // Usage log (ADR-0036): JS exceptions and unhandled rejections become events.
   useEffect(() => installErrorHandlers(), [])
   // Which screen is showing: logged on every change, and kept as error context.
   const onNavigationChange = () => trackScreen(navigationRef.getCurrentRoute()?.name)

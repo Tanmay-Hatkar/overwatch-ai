@@ -44,7 +44,7 @@ export default function OnboardingModal({ visible, preview, onClose, onTryExampl
   const isFirst = index === 0
   const isLast = index === steps.length - 1
 
-  // Usage log (ADR-0035): each step seen, and how the walkthrough ended.
+  // Usage log (ADR-0036): each step seen, and how the walkthrough ended.
   const stepKey = step?.key
   useEffect(() => {
     if (visible && stepKey) track('onboarding_step', { step: stepKey, index, action: 'viewed' })

@@ -1,5 +1,5 @@
 """
-usage.py — Pydantic schemas for the private usage log (ADR-0035).
+usage.py — Pydantic schemas for the private usage log (ADR-0036).
 
 The mobile app records what the developer does with it (opens, screens,
 blocks, nudges, reminders, onboarding, permissions) and what goes wrong

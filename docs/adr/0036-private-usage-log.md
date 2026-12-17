@@ -1,4 +1,4 @@
-# 0035: Private usage log — app events and errors to our own backend, daily summary
+# 0036: Private usage log — app events and errors to our own backend, daily summary
 
 - **Status:** Accepted
 - **Date:** 2026-12-16

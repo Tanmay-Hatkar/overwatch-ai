@@ -188,7 +188,7 @@ describe('syncCommitmentReminders', () => {
   })
 })
 
-describe('usage log (ADR-0035)', () => {
+describe('usage log (ADR-0036)', () => {
   const notification = (data, date = Date.now() - 5000) => ({
     date,
     request: { identifier: 'reminder:c1', content: { title: 'Overwatch', body: 'Call mom', data } },

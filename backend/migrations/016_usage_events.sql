@@ -1,4 +1,4 @@
--- Migration 016 — Private usage log (ADR-0035)
+-- Migration 016 — Private usage log (ADR-0036)
 --
 -- What the mobile app did and what went wrong in it, for the developer's
 -- own dogfooding review: app opens, screen views, block and plan changes,

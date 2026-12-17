@@ -6,7 +6,7 @@ export type AnsweredNudge = {
 }
 
 /**
- * One usage-log entry queued by the guard (ADR-0035): distraction_detected,
+ * One usage-log entry queued by the guard (ADR-0036): distraction_detected,
  * nudge_shown, nudge_response or native_error. `at` is epoch ms.
  */
 export type NativeUsageEntry = {

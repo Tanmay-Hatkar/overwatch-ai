@@ -1,5 +1,5 @@
 /**
- * usageStore.js — on-device persistence for the private usage log (ADR-0035).
+ * usageStore.js — on-device persistence for the private usage log (ADR-0036).
  *
  * Holds the queue of events waiting to upload, the keys of events that must
  * only ever be logged once (a block starting, a reminder arriving), and the

@@ -24,7 +24,7 @@ import java.util.Date
  *  - 5 min   -> outcome snoozed; quiet for five minutes, offered once per
  *               block occurrence.
  * Back, Home, or leaving the screen any other way counts as dismissed.
- * The usage log (ADR-0035) tells those apart: Back is "dismissed", leaving
+ * The usage log (ADR-0036) tells those apart: Back is "dismissed", leaving
  * without choosing (Home, screen off) is "ignored".
  *
  * Each answer goes through [record]: update the nudge memory, queue the
@@ -120,7 +120,7 @@ class NudgeActivity : AppCompatActivity() {
     private fun homeIntent(): Intent =
         Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
-    /** How the nudge was answered, for the usage log (ADR-0035). */
+    /** How the nudge was answered, for the usage log (ADR-0036). */
     data class NudgeAnswer(
         val response: String,
         val observedPackage: String?,

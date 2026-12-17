@@ -55,7 +55,7 @@ export function AuthProvider({ children }) {
       return
     }
     // Last usage-log upload while the token still works, then forget the
-    // queue so nothing is sent under the next account (ADR-0035).
+    // queue so nothing is sent under the next account (ADR-0036).
     await endUsageSession()
     try {
       await apiLogout()

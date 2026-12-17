@@ -45,7 +45,7 @@ jest.mock('react-native-safe-area-context', () => {
 }
 
 /**
- * The private usage log (ADR-0035) is imported by api.js and most screens.
+ * The private usage log (ADR-0036) is imported by api.js and most screens.
  * Its real import graph (backend URL, token store, native modules) doesn't
  * load under the per-test module mocks, and no test should upload events,
  * so every test sees inert stubs. Tests that check what gets logged assert

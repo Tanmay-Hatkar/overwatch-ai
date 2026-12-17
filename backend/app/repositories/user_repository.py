@@ -72,7 +72,7 @@ class UserRepository:
         Look up a user by email, ignoring case.
 
         Only the usage-log report token uses this, to find the one account
-        it may read (ADR-0035). Everything else keys on the UUID.
+        it may read (ADR-0036). Everything else keys on the UUID.
 
         Args:
             email: The address to match.

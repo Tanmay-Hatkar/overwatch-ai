@@ -145,7 +145,7 @@ guarded block runs (`[start, end)`) and a target covers the observation.
 
 `mobile/modules/focus-guard` (Kotlin Expo module) is the phone side of the
 focus rules. The focus API never learns which apps the user opens; only the
-private usage log does, while it is switched on (ADR-0035).
+private usage log does, while it is switched on (ADR-0036).
 
 - `FocusGuardService` — an AccessibilityService subscribed only to
   `TYPE_WINDOW_STATE_CHANGED`, `canRetrieveWindowContent=false`. It reads
@@ -167,14 +167,14 @@ private usage log does, while it is switched on (ADR-0035).
   with `kind=android_package`). Both are hidden routes of the bottom
   tab navigator (no tab, bar hidden while open), opened from the shield
   icon in Today's header on Android; back returns to Today.
-- Usage log (ADR-0035): while JS has switched it on
+- Usage log (ADR-0036): while JS has switched it on
   (`setUsageLogEnabled`), the service and nudge also queue
   `distraction_detected`, `nudge_shown` and `nudge_response` (with the
   package and time to respond) in `FocusGuardStore`; `UsageEvents.kt`
   builds the entries (pure, JVM-tested) and JS drains them
   (`drainUsageEvents`).
 
-### Private usage log (ADR-0035)
+### Private usage log (ADR-0036)
 
 The app's own record of how the developer uses it and what goes wrong, for
 a daily/weekly review. Our backend only; no third-party analytics.
@@ -238,7 +238,7 @@ Focus rules (ADR-0029):
 | DELETE | `/focus/targets/{id}` | remove a target |
 | POST | `/focus/events` | `{block_id, outcome, occurred_at}`, nothing else (extra fields → 422) |
 
-Usage log (ADR-0035). "Reader" = the user's session token, or
+Usage log (ADR-0036). "Reader" = the user's session token, or
 `USAGE_REPORT_TOKEN` for the `USAGE_REPORT_EMAIL` account only:
 
 | Method | Path | Purpose |
@@ -309,7 +309,7 @@ _To be filled in slice 1 — conventions established with the first feature._
 Likely: structured logging via Python's `logging` module with JSON formatter. Standard fields: timestamp, level, request_id, action, latency_ms.
 
 What happens on the phone (screens, nudges, JS exceptions, failed API calls,
-native module failures) is recorded by the private usage log (ADR-0035,
+native module failures) is recorded by the private usage log (ADR-0036,
 §3) and read with `GET /usage/summary` or `backend/scripts/usage_summary.py`.
 
 ## 9. Testing strategy

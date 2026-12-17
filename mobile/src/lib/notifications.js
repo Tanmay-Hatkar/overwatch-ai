@@ -269,7 +269,7 @@ export async function syncCommitmentReminders(commitments) {
 }
 
 // ---------------------------------------------------------------------------
-// Usage log (ADR-0035): reminders and check-ins delivered and acted on.
+// Usage log (ADR-0036): reminders and check-ins delivered and acted on.
 // Ids and kinds only; the notification's text is never logged.
 // ---------------------------------------------------------------------------
 

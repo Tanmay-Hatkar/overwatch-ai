@@ -1,5 +1,5 @@
 """
-usage_service.py — Business logic for the private usage log (ADR-0035).
+usage_service.py — Business logic for the private usage log (ADR-0036).
 
   - collects_for(): is the log on for this account? Only the owner
     (USAGE_REPORT_EMAIL) is ever logged, and only while

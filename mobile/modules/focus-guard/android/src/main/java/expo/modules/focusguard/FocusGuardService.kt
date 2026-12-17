@@ -15,7 +15,7 @@ import android.view.accessibility.AccessibilityEvent
  * does is open this app's own [NudgeActivity].
  *
  * The package name is otherwise dropped. Only while the private usage log
- * is switched on (ADR-0035) does it go into that log's queue: once when the
+ * is switched on (ADR-0036) does it go into that log's queue: once when the
  * user enters a distracting app during a guarded block, and with the nudge
  * it triggered.
  */

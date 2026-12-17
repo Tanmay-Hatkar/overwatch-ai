@@ -1,6 +1,6 @@
 /**
  * TodayScreen.usageStarted.test.js — Today logs a running block as started,
- * once per occurrence, in the private usage log (ADR-0035). One scenario per file
+ * once per occurrence, in the private usage log (ADR-0036). One scenario per file
  * (see TodayScreen.test.js); usageLog is the global jest.setup.js stub.
  */
 import { describe, it, expect, jest, beforeEach } from '@jest/globals'

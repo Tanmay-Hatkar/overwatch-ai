@@ -16,7 +16,7 @@ import { font, makeStyles, radius, spacing, useTheme, weight } from '../theme'
  * used and what is shared, and nothing is switched on until the user taps
  * "Agree". "Not now" leaves everything off.
  *
- * What leaves the phone depends on the private usage log (ADR-0035): while
+ * What leaves the phone depends on the private usage log (ADR-0036): while
  * it is on for this account, the apps opened during focus blocks are sent
  * to the user's own server, and the disclosure says so.
  */

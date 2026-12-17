@@ -41,7 +41,7 @@ describe('ChatScreen — receipts after a tab return', () => {
     now.mockReturnValue(1_000_000)
 
     const screen = await render(<ChatScreen navigation={navigation} route={{}} />)
-    await waitFor(() => screen.getByPlaceholderText('Talk to Overwatch…'))
+    await waitFor(() => screen.getByPlaceholderText('Talk to Hyperfocus…'))
     await sendViaInput(screen, 'gym at 7 tomorrow')
     await waitFor(() => screen.getByLabelText('Undo Added: Gym'))
 

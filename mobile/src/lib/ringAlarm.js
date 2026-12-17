@@ -144,7 +144,7 @@ export async function reconcileRingAlarms(commitments) {
       ? open.map((c) => ({
           id: numericRingId(c.id),
           commitmentId: c.id,
-          title: 'Overwatch',
+          title: 'Hyperfocus',
           body: c.reminder_phrase || `Still pending: ${c.text}`,
           atMillis: new Date(c.due_at).getTime() + ESCALATE_AFTER_MINUTES * 60_000,
         }))

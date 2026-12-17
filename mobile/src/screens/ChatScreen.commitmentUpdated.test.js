@@ -23,7 +23,7 @@ describe('ChatScreen — structured clarify chips', () => {
     })
 
     const screen = await render(<ChatScreen navigation={navigation} />)
-    await waitFor(() => screen.getByPlaceholderText('Talk to Overwatch…'))
+    await waitFor(() => screen.getByPlaceholderText('Talk to Hyperfocus…'))
     await sendViaInput(screen, 'push the deck to tomorrow at 5pm')
 
     await waitFor(() => {

@@ -3,7 +3,7 @@ name: Android APK
 # Builds the real Android app (mobile/ + its native modules) as a signed,
 # installable APK and publishes it to a stable download URL:
 #
-#   https://github.com/<owner>/<repo>/releases/download/latest/overwatch.apk
+#   https://github.com/<owner>/<repo>/releases/download/latest/hyperfocus.apk
 #
 # The `latest` prerelease is rolled forward on every push to main; the asset
 # name never changes, so the URL above always serves the newest build.
@@ -25,7 +25,7 @@ concurrency:
 
 env:
   RELEASE_TAG: latest
-  APK_NAME: overwatch.apk
+  APK_NAME: hyperfocus.apk
   # Every phone this is installed on is 64-bit ARM; building one ABI keeps
   # the build and the download small.
   ANDROID_ABIS: arm64-v8a
@@ -114,7 +114,7 @@ jobs:
         run: |
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
           "$APKSIGNER" verify --print-certs "$APK_NAME" | tee "$RUNNER_TEMP/certs.txt"
-          grep -q "CN=Overwatch" "$RUNNER_TEMP/certs.txt"
+          grep -q "CN=Hyperfocus" "$RUNNER_TEMP/certs.txt"
           if grep -q "CN=Android Debug" "$RUNNER_TEMP/certs.txt"; then
             echo "::error::APK is debug-signed"; exit 1
           fi
@@ -126,7 +126,7 @@ jobs:
       - name: Upload the APK as a run artifact
         uses: actions/upload-artifact@v4
         with:
-          name: overwatch-apk-${{ github.run_number }}
+          name: hyperfocus-apk-${{ github.run_number }}
           path: ${{ env.APK_NAME }}
           retention-days: 14
 
@@ -141,9 +141,9 @@ jobs:
           NOTES="Build $VERSION_CODE from ${GITHUB_SHA::7}. Install: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY#install-on-your-phone"
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" "$APK_NAME" --clobber
-            gh release edit "$RELEASE_TAG" --prerelease --title "Overwatch (latest build)" --notes "$NOTES"
+            gh release edit "$RELEASE_TAG" --prerelease --title "Hyperfocus (latest build)" --notes "$NOTES"
           else
             gh release create "$RELEASE_TAG" "$APK_NAME" --prerelease \
-              --title "Overwatch (latest build)" --notes "$NOTES"
+              --title "Hyperfocus (latest build)" --notes "$NOTES"
           fi
           echo "Published: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/$APK_NAME"

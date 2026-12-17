@@ -1,4 +1,4 @@
-# 0035: Ship a sideloadable APK from CI at a stable GitHub release URL
+# 0035: Ship Hyperfocus as a sideloadable APK from CI at a stable GitHub release URL
 
 - **Status:** Accepted
 - **Date:** 2026-12-16
@@ -16,16 +16,24 @@ certificate, and a higher `versionCode`.
 
 ## Decision
 
+- The installed app is named **Hyperfocus**, with applicationId
+  `com.tanmayhatkar.hyperfocus` and deep-link scheme `hyperfocus://`
+  (`hyperfocus://auth`, `hyperfocus://calendar`, also in the backend's
+  redirects). This is set before the first build reaches a phone, so it never
+  has to change: Android treats a new applicationId as a different app.
+  Kotlin source namespaces (`expo.modules.*`) and the repo/backend names are
+  unchanged.
+
 - `.github/workflows/android-apk.yml` runs on every push to `main` (and on
   manual dispatch). It runs `expo prebuild` and Gradle `assembleRelease`, the
   same native path as `expo run:android`, so focus-guard, ring-alarm and the
   widget are included. It builds for arm64-v8a only.
-- The APK is published as the asset `overwatch.apk` on a rolling `latest`
+- The APK is published as the asset `hyperfocus.apk` on a rolling `latest`
   prerelease. The `latest` tag is moved to the new commit each time, so
-  `releases/download/latest/overwatch.apk` always serves the newest build.
+  `releases/download/latest/hyperfocus.apk` always serves the newest build.
 - `versionCode` is the workflow run number.
 - Builds are signed with a dedicated release keystore (PKCS12, alias
-  `overwatch`). It exists only in the repo's Actions secrets
+  `hyperfocus`, cert `CN=Hyperfocus`). It exists only in the repo's Actions secrets
   `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD` and
   `ANDROID_KEY_ALIAS`, and is never committed. Gradle's
   `android.injected.signing.*` properties replace the debug signing config
@@ -33,7 +41,7 @@ certificate, and a higher `versionCode`.
   signed with that key.
 - Google sign-in needs nothing extra. It uses the backend's web OAuth
   redirect in the system browser (`/auth/google/login?native=1` →
-  `overwatch://auth`), so no Android signing-certificate SHA-1 has to be
+  `hyperfocus://auth`), so no Android signing-certificate SHA-1 has to be
   registered in Google Cloud.
 
 ## Alternatives considered

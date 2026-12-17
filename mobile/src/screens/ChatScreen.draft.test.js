@@ -20,8 +20,8 @@ describe('ChatScreen — draft from the walkthrough', () => {
     const screen = await render(
       <ChatScreen navigation={navigation} route={{ params: { draft: 'Call mom tomorrow at 3pm' } }} />,
     )
-    await waitFor(() => screen.getByPlaceholderText('Talk to Overwatch…'))
-    expect(screen.getByPlaceholderText('Talk to Overwatch…').props.value).toBe('Call mom tomorrow at 3pm')
+    await waitFor(() => screen.getByPlaceholderText('Talk to Hyperfocus…'))
+    expect(screen.getByPlaceholderText('Talk to Hyperfocus…').props.value).toBe('Call mom tomorrow at 3pm')
     expect(sendChatMessage).not.toHaveBeenCalled()
   })
 })

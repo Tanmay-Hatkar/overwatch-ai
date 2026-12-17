@@ -6,8 +6,8 @@
  * S256): a fresh code_verifier stays in memory here, and only its challenge
  * goes to /calendar/connect/google/start, which hands back the consent URL.
  * The backend's callback deep-links Google's answer back:
- *   overwatch://calendar?code=<code>&state=<state>
- *   overwatch://calendar?calendar_error=<code>
+ *   hyperfocus://calendar?code=<code>&state=<state>
+ *   hyperfocus://calendar?calendar_error=<code>
  * and this device finishes with POST /calendar/connect/google/complete
  * carrying the verifier — so a forwarded consent link can't connect someone
  * else's calendar to the sender's account.
@@ -16,7 +16,7 @@
 import * as Crypto from 'expo-crypto'
 import * as WebBrowser from 'expo-web-browser'
 
-export const CALENDAR_REDIRECT = 'overwatch://calendar'
+export const CALENDAR_REDIRECT = 'hyperfocus://calendar'
 
 // 32 random bytes as hex: 64 chars, inside RFC 7636's 43–128 unreserved range.
 const VERIFIER_BYTES = 32
@@ -72,7 +72,7 @@ export async function connectGoogleCalendar(startConnect, completeConnect) {
 }
 
 /**
- * Query params of a deep link like overwatch://calendar?code=…&state=….
+ * Query params of a deep link like hyperfocus://calendar?code=…&state=….
  * Parsed by hand: the redirect is a fixed shape the backend controls, and
  * this avoids depending on a URL polyfill.
  *

@@ -48,7 +48,7 @@ export default function OnboardingModal({ visible, preview, onClose, onTryExampl
       <View style={[styles.screen, { paddingTop: insets.top + spacing.md, paddingBottom: insets.bottom + spacing.xl }]}>
         <View style={styles.column} accessibilityViewIsModal>
           <View style={styles.topRow}>
-            <Text style={styles.kicker}>How Overwatch works</Text>
+            <Text style={styles.kicker}>How Hyperfocus works</Text>
             <Pressable
               onPress={onClose}
               hitSlop={8}
@@ -178,7 +178,7 @@ function Illustration({ stepKey }) {
         <View style={styles.nudgeIcon}>
           <Ionicons name="notifications" size={14} color={color.onAccent} />
         </View>
-        <Text style={styles.nudgeApp}>Overwatch</Text>
+        <Text style={styles.nudgeApp}>Hyperfocus</Text>
         <Text style={styles.nudgeTime}>3:00 PM</Text>
       </View>
       <Text style={styles.nudgeText}>You said you'd call mom at 3. Starting?</Text>

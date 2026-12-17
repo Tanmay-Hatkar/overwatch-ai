@@ -24,7 +24,7 @@ describe('ChatScreen — receipt Undo', () => {
     })
 
     const screen = await render(<ChatScreen navigation={navigation} />)
-    await waitFor(() => screen.getByPlaceholderText('Talk to Overwatch…'))
+    await waitFor(() => screen.getByPlaceholderText('Talk to Hyperfocus…'))
     await sendViaInput(screen, 'call mom after lunch')
     await waitFor(() => screen.getByLabelText('Undo Added: Call mom'))
 

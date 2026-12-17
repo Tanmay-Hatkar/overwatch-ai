@@ -24,7 +24,7 @@ describe('ChatScreen — suggestion chips', () => {
       fireEvent.press(screen.getByLabelText('Type: Plan my evening'))
     })
 
-    expect(screen.getByPlaceholderText('Talk to Overwatch…').props.value).toBe('Plan my evening')
+    expect(screen.getByPlaceholderText('Talk to Hyperfocus…').props.value).toBe('Plan my evening')
     expect(sendChatMessage).not.toHaveBeenCalled()
     // The chips step aside once there's something in the composer.
     expect(screen.queryByLabelText("Type: What's next?")).toBeNull()

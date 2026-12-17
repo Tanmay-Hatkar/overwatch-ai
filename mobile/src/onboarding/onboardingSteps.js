@@ -28,8 +28,8 @@ export function onboardingSteps({ preview = false } = {}) {
       icon: 'chatbubble-ellipses-outline',
       title: 'Say what you’ll do',
       body: preview
-        ? 'In Overwatch you tell it your plans in plain words: “call mom tomorrow at 3pm”, “deep work 9 to 11”, “gym 4 times a week”. In the app it turns them into todos, timed blocks and weekly goals. This preview runs on sample data, so chat won’t save anything.'
-        : 'Tell Overwatch your plans in plain words: “call mom tomorrow at 3pm”, “deep work 9 to 11”, “gym 4 times a week”. It turns them into todos, timed blocks and weekly goals.',
+        ? 'In Hyperfocus you tell it your plans in plain words: “call mom tomorrow at 3pm”, “deep work 9 to 11”, “gym 4 times a week”. In the app it turns them into todos, timed blocks and weekly goals. This preview runs on sample data, so chat won’t save anything.'
+        : 'Tell Hyperfocus your plans in plain words: “call mom tomorrow at 3pm”, “deep work 9 to 11”, “gym 4 times a week”. It turns them into todos, timed blocks and weekly goals.',
     },
     {
       key: 'today',
@@ -52,8 +52,8 @@ export function onboardingSteps({ preview = false } = {}) {
       icon: 'notifications-outline',
       title: 'Get pulled back on time',
       body: preview
-        ? 'In the Android app, Overwatch reminds you at the time you said, so plans don’t fade from neglect. The web preview can’t send reminders.'
-        : 'Overwatch reminds you at the time you said, so plans don’t fade from neglect. Reminders need notifications turned on. If you turned them off, switch them back on for Overwatch in your phone’s settings.',
+        ? 'In the Android app, Hyperfocus reminds you at the time you said, so plans don’t fade from neglect. The web preview can’t send reminders.'
+        : 'Hyperfocus reminds you at the time you said, so plans don’t fade from neglect. Reminders need notifications turned on. If you turned them off, switch them back on for Hyperfocus in your phone’s settings.',
     },
   ]
 }

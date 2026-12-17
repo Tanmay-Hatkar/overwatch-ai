@@ -1,18 +1,18 @@
 {
   "expo": {
-    "name": "Overwatch",
-    "slug": "overwatch",
-    "scheme": "overwatch",
+    "name": "Hyperfocus",
+    "slug": "hyperfocus",
+    "scheme": "hyperfocus",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.tanmayhatkar.overwatch"
+      "bundleIdentifier": "com.tanmayhatkar.hyperfocus"
     },
     "android": {
-      "package": "com.tanmayhatkar.overwatch",
+      "package": "com.tanmayhatkar.hyperfocus",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",

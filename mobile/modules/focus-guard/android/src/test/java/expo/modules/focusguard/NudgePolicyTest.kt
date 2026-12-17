@@ -18,7 +18,7 @@ class NudgePolicyTest {
         enabled: Boolean = true,
         state: NudgeState? = null,
         at: Long = now,
-    ) = NudgePolicy.blockToNudge(observed, "com.tanmayhatkar.overwatch", enabled, plan, at) { state }
+    ) = NudgePolicy.blockToNudge(observed, "com.tanmayhatkar.hyperfocus", enabled, plan, at) { state }
 
     @Test
     fun nudgesForADistractionInsideABlock() {
@@ -32,8 +32,8 @@ class NudgePolicyTest {
 
     @Test
     fun silentForOwnWindows() {
-        val ownPlan = plan.copy(packages = setOf("com.tanmayhatkar.overwatch"))
-        assertNull(NudgePolicy.blockToNudge("com.tanmayhatkar.overwatch", "com.tanmayhatkar.overwatch", true, ownPlan, now) { null })
+        val ownPlan = plan.copy(packages = setOf("com.tanmayhatkar.hyperfocus"))
+        assertNull(NudgePolicy.blockToNudge("com.tanmayhatkar.hyperfocus", "com.tanmayhatkar.hyperfocus", true, ownPlan, now) { null })
     }
 
     @Test

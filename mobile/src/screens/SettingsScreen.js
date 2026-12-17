@@ -98,7 +98,7 @@ export default function SettingsScreen({ navigation }) {
           />
         </View>
         <Text style={styles.footnote}>
-          Read-only. Overwatch never changes your calendar; it only shows today’s events next to your plan.
+          Read-only. Hyperfocus never changes your calendar; it only shows today’s events next to your plan.
         </Text>
 
         <Text style={styles.sectionTitle}>Account</Text>

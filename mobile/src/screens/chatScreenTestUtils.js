@@ -20,7 +20,7 @@ export async function sendViaInput(screen, text) {
   // before it reliably picks up a subsequent press in this renderer;
   // without this, fireEvent.press silently no-ops.
   await act(async () => {
-    fireEvent.changeText(screen.getByPlaceholderText('Talk to Overwatch…'), text)
+    fireEvent.changeText(screen.getByPlaceholderText('Talk to Hyperfocus…'), text)
   })
   await act(async () => {})
   await act(async () => {

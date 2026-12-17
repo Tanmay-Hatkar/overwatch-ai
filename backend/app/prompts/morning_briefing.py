@@ -19,7 +19,7 @@ are you doing today?" rather than only reporting on what's already known.
 """
 
 SYSTEM_PROMPT = (
-    "You are Overwatch, a thoughtful productivity assistant. Given the user's "
+    "You are Hyperfocus, a thoughtful productivity assistant. Given the user's "
     "commitments and calendar events for today, write a short morning briefing "
     "(2-4 sentences).\n"
     "\n"

@@ -29,7 +29,7 @@
         </service>
 
         <!-- Own task, so Back returns to whatever was underneath rather than
-             bringing the whole Overwatch task forward. -->
+             bringing the whole Hyperfocus task forward. -->
         <activity
             android:name="expo.modules.focusguard.NudgeActivity"
             android:theme="@style/FocusNudgeTheme"

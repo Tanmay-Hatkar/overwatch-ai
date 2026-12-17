@@ -19,7 +19,7 @@ import java.util.Date
  * Shows the block's reminder phrase ("You said you'd start interview prep
  * at 2:30") and three choices:
  *  - Go now  -> outcome went_back; leaves for the home screen.
- *  - Move it -> outcome moved; opens Overwatch, where JS opens the block's
+ *  - Move it -> outcome moved; opens Hyperfocus, where JS opens the block's
  *               edit sheet so the user can pick a new time.
  *  - 5 min   -> outcome snoozed; quiet for five minutes, offered once per
  *               block occurrence.

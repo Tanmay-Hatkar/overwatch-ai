@@ -12,7 +12,7 @@ import { makeStyles, radius, spacing, type, useTheme, weight } from '../theme'
  * the read-only sample-data preview instead (ADR-0030).
  *
  * Laid out after the Stitch "editorial" login (ADR-0033): the wordmark,
- * an orange card quoting the kind of thing you'd tell Overwatch, a bold
+ * an orange card quoting the kind of thing you'd tell Hyperfocus, a bold
  * headline with one calm line under it, and a single near-black button.
  */
 export default function LoginScreen() {
@@ -101,7 +101,7 @@ function Layout({ children }) {
 
 /**
  * The orange card: a gradient with two soft circles, and the kind of line
- * you'd say to Overwatch. Text on the orange is near-black (ADR-0033).
+ * you'd say to Hyperfocus. Text on the orange is near-black (ADR-0033).
  */
 function HeroCard() {
   const styles = useStyles()

@@ -88,7 +88,7 @@ class FocusGuardModule : Module() {
             context.startActivity(intent)
         }
 
-        /** Launchable apps (package + label) for the distracting-apps picker, Overwatch excluded. */
+        /** Launchable apps (package + label) for the distracting-apps picker, Hyperfocus excluded. */
         AsyncFunction("listLaunchableApps") {
             val context = appContext.reactContext ?: return@AsyncFunction emptyList<Map<String, Any>>()
             launchableApps(context)

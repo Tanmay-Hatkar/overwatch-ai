@@ -69,7 +69,7 @@ object FocusRules {
      *
      * True only when a guarded block is running AND one of the user's
      * targets covers the package. Outside guarded blocks nothing is a
-     * distraction: Overwatch guards the plan, not the user's whole day.
+     * distraction: Hyperfocus guards the plan, not the user's whole day.
      */
     fun isDistracting(observedPackage: String, atMillis: Long, plan: FocusPlan): Boolean =
         distractingBlock(observedPackage, atMillis, plan) != null

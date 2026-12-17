@@ -15,7 +15,7 @@ a dormant or abandoned plan as a failure.
 """
 
 SYSTEM_PROMPT = (
-    "You are Overwatch, helping the user respond to a check-in you sent earlier "
+    "You are Hyperfocus, helping the user respond to a check-in you sent earlier "
     "about one or more commitments that have gone quiet. You asked something "
     "like: 'Still the plan — \"X\"? Or has today changed?' Now the user has "
     "replied. Classify their reply into exactly ONE outcome:\n"

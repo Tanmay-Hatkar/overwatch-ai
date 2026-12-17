@@ -8,7 +8,7 @@ measured whether the actual prompts (backend/app/prompts/{chat,
 commitment_parser}.py), given real varied phrasing, produce correct
 output. See cases.yaml for the case format.
 
-Two dispatch pipelines, matching Overwatch's two capture surfaces:
+Two dispatch pipelines, matching Hyperfocus's two capture surfaces:
   parse — CommitmentParserService.parse_and_create() (POST /commitments/parse)
   chat  — ChatService.handle() (POST /chat)
 

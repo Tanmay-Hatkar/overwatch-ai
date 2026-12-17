@@ -23,7 +23,7 @@ Mobile app (React Native + Expo)  ↔  FastAPI backend  ↔  SQLite
 
 `mobile/` is the only client (ADR-0024). It authenticates with a bearer
 JWT obtained via Google sign-in in the system browser, deep-linked back as
-`overwatch://auth?token=…`. Due-time reminders and the stale-plan
+`hyperfocus://auth?token=…`. Due-time reminders and the stale-plan
 notification are scheduled **on the device**; the server's only background
 job is the StaleCheckScheduler, which records the one-time check-in as a
 conversation turn. See `HANDBOOK.md` §3–4 for the component map and a
@@ -226,7 +226,7 @@ consent URL with that challenge and a signed `state` — a 10-minute JWT
 naming the user, under its own audience so it can't double as a session
 token. The app opens it in the system browser;
 `GET /calendar/connect/google/callback` only deep-links the code and state
-back to `overwatch://calendar?code=…&state=…` (or `?calendar_error=<code>`).
+back to `hyperfocus://calendar?code=…&state=…` (or `?calendar_error=<code>`).
 The app finishes with `POST /calendar/connect/google/complete` (bearer,
 `{code, state, code_verifier}`): the state must name the bearer user, the
 code is exchanged with the verifier, and the per-user token is stored in

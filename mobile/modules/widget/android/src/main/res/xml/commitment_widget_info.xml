@@ -9,6 +9,10 @@
   WorkManager job; this field is a secondary, OS-level nudge for onUpdate()
   (which Glance uses to re-render from whatever state is already cached,
   not to fetch new data).
+
+  No previewImage: the picker then shows the app icon. The app's
+  @mipmap/ic_launcher is not visible to this library module, and referencing
+  it fails release resource verification.
 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/commitment_widget_description"
@@ -17,7 +21,6 @@
     android:maxResizeWidth="330dp"
     android:minHeight="110dp"
     android:minWidth="180dp"
-    android:previewImage="@mipmap/ic_launcher"
     android:resizeMode="horizontal|vertical"
     android:targetCellHeight="2"
     android:targetCellWidth="3"

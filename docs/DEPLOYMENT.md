@@ -149,7 +149,7 @@ Testing mode, the `calendar.readonly` scope works for listed test users without 
 
 1. Open the Overwatch app on your phone
 2. Tap **Sign in with Google** → the system browser opens Google's consent screen
-3. After consenting, the browser hands back to the app (`overwatch://auth`) and you land on the Todos screen
+3. After consenting, the browser hands back to the app (`hyperfocus://auth`) and you land on the Todos screen
 4. In chat, type "remind me to test the deploy in 2 minutes"
 5. Close the app. Within ~2 minutes you should get the reminder notification (scheduled on the device). Ignore it, and it should escalate to the full-screen ring.
 

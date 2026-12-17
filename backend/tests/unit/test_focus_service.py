@@ -4,13 +4,13 @@ test_focus_service.py — Unit tests for FocusService and FocusRepository (ADR-0
 Real in-memory DB (migrations applied), pinned clock so "today" is fixed.
 """
 
-import sqlite3
 from datetime import UTC, date, datetime, timedelta
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 import pytest
 
+from app.database import Connection
 from app.models.commitment import CommitmentResponse
 from app.models.focus import (
     DistractionKind,
@@ -45,12 +45,12 @@ def clock() -> type[FakeClock]:
 
 
 @pytest.fixture
-def commitments(db_connection: sqlite3.Connection) -> CommitmentRepository:
+def commitments(db_connection: Connection) -> CommitmentRepository:
     return CommitmentRepository(db_connection)
 
 
 @pytest.fixture
-def focus_repo(db_connection: sqlite3.Connection) -> FocusRepository:
+def focus_repo(db_connection: Connection) -> FocusRepository:
     return FocusRepository(db_connection)
 
 
@@ -62,7 +62,7 @@ def focus(
 
 
 @pytest.fixture
-def other_user(db_connection: sqlite3.Connection) -> UserResponse:
+def other_user(db_connection: Connection) -> UserResponse:
     return UserRepository(db_connection).create(
         google_id="g-other", email="other@example.com", name="Other", picture=None
     )

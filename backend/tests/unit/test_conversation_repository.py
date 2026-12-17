@@ -2,7 +2,12 @@
 test_conversation_repository.py — Unit tests for per-user chat history.
 """
 
+from datetime import UTC, datetime
+from unittest.mock import patch
 from uuid import uuid4
+
+import psycopg
+import pytest
 
 from app.repositories.conversation_repository import ConversationRepository
 from app.repositories.user_repository import UserRepository
@@ -67,3 +72,25 @@ def test_clear_removes_only_that_users_turns(db_connection) -> None:
     assert removed == 2
     assert repo.recent(a.id) == []
     assert [t.content for t in repo.recent(b.id)] == ["z"]  # B untouched
+
+
+def test_failed_append_rolls_back_and_leaves_the_connection_usable(db_connection) -> None:
+    """The stale-check scheduler keeps using the connection after a failed append."""
+    repo = ConversationRepository(db_connection)
+    with pytest.raises(psycopg.errors.ForeignKeyViolation):
+        repo.append(uuid4(), "assistant", "nobody owns this")
+    user = _make_user(db_connection)
+    repo.append(user.id, "assistant", "still works")
+    assert [t.content for t in repo.recent(user.id)] == ["still works"]
+
+
+def test_recent_keeps_insertion_order_within_one_timestamp(db_connection) -> None:
+    """Turns written in the same microsecond still come back in the order they were added."""
+    user = _make_user(db_connection)
+    repo = ConversationRepository(db_connection)
+    frozen = datetime(2026, 12, 17, 12, 0, tzinfo=UTC)
+    with patch("app.repositories.conversation_repository.datetime") as clock:
+        clock.now.return_value = frozen
+        for i in range(5):
+            repo.append(user.id, "user", f"turn {i}")
+    assert [t.content for t in repo.recent(user.id, limit=3)] == ["turn 2", "turn 3", "turn 4"]

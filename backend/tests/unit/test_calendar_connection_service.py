@@ -4,14 +4,15 @@ test_calendar_connection_service.py — Unit tests for CalendarConnectionService
 failures during connect.
 """
 
-import sqlite3
 from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import psycopg
 import pytest
 
 from app.config import settings
+from app.database import Connection
 from app.models.user import UserResponse
 from app.providers.empty_calendar_provider import EmptyCalendarProvider
 from app.providers.google_calendar_provider import GoogleCalendarProvider
@@ -37,7 +38,7 @@ TOKEN_ROW = {
 
 
 @pytest.fixture
-def tokens(db_connection: sqlite3.Connection) -> GoogleCalendarTokensRepository:
+def tokens(db_connection: Connection) -> GoogleCalendarTokensRepository:
     """Token repository on the test database."""
     return GoogleCalendarTokensRepository(db_connection)
 
@@ -103,7 +104,7 @@ def test_refresh_persistence_failure_is_swallowed(
     """A DB hiccup while saving a refreshed token never breaks reading events."""
     tokens = MagicMock(spec=GoogleCalendarTokensRepository)
     tokens.get.return_value = TOKEN_ROW
-    tokens.upsert.side_effect = sqlite3.OperationalError("locked")
+    tokens.upsert.side_effect = psycopg.OperationalError("locked")
     service = CalendarConnectionService(tokens)
     provider = service.calendar_for(test_user.id)._provider
     provider._on_refresh(
@@ -126,7 +127,7 @@ def test_complete_reports_store_failure(
     monkeypatch.setattr(google_calendar_oauth, "verify_state", lambda _s: test_user.id)
     monkeypatch.setattr(google_calendar_oauth, "exchange_code", lambda _c, _v: dict(TOKEN_ROW))
     tokens = MagicMock(spec=GoogleCalendarTokensRepository)
-    tokens.upsert.side_effect = sqlite3.OperationalError("disk full")
+    tokens.upsert.side_effect = psycopg.OperationalError("disk full")
     service = CalendarConnectionService(tokens)
 
     with pytest.raises(CalendarConnectError) as excinfo:

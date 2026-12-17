@@ -11,11 +11,9 @@ created server-side before the response returns; the created record is
 included in the response so the UI can update without a separate fetch.
 """
 
-import sqlite3
-
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.database import get_db
+from app.database import Connection, get_db
 from app.models.chat import ChatRequest, ChatResponse, ChatTurn
 from app.models.user import UserResponse
 from app.repositories.commitment_repository import CommitmentRepository
@@ -32,7 +30,7 @@ router = APIRouter(prefix="/chat", tags=["chat"])
 
 
 def _build_chat_service(
-    conn: sqlite3.Connection = Depends(get_db),
+    conn: Connection = Depends(get_db),
     calendar_service: CalendarService = Depends(get_calendar_service),
 ) -> ChatService:
     """Construct a ChatService for one request, with DB-backed conversation memory."""
@@ -43,7 +41,7 @@ def _build_chat_service(
 
 
 def _build_conversation_repo(
-    conn: sqlite3.Connection = Depends(get_db),
+    conn: Connection = Depends(get_db),
 ) -> ConversationRepository:
     """Construct a ConversationRepository for the history endpoints."""
     return ConversationRepository(conn)

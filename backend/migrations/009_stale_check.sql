@@ -16,5 +16,5 @@
 -- (ADR-0015) is a NEW instance, not the same dormant plan — the service
 -- layer clears both columns back to NULL on roll-forward.
 
-ALTER TABLE commitments ADD COLUMN stale_check_sent_at TEXT DEFAULT NULL;
-ALTER TABLE commitments ADD COLUMN stale_check_acknowledged_at TEXT DEFAULT NULL;
+ALTER TABLE commitments ADD COLUMN stale_check_sent_at TIMESTAMPTZ;
+ALTER TABLE commitments ADD COLUMN stale_check_acknowledged_at TIMESTAMPTZ;

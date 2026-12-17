@@ -12,6 +12,24 @@ jobs:
     name: Backend tests
     runs-on: ubuntu-latest
 
+    # The tests run against a real Postgres (ADR-0038), same dialect as
+    # production (Supabase). The suite rebuilds this throwaway database's
+    # schema from the migrations on every run.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: hyperfocus_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hyperfocus_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     # All `run:` commands below execute inside backend/.
     defaults:
       run:
@@ -47,6 +65,8 @@ jobs:
           # CI-only placeholder — never used outside this ephemeral test run,
           # just needs to be a non-empty string for jwt_service's config check.
           SESSION_SECRET: ci-test-secret-not-for-production
+          # The postgres service above; credentials exist only in this job.
+          TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/hyperfocus_test
         run: pytest --cov=app --cov-report=term-missing --cov-fail-under=80
 
   test-mobile:

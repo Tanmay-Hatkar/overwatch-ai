@@ -22,7 +22,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import cors_origin_list, settings
-from app.database import init_db
+from app.database import close_pool, init_db
 from app.routes import (
     auth,
     briefings,
@@ -66,7 +66,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     Lifespan context — startup before yield, shutdown after.
 
     Responsibilities:
-      1. Initialize the SQLite schema (idempotent — runs all migrations).
+      1. Open the database pool and apply pending migrations (idempotent).
       2. Start the StaleCheckScheduler background task, which asks (once,
          ever) about open commitments that have gone quiet.
 
@@ -76,11 +76,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """
     global _stale_scheduler
 
-    logger.info(
-        "Starting Hyperfocus backend (environment=%s, db=%s)",
-        settings.environment,
-        settings.database_path or "<default>",
-    )
+    logger.info("Starting Hyperfocus backend (environment=%s)", settings.environment)
     init_db()
 
     _stale_scheduler = StaleCheckScheduler()
@@ -90,6 +86,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
     if _stale_scheduler is not None:
         await _stale_scheduler.stop()
+    close_pool()
 
 
 app = FastAPI(

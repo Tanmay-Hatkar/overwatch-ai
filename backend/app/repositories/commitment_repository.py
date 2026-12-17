@@ -16,20 +16,20 @@ the builtin `list` within this class body) aren't evaluated eagerly.
 
 from __future__ import annotations
 
-import sqlite3
 from datetime import UTC, date, datetime
 from uuid import UUID, uuid4
 
+from app.database import Connection
 from app.models.commitment import CommitmentResponse, CommitmentStatus, Recurrence
 
 
 class CommitmentRepository:
     """Data access class for Commitment records (scoped by user_id)."""
 
-    def __init__(self, conn: sqlite3.Connection) -> None:
+    def __init__(self, conn: Connection) -> None:
         """
         Args:
-            conn: An open SQLite connection. The repository does NOT manage
+            conn: An open database connection. The repository does NOT manage
                 the connection lifecycle (caller owns it).
         """
         self._conn = conn
@@ -64,9 +64,8 @@ class CommitmentRepository:
         Returns:
             The newly created commitment.
         """
-        new_id = str(uuid4())
-        now = datetime.now(UTC).isoformat()
-        due_at_str = due_at.isoformat() if due_at is not None else None
+        new_id = uuid4()
+        now = datetime.now(UTC)
         status = CommitmentStatus.OPEN.value
 
         self._conn.execute(
@@ -75,27 +74,27 @@ class CommitmentRepository:
                 (id, user_id, text, due_at, status, recurrence, reminder_lead_minutes,
                  reminder_phrase, group_name, duration_minutes, focus,
                  created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """,
             (
                 new_id,
-                str(user_id),
+                user_id,
                 text,
-                due_at_str,
+                due_at,
                 status,
                 recurrence,
                 reminder_lead_minutes,
                 reminder_phrase,
                 group_name,
                 duration_minutes,
-                int(focus),
+                focus,
                 now,
                 now,
             ),
         )
         self._conn.commit()
 
-        result = self.get(user_id, UUID(new_id))
+        result = self.get(user_id, new_id)
         assert result is not None, "Just-inserted commitment unexpectedly missing"
         return result
 
@@ -107,8 +106,8 @@ class CommitmentRepository:
         the right default for a multi-tenant system.
         """
         row = self._conn.execute(
-            "SELECT * FROM commitments WHERE id = ? AND user_id = ?",
-            (str(commitment_id), str(user_id)),
+            "SELECT * FROM commitments WHERE id = %s AND user_id = %s",
+            (commitment_id, user_id),
         ).fetchone()
         return self._row_to_response(row) if row is not None else None
 
@@ -122,15 +121,15 @@ class CommitmentRepository:
             rows = self._conn.execute(
                 """
                 SELECT * FROM commitments
-                 WHERE user_id = ? AND status = ?
+                 WHERE user_id = %s AND status = %s
                  ORDER BY created_at DESC
                 """,
-                (str(user_id), status.value),
+                (user_id, status.value),
             ).fetchall()
         else:
             rows = self._conn.execute(
-                "SELECT * FROM commitments WHERE user_id = ? ORDER BY created_at DESC",
-                (str(user_id),),
+                "SELECT * FROM commitments WHERE user_id = %s ORDER BY created_at DESC",
+                (user_id,),
             ).fetchall()
         return [self._row_to_response(row) for row in rows]
 
@@ -165,7 +164,7 @@ class CommitmentRepository:
         if text is not None:
             updates["text"] = text
         if due_at is not None:
-            updates["due_at"] = due_at.isoformat()
+            updates["due_at"] = due_at
         if status is not None:
             updates["status"] = status.value
         if recurrence is not None:
@@ -179,17 +178,17 @@ class CommitmentRepository:
         if duration_minutes is not None:
             updates["duration_minutes"] = duration_minutes
         if focus is not None:
-            updates["focus"] = int(focus)
+            updates["focus"] = focus
 
         if not updates:
             return existing
 
-        updates["updated_at"] = datetime.now(UTC).isoformat()
+        updates["updated_at"] = datetime.now(UTC)
 
-        set_clause = ", ".join(f"{key} = ?" for key in updates)
-        values = list(updates.values()) + [str(commitment_id), str(user_id)]
+        set_clause = ", ".join(f"{key} = %s" for key in updates)
+        values = [*updates.values(), commitment_id, user_id]
         self._conn.execute(
-            f"UPDATE commitments SET {set_clause} WHERE id = ? AND user_id = ?",
+            f"UPDATE commitments SET {set_clause} WHERE id = %s AND user_id = %s",
             values,
         )
         self._conn.commit()
@@ -207,11 +206,10 @@ class CommitmentRepository:
         existing = self.get(user_id, commitment_id)
         if existing is None:
             return None
-        due_str = due_at.isoformat() if due_at is not None else None
-        now = datetime.now(UTC).isoformat()
+        now = datetime.now(UTC)
         self._conn.execute(
-            "UPDATE commitments SET due_at = ?, updated_at = ? WHERE id = ? AND user_id = ?",
-            (due_str, now, str(commitment_id), str(user_id)),
+            "UPDATE commitments SET due_at = %s, updated_at = %s WHERE id = %s AND user_id = %s",
+            (due_at, now, commitment_id, user_id),
         )
         self._conn.commit()
         return self.get(user_id, commitment_id)
@@ -235,11 +233,11 @@ class CommitmentRepository:
         """
         if self.get(user_id, commitment_id) is None:
             return None
-        now = datetime.now(UTC).isoformat()
+        now = datetime.now(UTC)
         self._conn.execute(
-            "UPDATE commitments SET duration_minutes = ?, updated_at = ? "
-            "WHERE id = ? AND user_id = ?",
-            (duration_minutes, now, str(commitment_id), str(user_id)),
+            "UPDATE commitments SET duration_minutes = %s, updated_at = %s "
+            "WHERE id = %s AND user_id = %s",
+            (duration_minutes, now, commitment_id, user_id),
         )
         self._conn.commit()
         return self.get(user_id, commitment_id)
@@ -247,28 +245,22 @@ class CommitmentRepository:
     def latest_update_time(self, user_id: UUID) -> datetime | None:
         """Most recent updated_at across this user's commitments, or None."""
         row = self._conn.execute(
-            "SELECT MAX(updated_at) AS latest FROM commitments WHERE user_id = ?",
-            (str(user_id),),
+            "SELECT MAX(updated_at) AS latest FROM commitments WHERE user_id = %s",
+            (user_id,),
         ).fetchone()
         if row is None or row["latest"] is None:
             return None
-        return datetime.fromisoformat(row["latest"])
+        return row["latest"]
 
     def delete(self, user_id: UUID, commitment_id: UUID) -> bool:
         """
         Hard-delete a commitment by id, scoped to its owner.
 
-        Its focus events (ADR-0029) go with it. They're deleted explicitly
-        because ON DELETE CASCADE only fires with PRAGMA foreign_keys on,
-        which test connections don't set.
+        Its focus events (ADR-0029) go with it (ON DELETE CASCADE).
         """
-        self._conn.execute(
-            "DELETE FROM focus_events WHERE commitment_id = ? AND user_id = ?",
-            (str(commitment_id), str(user_id)),
-        )
         cursor = self._conn.execute(
-            "DELETE FROM commitments WHERE id = ? AND user_id = ?",
-            (str(commitment_id), str(user_id)),
+            "DELETE FROM commitments WHERE id = %s AND user_id = %s",
+            (commitment_id, user_id),
         )
         self._conn.commit()
         return cursor.rowcount > 0
@@ -297,7 +289,7 @@ class CommitmentRepository:
             updated_before: Cutoff — only commitments last touched at or
                 before this timestamp are dormant enough to ask about.
             today: Only commitments with no due date, or due on/before
-                this date, qualify.
+                this date (the due instant's UTC calendar day), qualify.
 
         Returns:
             Matching commitments, most recently updated first.
@@ -305,18 +297,18 @@ class CommitmentRepository:
         rows = self._conn.execute(
             """
             SELECT * FROM commitments
-             WHERE user_id = ?
-               AND status = ?
+             WHERE user_id = %s
+               AND status = %s
                AND stale_check_sent_at IS NULL
-               AND updated_at <= ?
-               AND (due_at IS NULL OR date(due_at) <= date(?))
+               AND updated_at <= %s
+               AND (due_at IS NULL OR (due_at AT TIME ZONE 'UTC')::date <= %s)
              ORDER BY updated_at DESC
             """,
             (
-                str(user_id),
+                user_id,
                 CommitmentStatus.OPEN.value,
-                updated_before.isoformat(),
-                today.isoformat(),
+                updated_before,
+                today,
             ),
         ).fetchall()
         return [self._row_to_response(row) for row in rows]
@@ -329,10 +321,10 @@ class CommitmentRepository:
         candidate again (see list_stale_candidates), fulfilling the "fires
         once per commitment, ever" guarantee.
         """
-        now = datetime.now(UTC).isoformat()
+        now = datetime.now(UTC)
         self._conn.execute(
-            "UPDATE commitments SET stale_check_sent_at = ? WHERE id = ? AND user_id = ?",
-            (now, str(commitment_id), str(user_id)),
+            "UPDATE commitments SET stale_check_sent_at = %s WHERE id = %s AND user_id = %s",
+            (now, commitment_id, user_id),
         )
         self._conn.commit()
 
@@ -346,12 +338,12 @@ class CommitmentRepository:
         rows = self._conn.execute(
             """
             SELECT * FROM commitments
-             WHERE user_id = ?
+             WHERE user_id = %s
                AND stale_check_sent_at IS NOT NULL
                AND stale_check_acknowledged_at IS NULL
              ORDER BY stale_check_sent_at ASC
             """,
-            (str(user_id),),
+            (user_id,),
         ).fetchall()
         return [self._row_to_response(row) for row in rows]
 
@@ -360,10 +352,10 @@ class CommitmentRepository:
         Record that the user's reply to a pending stale check-in was
         processed (regardless of outcome), so it's not intercepted again.
         """
-        now = datetime.now(UTC).isoformat()
+        now = datetime.now(UTC)
         self._conn.execute(
-            "UPDATE commitments SET stale_check_acknowledged_at = ? WHERE id = ? AND user_id = ?",
-            (now, str(commitment_id), str(user_id)),
+            "UPDATE commitments SET stale_check_acknowledged_at = %s WHERE id = %s AND user_id = %s",
+            (now, commitment_id, user_id),
         )
         self._conn.commit()
 
@@ -380,41 +372,27 @@ class CommitmentRepository:
             """
             UPDATE commitments
                SET stale_check_sent_at = NULL, stale_check_acknowledged_at = NULL
-             WHERE id = ? AND user_id = ?
+             WHERE id = %s AND user_id = %s
             """,
-            (str(commitment_id), str(user_id)),
+            (commitment_id, user_id),
         )
         self._conn.commit()
 
     @staticmethod
-    def _row_to_response(row: sqlite3.Row) -> CommitmentResponse:
-        """Convert a sqlite3.Row to a CommitmentResponse."""
-        # `recurrence`/`reminder_lead_minutes`/`reminder_phrase` were added in
-        # later migrations; default safely if a raw row mapping predates them.
-        keys = row.keys()
-        recurrence = row["recurrence"] if "recurrence" in keys else "none"
-        lead = row["reminder_lead_minutes"] if "reminder_lead_minutes" in keys else 0
-        reminder_phrase = row["reminder_phrase"] if "reminder_phrase" in keys else None
-        stale_check_sent_at = row["stale_check_sent_at"] if "stale_check_sent_at" in keys else None
-        group_name = row["group_name"] if "group_name" in keys else ""
-        duration_minutes = row["duration_minutes"] if "duration_minutes" in keys else None
-        focus = bool(row["focus"]) if "focus" in keys else False
+    def _row_to_response(row: dict) -> CommitmentResponse:
+        """Convert a commitments row to a CommitmentResponse."""
         return CommitmentResponse(
-            id=UUID(row["id"]),
+            id=row["id"],
             text=row["text"],
-            due_at=(datetime.fromisoformat(row["due_at"]) if row["due_at"] is not None else None),
+            due_at=row["due_at"],
             status=CommitmentStatus(row["status"]),
-            recurrence=Recurrence(recurrence or "none"),
-            reminder_lead_minutes=lead if lead is not None else 0,
-            reminder_phrase=reminder_phrase,
-            group_name=group_name or "",
-            duration_minutes=duration_minutes,
-            focus=focus,
-            stale_check_sent_at=(
-                datetime.fromisoformat(stale_check_sent_at)
-                if stale_check_sent_at is not None
-                else None
-            ),
-            created_at=datetime.fromisoformat(row["created_at"]),
-            updated_at=datetime.fromisoformat(row["updated_at"]),
+            recurrence=Recurrence(row["recurrence"] or "none"),
+            reminder_lead_minutes=row["reminder_lead_minutes"],
+            reminder_phrase=row["reminder_phrase"],
+            group_name=row["group_name"] or "",
+            duration_minutes=row["duration_minutes"],
+            focus=row["focus"],
+            stale_check_sent_at=row["stale_check_sent_at"],
+            created_at=row["created_at"],
+            updated_at=row["updated_at"],
         )

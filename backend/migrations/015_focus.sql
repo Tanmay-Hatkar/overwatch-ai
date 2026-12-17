@@ -13,22 +13,22 @@
 --     detection happens on the device and stays there (ADR-0029).
 
 CREATE TABLE IF NOT EXISTS distraction_targets (
-    id         TEXT PRIMARY KEY,
-    user_id    TEXT NOT NULL,
+    id         UUID PRIMARY KEY,
+    user_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     kind       TEXT NOT NULL CHECK (kind IN ('android_package', 'web_domain')),
     value      TEXT NOT NULL,
-    created_at TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL,
     UNIQUE (user_id, kind, value)
 );
 
 CREATE TABLE IF NOT EXISTS focus_events (
-    id            TEXT PRIMARY KEY,
-    user_id       TEXT NOT NULL,
-    commitment_id TEXT NOT NULL REFERENCES commitments(id) ON DELETE CASCADE,
+    id            UUID PRIMARY KEY,
+    user_id       UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    commitment_id UUID NOT NULL REFERENCES commitments(id) ON DELETE CASCADE,
     outcome       TEXT NOT NULL
                   CHECK (outcome IN ('went_back', 'moved', 'snoozed', 'dismissed')),
-    occurred_at   TEXT NOT NULL,
-    created_at    TEXT NOT NULL
+    occurred_at   TIMESTAMPTZ NOT NULL,
+    created_at    TIMESTAMPTZ NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_focus_events_user_block ON focus_events(user_id, commitment_id);

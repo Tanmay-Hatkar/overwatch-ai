@@ -15,16 +15,24 @@ from uuid import uuid4
 
 import pytest
 
+from app.database import Connection
 from app.models.chat import ChatRequest
 from app.models.commitment import CommitmentCreate
 from app.providers.mock_calendar_provider import MockCalendarProvider
 from app.services.calendar_service import CalendarService
 from app.services.chat_service import ChatService
 from app.services.commitment_service import CommitmentService
+from tests import pg
 
 LLM_PATCH = "app.services.chat_service.call_llm"
 
 UID = uuid4()
+
+
+@pytest.fixture(autouse=True)
+def _uid_user(db_connection: Connection) -> None:
+    """UID owns this module's rows; the schema requires that user to exist."""
+    pg.insert_user(db_connection, UID)
 
 
 @pytest.fixture

@@ -190,7 +190,7 @@ def _connect(client: TestClient) -> None:
 
 
 def _stored_tokens(db_connection) -> int:
-    return db_connection.execute("SELECT COUNT(*) FROM google_calendar_tokens").fetchone()[0]
+    return db_connection.execute("SELECT COUNT(*) AS n FROM google_calendar_tokens").fetchone()["n"]
 
 
 def test_start_requires_auth(client: TestClient, google_configured: None) -> None:

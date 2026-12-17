@@ -14,16 +14,24 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from app.database import Connection
 from app.models.chat import ChatRequest, ChatTurn
 from app.models.commitment import CommitmentCreate, CommitmentStatus, CommitmentUpdate, Recurrence
 from app.providers.mock_calendar_provider import MockCalendarProvider
 from app.services.calendar_service import CalendarService
 from app.services.chat_service import ChatError, ChatService
 from app.services.commitment_service import CommitmentService
+from tests import pg
 
 LLM_PATCH = "app.services.chat_service.call_llm"
 
 UID = uuid4()
+
+
+@pytest.fixture(autouse=True)
+def _uid_user(db_connection: Connection) -> None:
+    """UID owns this module's rows; the schema requires that user to exist."""
+    pg.insert_user(db_connection, UID)
 
 
 @pytest.fixture
@@ -489,11 +497,11 @@ def test_modify_commitment_missing_target_id_is_a_noop(chat_service: ChatService
 
 
 def test_modify_commitment_cannot_target_another_users_commitment(
-    chat_service: ChatService, service: CommitmentService
+    chat_service: ChatService, service: CommitmentService, db_connection: Connection
 ) -> None:
     """Scoped by user_id via CommitmentService.get() -- an id belonging to
     a different user is treated as not found, not leaked/edited."""
-    other_user = uuid4()
+    other_user = pg.insert_user(db_connection)
     c = service.create(other_user, CommitmentCreate(text="Someone else's task", due_at=None))
     fake = _llm_response(
         "modify_commitment",

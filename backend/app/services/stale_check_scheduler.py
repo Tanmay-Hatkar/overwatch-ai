@@ -34,7 +34,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from app.config import settings
-from app.database import get_connection
+from app.database import connection
 from app.models.commitment import CommitmentResponse
 from app.repositories.commitment_repository import CommitmentRepository
 from app.repositories.conversation_repository import ConversationRepository
@@ -104,8 +104,7 @@ class StaleCheckScheduler:
         that user, so each person is only ever asked about their
         own dormant plans.
         """
-        conn = get_connection()
-        try:
+        with connection() as conn:
             commitment_service = CommitmentService(CommitmentRepository(conn))
             conversation_repo = ConversationRepository(conn)
             user_repo = UserRepository(conn)
@@ -130,8 +129,6 @@ class StaleCheckScheduler:
                     self._ask_about_one(commitment_service, conversation_repo, user_id, commitment)
 
             self._is_first_tick = False
-        finally:
-            conn.close()
 
     def _silently_mark_sent(
         self,

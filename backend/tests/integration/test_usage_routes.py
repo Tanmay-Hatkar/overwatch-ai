@@ -6,7 +6,6 @@ in-memory DB. Checks wiring, auth, the report token, and that no caller
 can read another account's events.
 """
 
-import sqlite3
 from collections.abc import Generator
 from datetime import UTC, datetime
 
@@ -14,7 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.config import settings
-from app.database import get_db
+from app.database import Connection, get_db
 from app.main import app
 from app.models.user import UserResponse
 from app.repositories.user_repository import UserRepository
@@ -43,13 +42,13 @@ def owner_is_test_user(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def other_client(db_connection: sqlite3.Connection) -> Generator[TestClient, None, None]:
+def other_client(db_connection: Connection) -> Generator[TestClient, None, None]:
     """A second signed-in account, sharing the test database."""
     other = UserRepository(db_connection).create(
         google_id="g-other", email="other@example.com", name="Other", picture=None
     )
 
-    def _override_get_db() -> Generator[sqlite3.Connection, None, None]:
+    def _override_get_db() -> Generator[Connection, None, None]:
         yield db_connection
 
     app.dependency_overrides[get_db] = _override_get_db

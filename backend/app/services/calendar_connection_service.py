@@ -16,8 +16,9 @@ repositories directly.
 """
 
 import logging
-import sqlite3
 from uuid import UUID
+
+import psycopg
 
 from app.config import settings
 from app.models.user import UserResponse
@@ -111,7 +112,7 @@ class CalendarConnectionService:
             raise CalendarConnectError("exchange_failed", str(exc)) from exc
         try:
             self._tokens.upsert(user_id, **creds)
-        except sqlite3.Error as exc:
+        except psycopg.Error as exc:
             logger.exception("calendar: failed to store token for user %s", user_id)
             raise CalendarConnectError("store_failed", "Could not save the calendar token") from exc
         logger.info("Calendar connected for user %s", user_id)

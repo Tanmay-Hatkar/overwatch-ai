@@ -17,8 +17,11 @@ Every connection:
   - runs with TimeZone=UTC, so TIMESTAMPTZ values come back as UTC-aware
     datetimes and a naive datetime written to a TIMESTAMPTZ column is read
     as UTC (the same "naive = UTC" convention the services use)
-  - has automatic server-side prepared statements turned off, so it also
-    works behind a transaction-mode connection pooler (Supabase's port 6543)
+  - has automatic server-side prepared statements turned off
+
+Connect directly or through Supabase's session pooler, never the
+transaction-mode pooler: migrations hold a session-level advisory lock
+across transactions, so every statement must reach the same server session.
 """
 
 import logging

@@ -40,8 +40,10 @@ held a few empty tables left by an older Overwatch prototype.
 2. **psycopg 3 with a small connection pool** (`psycopg_pool`). One pool per
    process, configured by `DATABASE_URL` and `DATABASE_POOL_*` in
    `config.py`. Every connection uses `TimeZone=UTC` and dict rows.
-   Server-side prepared statements are turned off, so the same code also
-   works behind Supabase's transaction-mode pooler. Routes still get one
+   Server-side prepared statements are turned off. The app needs a
+   session (direct or session-pooler) connection, not Supabase's
+   transaction-mode pooler: migrations hold a session-level advisory lock
+   across transactions. Routes still get one
    connection per request through `get_db`. The stale-check scheduler and
    scripts borrow one through `database.connection()`.
 3. **Production connects through Supabase's session pooler (IPv4) as its own

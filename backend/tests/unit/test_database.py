@@ -18,7 +18,7 @@ from psycopg_pool import PoolTimeout
 
 from app import database
 from app.config import settings
-from app.migrations import _discover_migrations, run_migrations
+from app.migrations import _MIGRATION_LOCK_KEY, _discover_migrations, run_migrations
 from tests import pg
 
 
@@ -112,6 +112,27 @@ def test_failed_migration_rolls_back_and_is_not_recorded(db_connection, tmp_path
         db_connection.execute("DROP TABLE IF EXISTS zz_partial")
         db_connection.execute("DELETE FROM schema_migrations WHERE version IN ('998', '999')")
         db_connection.commit()
+
+
+def test_bookkeeping_error_surfaces_and_releases_the_lock(db_connection) -> None:
+    """A failed bookkeeping query is reported as itself, and the migration lock is freed."""
+
+    def _broken_applied_versions(conn: psycopg.Connection) -> set[str]:
+        conn.execute("SELECT version FROM no_such_table")
+        return set()
+
+    with (
+        patch("app.migrations._applied_versions", _broken_applied_versions),
+        pytest.raises(psycopg.errors.UndefinedTable),
+    ):
+        run_migrations(db_connection)
+
+    with pg.connect() as other:
+        acquired = other.execute(
+            "SELECT pg_try_advisory_lock(%s) AS ok", (_MIGRATION_LOCK_KEY,)
+        ).fetchone()
+        other.execute("SELECT pg_advisory_unlock(%s)", (_MIGRATION_LOCK_KEY,))
+    assert acquired["ok"] is True
 
 
 def test_migration_filenames_need_a_numeric_prefix(tmp_path: Path) -> None:

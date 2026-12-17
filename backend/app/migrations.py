@@ -168,5 +168,6 @@ def run_migrations(conn: psycopg.Connection) -> list[str]:
             logger.info("Migration %s applied successfully", version)
         return applied_now
     finally:
+        conn.rollback()
         conn.execute("SELECT pg_advisory_unlock(%s)", (_MIGRATION_LOCK_KEY,))
         conn.commit()

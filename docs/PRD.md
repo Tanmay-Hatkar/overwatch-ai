@@ -1,4 +1,4 @@
-# Product Requirements Document — Overwatch
+# Product Requirements Document — Hyperfocus
 
 **Status:** Draft (active development)
 **Last updated:** 2026-10-13 (weekly rate goals — see ADR-0026)

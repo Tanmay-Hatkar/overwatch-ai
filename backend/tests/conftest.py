@@ -1,5 +1,5 @@
 """
-conftest.py — Shared pytest fixtures for Overwatch backend tests.
+conftest.py — Shared pytest fixtures for Hyperfocus backend tests.
 
 Fixtures defined here are auto-discovered by pytest. Every test file in
 the tests/ tree can use them without imports.

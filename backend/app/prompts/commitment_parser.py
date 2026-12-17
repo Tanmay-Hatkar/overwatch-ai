@@ -11,7 +11,7 @@ Lessons baked in from v1:
 """
 
 SYSTEM_PROMPT = (
-    "You are Overwatch's commitment parser. The user describes something they "
+    "You are Hyperfocus's commitment parser. The user describes something they "
     "said they'd do, in natural language. Extract six fields:\n"
     "\n"
     "  text: a concise imperative rephrasing of the commitment (≤80 characters)\n"

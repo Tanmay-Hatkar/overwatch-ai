@@ -1,7 +1,7 @@
 """
 commitment.py — Pydantic schemas for the Commitment domain entity.
 
-A Commitment is the core primitive of Overwatch:
+A Commitment is the core primitive of Hyperfocus:
   "Something the user said they'd do, by some time."
 
 Multiple schemas exist because the API exposes different shapes for

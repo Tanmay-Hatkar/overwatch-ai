@@ -46,7 +46,7 @@ object NudgePolicy {
      * foreground at [nowMillis], or null to stay silent.
      *
      * Silent when the guard is switched off, when the window is this app's
-     * own (the nudge itself, or Overwatch), when [FocusRules] says the
+     * own (the nudge itself, or Hyperfocus), when [FocusRules] says the
      * package is not a distraction right now, or when the block is still in
      * a quiet window from an earlier answer.
      */

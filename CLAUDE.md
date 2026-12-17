@@ -6,7 +6,7 @@ This file is auto-loaded by Claude Code on every chat. It defines the project co
 
 ## Project goal
 
-Overwatch is a conversational AI productivity assistant that captures the commitments users make in natural language and surgically reminds them at the time they said.
+Hyperfocus is a conversational AI productivity assistant that captures the commitments users make in natural language and surgically reminds them at the time they said.
 
 The core problem it solves is **re-engagement** — plans dying from neglect, not from being unmade.
 

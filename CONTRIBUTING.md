@@ -1,4 +1,4 @@
-# Contributing to Overwatch
+# Contributing to Hyperfocus
 
 This document defines how work happens in this repo: branching, commits, PRs, and conventions. Even for solo development, following these makes the project legible and portfolio-grade.
 

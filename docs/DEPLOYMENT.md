@@ -1,17 +1,17 @@
-# Overwatch — Deployment Runbook
+# Hyperfocus — Deployment Runbook
 
 **Status:** Active. Single-user private deploy (email-whitelist gated).
 **Stack:** Railway (backend + SQLite volume) + the Android app in `mobile/` (ADR-0024).
 **Target time:** ~3-4 hours end-to-end the first time.
 
-This runbook is the source of truth for "how is Overwatch deployed." If you ever forget how a wire is connected, look here first.
+This runbook is the source of truth for "how is Hyperfocus deployed." If you ever forget how a wire is connected, look here first.
 
 ---
 
 ## 0. The end state
 
 ```
-   Overwatch Android app (mobile/, Expo build)
+   Hyperfocus Android app (mobile/, Expo build)
                   │   Authorization: Bearer <jwt>
                   ▼
    https://overwatch-ai-production.up.railway.app   (Railway — backend)
@@ -30,7 +30,7 @@ One running service. One SQLite file. Reminders fire on the phone, not the serve
 
 Before starting, make sure you have:
 
-- [ ] **GitHub repo** for Overwatch (already done — `Tanmay-Hatkar/overwatch-ai`)
+- [ ] **GitHub repo** for Hyperfocus (already done — `Tanmay-Hatkar/overwatch-ai`)
 - [ ] **Google Cloud Console** project with OAuth Client ID + Secret (already done — you have `credentials.json`)
 - [ ] **Groq account** at https://console.groq.com (free) → generate an API key
 - [ ] **Railway account** at https://railway.com → sign in with GitHub (recommended)
@@ -152,7 +152,7 @@ Testing mode, the `calendar.readonly` scope works for listed test users without 
 
 ## 6. Smoke test
 
-1. Open the Overwatch app on your phone
+1. Open the Hyperfocus app on your phone
 2. Tap **Sign in with Google** → the system browser opens Google's consent screen
 3. After consenting, the browser hands back to the app (`hyperfocus://auth`) and you land on the Todos screen
 4. In chat, type "remind me to test the deploy in 2 minutes"
@@ -241,8 +241,8 @@ If a deploy fails, Railway keeps the previous version running. Fix the bug, push
 ### Reminders don't arrive
 
 - Reminders are scheduled **on the phone** (expo-notifications), not by the server
-- Check Android notification permission for Overwatch, and "Alarms & reminders" (exact alarms) permission
-- Battery optimisation can delay notifications: set Overwatch to "Unrestricted"
+- Check Android notification permission for Hyperfocus, and "Alarms & reminders" (exact alarms) permission
+- Battery optimisation can delay notifications: set Hyperfocus to "Unrestricted"
 - Reopen the app once: it reconciles scheduled reminders against the current commitment list
 
 ### Calendar events not showing
@@ -275,7 +275,7 @@ If a deploy fails, Railway keeps the previous version running. Fix the bug, push
 
 ## 10. Tearing it down (if you ever want to)
 
-If you stop using Overwatch:
+If you stop using Hyperfocus:
 
 1. **Railway:** Settings → Danger → Delete Service. Volume gets deleted too (download `overwatch.db` first if you want to keep data).
 2. **GCP:** Remove the Authorized redirect URIs (optional but tidy).

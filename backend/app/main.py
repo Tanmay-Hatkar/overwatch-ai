@@ -1,5 +1,5 @@
 """
-main.py — FastAPI application entry point for Overwatch backend.
+main.py — FastAPI application entry point for Hyperfocus backend.
 
 Run with:
     uvicorn app.main:app --reload
@@ -77,7 +77,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     global _stale_scheduler
 
     logger.info(
-        "Starting Overwatch backend (environment=%s, db=%s)",
+        "Starting Hyperfocus backend (environment=%s, db=%s)",
         settings.environment,
         settings.database_path or "<default>",
     )
@@ -93,7 +93,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(
-    title="Overwatch",
+    title="Hyperfocus",
     description="A conversational AI that captures the commitments you make to yourself.",
     version="0.1.0",
     lifespan=lifespan,

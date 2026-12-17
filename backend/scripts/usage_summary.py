@@ -35,7 +35,7 @@ _TIMEOUT_SECONDS = 30
 
 def _args(argv: list[str]) -> argparse.Namespace:
     """Parse the command line."""
-    parser = argparse.ArgumentParser(description="Print the Overwatch usage-log summary.")
+    parser = argparse.ArgumentParser(description="Print the Hyperfocus usage-log summary.")
     parser.add_argument("--base-url", default=os.environ.get("OVERWATCH_API_BASE_URL", ""))
     parser.add_argument("--token", default=os.environ.get("OVERWATCH_USAGE_TOKEN", ""))
     parser.add_argument("--timezone", default=os.environ.get("OVERWATCH_TIMEZONE", "UTC"))

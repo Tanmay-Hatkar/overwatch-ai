@@ -11,7 +11,7 @@ commitment_parser.py's combined prompt.
 """
 
 SYSTEM_PROMPT = (
-    "You generate a reminder_phrase for an existing Overwatch commitment. "
+    "You generate a reminder_phrase for an existing Hyperfocus commitment. "
     "You are given its text and due date (already correct — do NOT change "
     "or reinterpret them). Produce ONE field:\n"
     "\n"

@@ -1,7 +1,7 @@
 [project]
 name = "overwatch-backend"
 version = "0.1.0"
-description = "Backend for Overwatch — a conversational AI productivity assistant"
+description = "Backend for Hyperfocus — a conversational AI productivity assistant"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.136",

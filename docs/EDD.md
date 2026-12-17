@@ -1,9 +1,9 @@
-# Engineering Design Document — Overwatch
+# Engineering Design Document — Hyperfocus
 
 **Status:** Living document (filled out as architecture decisions are made)
 **Last updated:** 2026-12-01
 
-This document captures HOW Overwatch is built — system architecture, data model, layered design, integration patterns, and major engineering decisions.
+This document captures HOW Hyperfocus is built — system architecture, data model, layered design, integration patterns, and major engineering decisions.
 
 For the product vision (WHY), see [`PRD.md`](PRD.md).
 For individual decisions (WHEN and WHY each choice was made), see [`adr/`](adr/).

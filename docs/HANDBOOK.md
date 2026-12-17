@@ -1,12 +1,12 @@
-# Overwatch — Handbook
+# Hyperfocus — Handbook
 
-**Read this first.** This is the one-page map of the project: what Overwatch is, how it's built, and where to look for anything.
+**Read this first.** This is the one-page map of the project: what Hyperfocus is, how it's built, and where to look for anything.
 
 If you've never opened this repo before, spend 5 minutes here, then follow the reading order in §2.
 
 ---
 
-## 1. What Overwatch is, in one paragraph
+## 1. What Hyperfocus is, in one paragraph
 
 A conversational AI that captures the commitments you make to yourself in natural language and surgically reminds you of them — so your plans don't die from neglect. It's not a to-do app. It's not a calendar. It's a **memory layer over your stated commitments.** You say "I'll start prep at 2:30." It writes that down, remembers, and tells you at 2:30. That's the novel mechanic.
 
@@ -307,6 +307,6 @@ If you're tempted to skip one, write an ADR explaining why instead.
 
 If you remember one thing from this handbook:
 
-> **Overwatch is a layered Python backend + React Native mobile app, where every external dependency (LLM, calendar) lives behind a provider, every feature is shipped as a vertical slice, and every non-obvious decision has an ADR explaining the alternatives we rejected.**
+> **Hyperfocus is a layered Python backend + React Native mobile app, where every external dependency (LLM, calendar) lives behind a provider, every feature is shipped as a vertical slice, and every non-obvious decision has an ADR explaining the alternatives we rejected.**
 
 That's the whole shape.

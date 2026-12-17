@@ -1,4 +1,4 @@
-# Overwatch
+# Hyperfocus
 
 A conversational AI that captures the commitments you make to yourself in natural language and surgically reminds you of them — so your plans don't die from neglect.
 

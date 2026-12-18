@@ -10,12 +10,14 @@ import {
   TextInput,
   View,
 } from 'react-native'
-import { deleteCommitment, getChatHistory, sendChatMessage } from '../api'
+import { deleteCommitment, getChatHistory, lockDayPlan, sendChatMessage, updateCommitment } from '../api'
 import { contentMaxWidth, font, makeStyles, radius, spacing, type, useTheme, weight } from '../theme'
 import ScreenHeader from '../components/ScreenHeader'
 import EmptyState from '../components/EmptyState'
 import ProgressRing from '../components/ProgressRing'
+import PlanCard from '../components/PlanCard'
 import { mergeReceipts, receiptFor } from '../lib/chatReceipts'
+import { pendingPlanTurn, planUsage } from '../lib/dayPlan'
 import { track } from '../lib/usageLog'
 import { planProps } from '../lib/usageEvents'
 import { speak, speakableText, stopSpeaking } from '../lib/speech'
@@ -30,13 +32,16 @@ const HISTORY_FOR_PROMPT = 10
 // as stale check-ins), unless it was loaded this recently.
 const FOCUS_RELOAD_MIN_MS = 2000
 // Starters under an empty composer; tapping one only types it in.
-export const SUGGESTIONS = ['Plan my evening', 'Log progress', "What's next?"]
+export const SUGGESTIONS = ['Plan my day', 'Log progress', "What's next?"]
 // Shown over the composer when voice input can't go ahead.
 export const VOICE_NOTICES = {
   'not-allowed': 'Microphone is off for Hyperfocus. Type instead, or allow it in Settings.',
   'no-speech': "Didn't catch that. Tap the mic and try again.",
   failed: "Voice input didn't work. You can type instead.",
 }
+// The user turn shown when the plan card's button locks a plan in; the
+// server records the same words (ChatService.LOCK_IN_MESSAGE).
+export const LOCK_IN_MESSAGE = 'Lock it in'
 
 /**
  * ChatScreen — the primary AI capture surface. Natural language (typed or
@@ -71,6 +76,12 @@ export const VOICE_NOTICES = {
  * back and forth. Any reply can be read aloud from its speaker button.
  * Reading stops when the user taps the mic, sends a message or leaves the
  * tab.
+ *
+ * Day planner (ADR-0040): a plan_day reply shows its plan as a PlanCard
+ * with one "Lock it in" button. The latest plan not yet locked in is sent
+ * back with every message as pending_plan, so "move gym to the evening"
+ * re-proposes and "lock it in" (said or tapped) saves it; the lock-in's
+ * receipt can undo the whole plan.
  */
 export default function ChatScreen({ navigation, route }) {
   const styles = useStyles()
@@ -250,6 +261,7 @@ export default function ChatScreen({ navigation, route }) {
     const logProps = { via, read_aloud: readReply }
 
     const userTurn = { id: makeId(), role: 'user', content: trimmed }
+    const planTurn = pendingPlanTurn(history)
     const nextHistory = [...history, userTurn].slice(-MAX_HISTORY_TURNS)
     setHistory(nextHistory)
     setInput('')
@@ -261,8 +273,8 @@ export default function ChatScreen({ navigation, route }) {
       const promptHistory = nextHistory
         .slice(-HISTORY_FOR_PROMPT - 1, -1)
         .map(({ role, content }) => ({ role, content }))
-      const result = await sendChatMessage(trimmed, promptHistory)
-      logChatResult(trimmed.length, Date.now() - sentAt, result, logProps)
+      const result = await sendChatMessage(trimmed, promptHistory, undefined, planTurn?.plan)
+      logChatResult(trimmed.length, Date.now() - sentAt, result, logProps, !!planTurn)
 
       const assistantTurn = {
         id: makeId(),
@@ -271,8 +283,12 @@ export default function ChatScreen({ navigation, route }) {
         clarifyKind: result.intent === 'clarify' ? result.clarify_kind : undefined,
         clarifyOptions: result.intent === 'clarify' ? result.clarify_options : undefined,
         receipt: receiptFor(result) ?? undefined,
+        plan: result.intent === 'plan_day' && result.plan?.length ? result.plan : undefined,
       }
-      setHistory((prev) => [...prev, assistantTurn].slice(-MAX_HISTORY_TURNS))
+      const lockedTurnId = result.intent === 'confirm_plan' && result.locked_in ? planTurn?.id : null
+      setHistory((prev) =>
+        [...markPlan(prev, lockedTurnId, 'locked'), assistantTurn].slice(-MAX_HISTORY_TURNS),
+      )
       if (readReply) readAloud(assistantTurn, true)
     } catch (err) {
       track('chat_message_sent', { length: trimmed.length, reply_ms: Date.now() - sentAt, ok: false, ...logProps })
@@ -288,8 +304,40 @@ export default function ChatScreen({ navigation, route }) {
     }
   }
 
+  /**
+   * The plan card's "Lock it in": save the plan's task blocks, then show
+   * the exchange as if it had been said, with a receipt that can undo it.
+   * A failure leaves the plan pending and says so on the card.
+   */
+  async function lockPlan(turn) {
+    if (busyRef.current) return
+    setBusy(true)
+    busyRef.current = true
+    setHistory((prev) => markPlan(prev, turn.id, 'busy'))
+    try {
+      const result = await lockDayPlan(turn.plan)
+      logPlanLocked(result, 'button')
+      const exchange = [
+        { id: makeId(), role: 'user', content: LOCK_IN_MESSAGE },
+        {
+          id: makeId(),
+          role: 'assistant',
+          content: result.reply,
+          receipt: receiptFor({ intent: 'confirm_plan', locked_in: result }) ?? undefined,
+        },
+      ]
+      setHistory((prev) => [...markPlan(prev, turn.id, 'locked'), ...exchange].slice(-MAX_HISTORY_TURNS))
+    } catch {
+      setHistory((prev) => markPlan(prev, turn.id, 'failed'))
+    } finally {
+      setBusy(false)
+      busyRef.current = false
+    }
+  }
+
   const canSend = !busy && !!input.trim()
   const listening = voice.listening
+  const latestPlanTurnId = [...history].reverse().find((t) => t.plan?.length)?.id
   const lastTurn = history[history.length - 1]
   const clarifying = !!lastTurn?.clarifyOptions?.length
   const showSuggestions = !loadingHistory && !busy && !input && !clarifying
@@ -303,8 +351,7 @@ export default function ChatScreen({ navigation, route }) {
       setHistory((prev) => prev.map((t) => (t.id === turnId ? { ...t, receipt: { ...t.receipt, undoState: state } } : t)))
     mark('busy')
     try {
-      await deleteCommitment(receipt.undo.id)
-      track('plan_deleted', { commitment_id: receipt.undo.id, source: 'chat_undo' })
+      await undoChanges(receipt.undo)
       mark('done')
     } catch {
       mark('failed')
@@ -345,6 +392,8 @@ export default function ChatScreen({ navigation, route }) {
               speaking={speakingId === item.id}
               onReadAloud={() => toggleReadAloud(item)}
               disabled={busy}
+              planIsLatest={item.id === latestPlanTurnId}
+              onLockPlan={() => lockPlan(item)}
             />
           )}
           contentContainerStyle={styles.listContent}
@@ -465,6 +514,41 @@ function makeId() {
   return `t${Date.now()}-${idCounter}`
 }
 
+/** History with one turn's plan lock-in state set (no-op for a null id). */
+function markPlan(history, turnId, planState) {
+  if (!turnId) return history
+  return history.map((t) => (t.id === turnId ? { ...t, planState } : t))
+}
+
+/**
+ * Take back what a receipt's Undo names: one todo chat added ({ id }), or a
+ * locked-in day plan ({ ids, unschedule }): its new blocks are deleted and
+ * the existing todos it gave a time to are put back to no time.
+ */
+async function undoChanges(undo) {
+  const deletes = undo.id ? [undo.id] : undo.ids ?? []
+  for (const id of deletes) {
+    if (await undoStep(() => deleteCommitment(id))) {
+      track('plan_deleted', { commitment_id: id, source: 'chat_undo' })
+    }
+  }
+  for (const id of undo.unschedule ?? []) {
+    if (await undoStep(() => updateCommitment(id, { due_at: null }))) {
+      track('plan_changed', { commitment_id: id, source: 'chat_undo', timed: false })
+    }
+  }
+}
+
+async function undoStep(request) {
+  try {
+    await request()
+    return true
+  } catch (err) {
+    if (err.status !== 404) throw err
+    return false
+  }
+}
+
 /**
  * Renders one turn. When the latest assistant turn is a 'clarify' with
  * clarify_options (confirm_recurring / confirm_target), shows tap-only
@@ -476,7 +560,7 @@ function makeId() {
  * An assistant reply has a small speaker button that reads it aloud (or
  * stops it while it's being read).
  */
-function ChatBubble({ turn, isLatest, onChipTap, onUndo, speaking, onReadAloud, disabled }) {
+function ChatBubble({ turn, isLatest, onChipTap, onUndo, speaking, onReadAloud, disabled, planIsLatest, onLockPlan }) {
   const styles = useStyles()
   const { color } = useTheme()
   const isUser = turn.role === 'user'
@@ -513,6 +597,15 @@ function ChatBubble({ turn, isLatest, onChipTap, onUndo, speaking, onReadAloud, 
           </Pressable>
         )}
       </View>
+      {!!turn.plan?.length && (
+        <PlanCard
+          plan={turn.plan}
+          state={turn.planState}
+          pending={planIsLatest}
+          canLock={planIsLatest && !disabled}
+          onLock={onLockPlan}
+        />
+      )}
       {!!turn.receipt && <Receipt receipt={turn.receipt} onUndo={() => onUndo(turn.receipt)} />}
       {showChips && (
         <View style={styles.chipRow}>
@@ -587,16 +680,35 @@ function Receipt({ receipt, onUndo }) {
 /**
  * Usage log (ADR-0036): a sent message by length and outcome only (never
  * its words), how it was written and whether its reply was read aloud
- * (ADR-0039), and the plan it created or changed.
+ * (ADR-0039), and the plan it created or changed, or the day plan it
+ * proposed or locked in (ADR-0040).
  */
-function logChatResult(length, replyMs, result, voiceProps) {
+function logChatResult(length, replyMs, result, voiceProps, hadPendingPlan) {
   track('chat_message_sent', { length, intent: result?.intent ?? null, reply_ms: replyMs, ok: true, ...voiceProps })
+  if (result?.intent === 'plan_day' && result.plan?.length) {
+    track('day_plan_proposed', { ...planUsage(result.plan), adjusted: hadPendingPlan })
+  }
+  if (result?.intent === 'confirm_plan' && result.locked_in) logPlanLocked(result.locked_in, 'chat')
   const commitment = result?.commitment
   if (!commitment?.id) return
   if (result.intent === 'add_commitment') track('plan_created', { ...planProps(commitment), source: 'chat' })
   if (result.intent === 'modify_commitment') {
     track('plan_changed', { commitment_id: commitment.id, source: 'chat', timed: planProps(commitment).timed })
   }
+}
+
+/** Usage log: a day plan locked in, and each block it saved. */
+function logPlanLocked(lockedIn, source) {
+  const created = lockedIn?.created ?? []
+  const scheduled = lockedIn?.scheduled ?? []
+  track('day_plan_confirmed', {
+    created: created.length,
+    scheduled: scheduled.length,
+    skipped: lockedIn?.skipped ?? 0,
+    source,
+  })
+  for (const c of created) track('plan_created', { ...planProps(c), source: 'chat_plan' })
+  for (const c of scheduled) track('plan_changed', { commitment_id: c.id, source: 'chat_plan', timed: true })
 }
 
 const useStyles = makeStyles(({ color, elevation, scheme }) => ({

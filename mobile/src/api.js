@@ -212,10 +212,24 @@ export async function postFocusEvent({ block_id, outcome, occurred_at }) {
 // this mirrors, incl. clarify_kind/clarify_options for tap-only chips)
 // ---------------------------------------------------------------------------
 
-export async function sendChatMessage(message, history = [], timezone = getDeviceTimezone()) {
+/**
+ * Send a chat message. `pendingPlan` is the day plan on screen that hasn't
+ * been locked in yet (ADR-0040), so the reply can adjust or save it.
+ */
+export async function sendChatMessage(message, history = [], timezone = getDeviceTimezone(), pendingPlan = null) {
+  const body = { message, history, timezone }
+  if (pendingPlan?.length) body.pending_plan = pendingPlan
   return apiFetch('/chat', {
     method: 'POST',
-    body: JSON.stringify({ message, history, timezone }),
+    body: JSON.stringify(body),
+  })
+}
+
+/** Lock in a proposed day plan: its task blocks become todos (ADR-0040). */
+export async function lockDayPlan(blocks, timezone = getDeviceTimezone()) {
+  return apiFetch('/chat/plan/lock', {
+    method: 'POST',
+    body: JSON.stringify({ blocks, timezone }),
   })
 }
 

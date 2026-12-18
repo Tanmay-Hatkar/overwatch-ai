@@ -108,6 +108,9 @@ def test_plans_chat_reminders() -> None:
             ev("plan_created", source="chat"),
             ev("plan_changed", source="manual", fields="due_at"),
             ev("plan_deleted", source="manual"),
+            ev("day_plan_proposed", blocks=6, tasks=3, adjusted=False),
+            ev("day_plan_proposed", blocks=6, tasks=3, adjusted=True),
+            ev("day_plan_confirmed", created=3, scheduled=0, skipped=0, source="button"),
             ev("chat_message_sent", length=10, ok=True),
             ev("chat_message_sent", length=21, ok=False),
             ev("reminder_delivered", kind="reminder"),
@@ -118,6 +121,7 @@ def test_plans_chat_reminders() -> None:
     assert s.plans.created == {"chat": 2, "manual": 1}
     assert s.plans.changed == {"manual": 1}
     assert s.plans.deleted == 1
+    assert (s.plans.day_plans_proposed, s.plans.day_plans_confirmed) == (2, 1)
     assert (s.chat.messages, s.chat.average_length, s.chat.failed) == (2, 15.5, 1)
     assert s.reminders.delivered == 2
     assert s.reminders.responses == {"done": 1}

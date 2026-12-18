@@ -16,6 +16,8 @@ the builtin `list` within this class body) aren't evaluated eagerly.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from uuid import UUID, uuid4
 
@@ -33,6 +35,37 @@ class CommitmentRepository:
                 the connection lifecycle (caller owns it).
         """
         self._conn = conn
+        self._deferring = False
+
+    @contextmanager
+    def atomic(self) -> Iterator[None]:
+        """
+        Run several writes as one transaction: all are saved, or none are.
+
+        Inside the block each write's commit is deferred; a clean exit
+        commits them together, and an exception rolls every one back.
+
+        Yields:
+            Nothing; write through this repository inside the block.
+
+        Raises:
+            Exception: Whatever the block raised, after the rollback.
+        """
+        self._deferring = True
+        try:
+            yield
+        except BaseException:
+            self._conn.rollback()
+            raise
+        else:
+            self._conn.commit()
+        finally:
+            self._deferring = False
+
+    def _commit(self) -> None:
+        """Commit the current write, unless it belongs to an atomic() block."""
+        if not self._deferring:
+            self._conn.commit()
 
     def create(
         self,
@@ -92,7 +125,7 @@ class CommitmentRepository:
                 now,
             ),
         )
-        self._conn.commit()
+        self._commit()
 
         result = self.get(user_id, new_id)
         assert result is not None, "Just-inserted commitment unexpectedly missing"
@@ -191,7 +224,7 @@ class CommitmentRepository:
             f"UPDATE commitments SET {set_clause} WHERE id = %s AND user_id = %s",
             values,
         )
-        self._conn.commit()
+        self._commit()
         return self.get(user_id, commitment_id)
 
     def set_due_at(
@@ -211,7 +244,7 @@ class CommitmentRepository:
             "UPDATE commitments SET due_at = %s, updated_at = %s WHERE id = %s AND user_id = %s",
             (due_at, now, commitment_id, user_id),
         )
-        self._conn.commit()
+        self._commit()
         return self.get(user_id, commitment_id)
 
     def set_duration_minutes(
@@ -239,7 +272,7 @@ class CommitmentRepository:
             "WHERE id = %s AND user_id = %s",
             (duration_minutes, now, commitment_id, user_id),
         )
-        self._conn.commit()
+        self._commit()
         return self.get(user_id, commitment_id)
 
     def latest_update_time(self, user_id: UUID) -> datetime | None:
@@ -262,7 +295,7 @@ class CommitmentRepository:
             "DELETE FROM commitments WHERE id = %s AND user_id = %s",
             (commitment_id, user_id),
         )
-        self._conn.commit()
+        self._commit()
         return cursor.rowcount > 0
 
     # ------------------------------------------------------------------
@@ -326,7 +359,7 @@ class CommitmentRepository:
             "UPDATE commitments SET stale_check_sent_at = %s WHERE id = %s AND user_id = %s",
             (now, commitment_id, user_id),
         )
-        self._conn.commit()
+        self._commit()
 
     def list_pending_stale_checks(self, user_id: UUID) -> list[CommitmentResponse]:
         """
@@ -357,7 +390,7 @@ class CommitmentRepository:
             "UPDATE commitments SET stale_check_acknowledged_at = %s WHERE id = %s AND user_id = %s",
             (now, commitment_id, user_id),
         )
-        self._conn.commit()
+        self._commit()
 
     def clear_stale_check(self, user_id: UUID, commitment_id: UUID) -> None:
         """
@@ -376,7 +409,7 @@ class CommitmentRepository:
             """,
             (commitment_id, user_id),
         )
-        self._conn.commit()
+        self._commit()
 
     @staticmethod
     def _row_to_response(row: dict) -> CommitmentResponse:

@@ -67,3 +67,12 @@ def test_all_empty_returns_none(groq_only: None) -> None:
     ollama.raise_for_status.return_value = None
     with patch.object(orchestrator.requests, "post", side_effect=[_ok(""), ollama]):
         assert orchestrator.call_llm("sys", "user", 0.0) is None
+
+
+def test_max_tokens_defaults_to_settings_and_can_be_raised(groq_only: None) -> None:
+    """A long structured answer (a day plan) can ask for a bigger budget."""
+    with patch.object(orchestrator.requests, "post", return_value=_ok("x")) as post:
+        orchestrator.call_llm("sys", "user", 0.0)
+        orchestrator.call_llm("sys", "user", 0.0, max_tokens=2000)
+    budgets = [call.kwargs["json"]["max_tokens"] for call in post.call_args_list]
+    assert budgets == [settings.llm_max_tokens, 2000]

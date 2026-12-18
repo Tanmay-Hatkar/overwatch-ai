@@ -31,6 +31,7 @@ jest.mock('../modules/widget', () => ({
 
 import {
   sendChatMessage,
+  lockDayPlan,
   getChatHistory,
   clearChatHistory,
   getMorningBriefing,
@@ -76,6 +77,30 @@ describe('api.js — chat', () => {
       history: [{ role: 'user', content: 'earlier' }],
       timezone: 'America/Toronto',
     })
+  })
+
+  it('sendChatMessage sends a pending day plan only when there is one', async () => {
+    const plan = [{ text: 'Gym', start: '2026-10-13T18:00:00Z', duration_minutes: 60, kind: 'task' }]
+    mockFetchOnce({ reply: 'Moved.', intent: 'plan_day', plan })
+    mockFetchOnce({ reply: 'Hi.', intent: 'general' })
+
+    await sendChatMessage('move gym', [], 'UTC', plan)
+    await sendChatMessage('hi', [], 'UTC', [])
+
+    expect(JSON.parse(global.fetch.mock.calls[0][1].body).pending_plan).toEqual(plan)
+    expect(JSON.parse(global.fetch.mock.calls[1][1].body)).not.toHaveProperty('pending_plan')
+  })
+
+  it('lockDayPlan POSTs the blocks and timezone to /chat/plan/lock', async () => {
+    const blocks = [{ text: 'Write', start: '2026-10-13T09:00:00Z', duration_minutes: 90, kind: 'task' }]
+    mockFetchOnce({ reply: 'Locked in.', created: [], scheduled: [], skipped: 0 })
+
+    await lockDayPlan(blocks, 'America/Toronto')
+
+    const [url, options] = global.fetch.mock.calls[0]
+    expect(url).toBe('https://api.test/chat/plan/lock')
+    expect(options.method).toBe('POST')
+    expect(JSON.parse(options.body)).toEqual({ blocks, timezone: 'America/Toronto' })
   })
 
   it('sendChatMessage returns clarify_kind/clarify_options through untouched', async () => {

@@ -11,7 +11,9 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.config import settings
 from app.models.commitment import CommitmentResponse
+from app.models.day_plan import PlanBlock, PlanLockResult
 from app.models.goal import GoalResponse
 
 # Intents the chat router can classify a message into.
@@ -23,6 +25,8 @@ ChatIntent = Literal[
     "general",
     "add_goal",  # a count-per-week target: "10 applications this week" (ADR-0026)
     "log_goal",  # progress toward an existing goal: "applied to 2 more"
+    "plan_day",  # propose (or re-propose) a time-blocked plan for today (ADR-0040)
+    "confirm_plan",  # lock in the plan awaiting confirmation
 ]
 
 
@@ -58,6 +62,15 @@ class ChatRequest(BaseModel):
             "the browser. Used so the assistant computes 'today', 'tonight', "
             "and relative times against the user's local clock — not the "
             "server's. When absent or invalid, the server falls back to UTC."
+        ),
+    )
+    pending_plan: list[PlanBlock] | None = Field(
+        default=None,
+        max_length=settings.day_plan_max_blocks,
+        description=(
+            "The day plan the client is showing and the user hasn't locked "
+            "in yet (ADR-0040), so 'move gym to the evening' re-plans from "
+            "it and 'lock it in' saves it. Omit when there is none."
         ),
     )
 
@@ -101,6 +114,18 @@ class ChatResponse(BaseModel):
             "dedicated native time/duration picker widget — free text (typed "
             "or via a chip) is the only input path today."
         ),
+    )
+    plan: list[PlanBlock] | None = Field(
+        default=None,
+        description=(
+            "If intent='plan_day', the proposed plan for the rest of today, "
+            "sorted by start: fixed items, tasks and breaks. Nothing is saved "
+            "until it is locked in."
+        ),
+    )
+    locked_in: PlanLockResult | None = Field(
+        default=None,
+        description="If intent='confirm_plan', what locking in the pending plan saved.",
     )
     clarify_options: list[str] | None = Field(
         default=None,

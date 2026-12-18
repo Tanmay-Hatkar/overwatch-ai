@@ -151,6 +151,23 @@ class Settings(BaseSettings):
     )
 
     # =========================================================================
+    # Day planner (ADR-0040)
+    # =========================================================================
+    day_plan_max_blocks: int = Field(default=30, description="Most blocks in one day plan")
+    # A whole day of blocks, each with a reminder line, runs past the
+    # default 500-token budget.
+    day_plan_max_tokens: int = Field(
+        default=2000, description="Token budget for the planning LLM call"
+    )
+    day_plan_default_end_hour: int = Field(
+        default=22, description="Local hour the planner aims to finish by unless told otherwise"
+    )
+    # Plans start on a round number: now rounded up to the next N minutes.
+    day_plan_start_round_minutes: int = Field(
+        default=5, description="Round the plan's earliest start up to this many minutes"
+    )
+
+    # =========================================================================
     # Focus rules (ADR-0029)
     # =========================================================================
     focus_max_targets: int = Field(

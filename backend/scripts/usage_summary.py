@@ -95,7 +95,9 @@ def _report(s: dict[str, Any]) -> str:
         f"Blocks   started {blocks['started']}, kept {blocks['kept']}, moved {blocks['moved']}, "
         f"skipped {blocks['skipped']}, edited {blocks['edited']}",
         f"Plans    created {_pairs(s['plans']['created'])}; changed "
-        f"{_pairs(s['plans']['changed'])}; deleted {s['plans']['deleted']}",
+        f"{_pairs(s['plans']['changed'])}; deleted {s['plans']['deleted']}; "
+        f"day plans proposed {s['plans'].get('day_plans_proposed', 0)}, "
+        f"locked in {s['plans'].get('day_plans_confirmed', 0)}",
         f"Chat     {chat['messages']} messages, avg length {chat['average_length'] or '-'}, "
         f"failed {chat['failed']}",
         f"Remind   delivered {s['reminders']['delivered']}; "

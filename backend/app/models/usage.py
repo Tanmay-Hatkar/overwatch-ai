@@ -81,6 +81,9 @@ class UsageEventType(str, Enum):
     PLAN_CHANGED = "plan_changed"  # {commitment_id, source, fields}
     PLAN_DELETED = "plan_deleted"  # {commitment_id, source}
     CHAT_MESSAGE_SENT = "chat_message_sent"  # {length, intent, reply_ms, ok}
+    # Day planner (ADR-0040)
+    DAY_PLAN_PROPOSED = "day_plan_proposed"  # {blocks, tasks, adjusted}
+    DAY_PLAN_CONFIRMED = "day_plan_confirmed"  # {created, scheduled, skipped, source}
     # Reminders and check-ins
     REMINDER_DELIVERED = "reminder_delivered"  # {commitment_id, kind}
     REMINDER_RESPONSE = "reminder_response"  # {commitment_id, kind, action, response_ms}
@@ -263,11 +266,13 @@ class BlockSummary(BaseModel):
 
 
 class PlanSummary(BaseModel):
-    """Plans created and changed, by source (chat or manual)."""
+    """Plans created and changed, by source (chat or manual), and day plans (ADR-0040)."""
 
     created: dict[str, int]
     changed: dict[str, int]
     deleted: int
+    day_plans_proposed: int = 0
+    day_plans_confirmed: int = 0
 
 
 class ChatSummary(BaseModel):

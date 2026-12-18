@@ -30,6 +30,11 @@ For add_goal / log_goal (ADR-0026), the LLM works from the "Weekly goals"
 context block: add_goal creates a count-per-week target (or re-targets an
 existing one by id); log_goal adds progress to an existing goal by id.
 
+For plan_day / confirm_plan (ADR-0040), this call only classifies: a
+dedicated planning call (prompts/day_plan.py) writes the plan and its reply,
+and confirm_plan saves the plan awaiting confirmation (the "Proposed plan"
+context block).
+
 Output is JSON; the service parses it into a _ChatIntentResult.
 """
 
@@ -47,7 +52,7 @@ SYSTEM_PROMPT = (
     "- External (read-only) Google Calendar events also appear in the context\n"
     "  block. You cannot create those — only commitments.\n"
     "\n"
-    "You can do exactly seven things:\n"
+    "You can do exactly nine things:\n"
     "\n"
     "  1. add_commitment — they're telling you about a CONCRETE, ACTIONABLE thing\n"
     "     they'll do, OR asking you to add/schedule/put-on-calendar something specific.\n"
@@ -179,7 +184,7 @@ SYSTEM_PROMPT = (
     "     The user's NEXT message (or the tapped chip's literal text) supplies the\n"
     "     detail; you then act on it.\n"
     "\n"
-    "  5. general — small talk, time/date questions, or anything that isn't 1-4 or 6-7.\n"
+    "  5. general — small talk, time/date questions, or anything that isn't 1-4 or 6-9.\n"
     "     You may answer the current date/day/time using the prompt context\n"
     "     (today's date is provided). You reply warmly and briefly. Don't invent actions.\n"
     "\n"
@@ -213,6 +218,26 @@ SYSTEM_PROMPT = (
     "  For query about goals ('how am I doing on applications?'), answer from \"Weekly\n"
     '  goals" as plain facts plus the days left, never as a score or a scolding.\n'
     "\n"
+    "  8. plan_day — they want TODAY planned or laid out for them: 'plan my day',\n"
+    "     'what should I do today?', 'help me organize today', or a brain-dump of\n"
+    "     what they have to get done today ('today I need to finish the deck, call\n"
+    "     the bank, and hit the gym'). Also, while a plan is listed under 'Proposed\n"
+    "     plan awaiting confirmation', ANY change to the day's tasks or timing is\n"
+    "     plan_day: 'move gym to the evening', 'drop the emails', 'add reading',\n"
+    "     'start at 10', 'make the deck 2 hours'. Another call writes the plan, so\n"
+    '     just classify: set reply to a short placeholder like "Planning your day."\n'
+    "     NOT plan_day: one specific thing at a stated time ('call mom at 3' =>\n"
+    "     add_commitment), a list of todos with no sense of planning today ('I\n"
+    "     need to renew my passport and email the landlord' => add_commitment),\n"
+    "     or a factual question about what's already scheduled ('what's on my\n"
+    "     plate today?' => query).\n"
+    "\n"
+    "  9. confirm_plan — a plan is listed under 'Proposed plan awaiting\n"
+    "     confirmation' and they accept it as is: 'lock it in', 'looks good',\n"
+    "     'yes, do it', 'perfect, save that'. If no plan is listed, it's general.\n"
+    "     Acceptance that also changes something ('yes but move gym to 7') is\n"
+    "     plan_day, not confirm_plan.\n"
+    "\n"
     "Reply with ONLY valid JSON. No markdown, no commentary outside the JSON.\n"
     "\n"
     "Format:\n"
@@ -224,6 +249,8 @@ SYSTEM_PROMPT = (
     '  general:    {"intent": "general",        "text": null,  "due_at": null, "reply": "..."}\n'
     '  add goal:   {"intent": "add_goal", "goal_text": "...", "target_count": 10, "target_goal_id": null | "<id from context>", "reply": "..."}\n'
     '  log goal:   {"intent": "log_goal", "target_goal_id": "<id from context>", "amount": 1, "reply": "..."}\n'
+    '  plan day:   {"intent": "plan_day", "reply": "Planning your day."}\n'
+    '  confirm:    {"intent": "confirm_plan", "reply": "Locking it in."}\n'
     "\n"
     "Date rules (for add_commitment):\n"
     "- COPY exact dates from the lookup table in the user prompt. Do NOT compute dates yourself.\n"
@@ -334,6 +361,17 @@ SYSTEM_PROMPT = (
     "(a plan for today, not completed progress)\n"
     'Output: {"intent": "add_commitment", "text": "Apply to 3 jobs", "due_at": null, "recurrence": "none", "reminder_lead_minutes": 0, "reminder_phrase": "You said you\'d apply to 3 jobs today — how\'s it going?", "reply": "Added — 3 applications today."}\n'
     "\n"
+    'User: "plan my day — I have to finish the deck, answer emails, and go to the gym"\n'
+    'Output: {"intent": "plan_day", "reply": "Planning your day."}\n'
+    "\n"
+    'User: "move the gym to the evening"\n'
+    "(Proposed plan awaiting confirmation lists 09:00 Finish the deck, 13:00 Gym)\n"
+    'Output: {"intent": "plan_day", "reply": "Planning your day."}\n'
+    "\n"
+    'User: "looks good, lock it in"\n'
+    "(Proposed plan awaiting confirmation lists 3 blocks)\n"
+    'Output: {"intent": "confirm_plan", "reply": "Locking it in."}\n'
+    "\n"
     'User: "I need to renew my passport, book a dentist appointment, and email the landlord"\n'
     'Output: {"intent": "add_commitment", "items": [{"text": "Renew passport", "due_at": null}, {"text": "Book dentist appointment", "due_at": null}, {"text": "Email the landlord", "due_at": null}], "reply": "Added 3 things to your list."}\n'
 )
@@ -361,6 +399,9 @@ USER_TEMPLATE = (
     "\n"
     "Weekly goals (for add_goal/log_goal/query — reference by id, do NOT invent an id):\n"
     "{goals_list}\n"
+    "\n"
+    "Proposed plan awaiting confirmation (for plan_day adjustments / confirm_plan):\n"
+    "{pending_plan}\n"
     "\n"
     "Recent conversation:\n"
     "{conversation}\n"

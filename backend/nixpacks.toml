@@ -1,0 +1,16 @@
+# nixpacks.toml — overrides for the Nixpacks build Railway runs (railway.toml).
+#
+# Because backend/uv.lock exists, Nixpacks installs dependencies with uv. Its
+# default install command relies on two build variables, NIXPACKS_UV_VERSION
+# and UV_PROJECT_ENVIRONMENT=/opt/venv, and on Railway both arrived empty: the
+# first build failed on `pip install uv==`, and once the uv version was set,
+# uv installed into /app/.venv. Only /opt/venv/bin is on the start command's
+# PATH, so the deploy failed its healthcheck with "uvicorn: command not found".
+#
+# This spells the same command out so it no longer depends on those variables:
+# uv is pinned here and installs straight into /opt/venv.
+
+[phases.install]
+cmds = [
+  "python -m venv --copies /opt/venv && . /opt/venv/bin/activate && pip install uv==0.13.0 && UV_PROJECT_ENVIRONMENT=/opt/venv uv sync --no-dev --frozen",
+]

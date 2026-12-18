@@ -242,7 +242,10 @@ git push
 # Railway builds automatically — watch its dashboard for a green check.
 ```
 
-If a deploy fails, Railway keeps the previous version running. Fix the bug, push again.
+A failed deploy can leave the API down: Railway may already have stopped the
+previous deployment, so requests return 502. Roll back first by redeploying the
+last good deployment's commit (`railway redeploy --commit <sha>`), then fix the
+bug and push again.
 
 ---
 
@@ -357,7 +360,7 @@ of the production data into Supabase, verified table by table.
    - in the app: the plans, goals and chat history from before are there
    - make one real change (add a plan) and see it in the Supabase table
      editor
-6. **Rollback** (if step 5 fails): redeploy the previous Railway deployment.
+6. **Rollback** (if step 4 or 5 fails): redeploy the previous Railway deployment.
    It still reads the untouched SQLite file. Any writes made to Postgres in
    the meantime stay in Supabase.
 

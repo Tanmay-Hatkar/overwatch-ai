@@ -93,6 +93,19 @@ def test_lock_endpoint_creates_task_blocks(authed_client: TestClient) -> None:
     assert [t["content"] for t in history] == ["Lock it in", body["reply"]]
 
 
+def test_retried_lock_ins_save_each_block_once(authed_client: TestClient) -> None:
+    """The button retried, then "lock it in" by chat: the blocks are saved once."""
+    plan = [_block("Write", 9), _block("Gym", 18)]
+    first = authed_client.post("/chat/plan/lock", json={"blocks": plan, "timezone": "UTC"})
+    retry = authed_client.post("/chat/plan/lock", json={"blocks": plan, "timezone": "UTC"})
+    with patch(CHAT_LLM, return_value=json.dumps({"intent": "confirm_plan", "reply": "..."})):
+        by_chat = authed_client.post("/chat", json={"message": "lock it in", "pending_plan": plan})
+
+    assert [len(r.json()["created"]) for r in (first, retry)] == [2, 0]
+    assert by_chat.json()["locked_in"]["created"] == []
+    assert sorted(c["text"] for c in authed_client.get("/commitments").json()) == ["Gym", "Write"]
+
+
 def test_lock_endpoint_schedules_an_existing_todo(authed_client: TestClient) -> None:
     """A block linked to an unscheduled todo gives it a time; undo is clearing due_at."""
     todo = authed_client.post("/commitments", json={"text": "Renew passport"}).json()

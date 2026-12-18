@@ -54,12 +54,17 @@ work as speech while the plan itself is shown on screen.
    that names an existing unscheduled one-off todo gives that todo a time
    instead of duplicating it. Breaks and fixed items are never saved. A
    block already over is skipped; one already running is saved from now.
+   A lock-in is one transaction — a failure partway saves nothing — and a
+   new task matching one of the user's commitments on text and start is
+   skipped, so a retried lock-in never saves a block twice.
    The button's lock-in is written to the conversation as "Lock it in" plus
    the reply, so the history reads the same either way.
 5. **Receipt and Undo cover the whole plan.** The lock-in's receipt says
    "Locked in: N blocks" with the day's span; Undo deletes the blocks it
-   created and clears `due_at` on the todos it scheduled (they had none, so
-   that restores them exactly).
+   created and clears `due_at` on the todos it scheduled, so they are
+   unscheduled again (the plan's recall line stays as their
+   `reminder_phrase`). A block already deleted counts as undone, so a
+   retried or partial Undo can finish.
 6. **Spoken first, list second.** The planner's reply is 1-3 sentences of
    plain prose — no lists, symbols or parentheses — summarizing the day and
    ending with "lock it in or tell me what to change". The list of blocks is

@@ -144,7 +144,7 @@ def test_blocks_in_the_past_or_on_another_day_are_dropped(planner: DayPlanServic
     _, blocks, _ = _propose(planner, output)
 
     tasks = [b.text for b in blocks if b.kind == "task"]
-    assert tasks == ["Today as ISO", "Fine"]
+    assert tasks == ["Fine"]
 
 
 def test_unusable_drafts_are_dropped(planner: DayPlanService) -> None:
@@ -355,6 +355,87 @@ def test_lock_in_schedules_an_existing_unscheduled_commitment(
     assert len(service.list(UID)) == 1
 
 
+def test_lock_in_gives_a_scheduled_todo_the_blocks_recall_line(
+    planner: DayPlanService, service: CommitmentService
+) -> None:
+    """The todo's old phrase is replaced by the planned block's recall line."""
+    todo = service.create(
+        UID, CommitmentCreate(text="Renew passport", reminder_phrase="Passport today?")
+    )
+    block = PlanBlock(
+        text="Renew passport",
+        start=_at(11),
+        duration_minutes=30,
+        commitment_id=todo.id,
+        reminder_phrase="You said you'd renew your passport at 11 — on it?",
+    )
+
+    planner.lock_in(UID, [block], TZ)
+
+    assert service.get(UID, todo.id).reminder_phrase == (
+        "You said you'd renew your passport at 11 — on it?"
+    )
+
+
+def test_locking_in_the_same_plan_twice_saves_each_block_once(
+    planner: DayPlanService, service: CommitmentService
+) -> None:
+    """A retry after a lost response finds the blocks already saved and adds nothing."""
+    todo = service.create(UID, CommitmentCreate(text="Renew passport"))
+    blocks = [
+        PlanBlock(text="Write", start=_at(9), duration_minutes=60),
+        PlanBlock(text="Gym", start=_at(18), duration_minutes=60),
+        PlanBlock(
+            text="Renew passport", start=_at(11), duration_minutes=30, commitment_id=todo.id
+        ),
+    ]
+
+    first = planner.lock_in(UID, blocks, TZ)
+    second = planner.lock_in(UID, blocks, TZ)
+
+    assert (len(first.created), len(first.scheduled)) == (2, 1)
+    assert (second.created, second.scheduled, second.skipped) == ([], [], 3)
+    assert sorted(c.text for c in service.list(UID)) == ["Gym", "Renew passport", "Write"]
+
+
+def test_lock_in_keeps_a_same_named_block_at_another_time(
+    planner: DayPlanService, service: CommitmentService
+) -> None:
+    """Only the same text at the same start counts as already saved."""
+    service.create(UID, CommitmentCreate(text="Gym", due_at=_at(7), duration_minutes=60))
+
+    result = planner.lock_in(UID, [PlanBlock(text="Gym", start=_at(18), duration_minutes=60)], TZ)
+
+    assert [c.due_at for c in result.created] == [_at(18)]
+
+
+def test_lock_in_failing_partway_saves_no_blocks(
+    planner: DayPlanService, service: CommitmentService
+) -> None:
+    """An error on a later block rolls back the blocks saved before it."""
+    blocks = [
+        PlanBlock(text="Write", start=_at(9), duration_minutes=60),
+        PlanBlock(text="Read", start=_at(10), duration_minutes=30),
+        PlanBlock(text="Gym", start=_at(18), duration_minutes=60),
+    ]
+    real_create = service.create
+    calls = 0
+
+    def create_then_fail(user_id, payload):
+        nonlocal calls
+        calls += 1
+        if calls == 3:
+            raise RuntimeError("database went away")
+        return real_create(user_id, payload)
+
+    with patch.object(service, "create", side_effect=create_then_fail):
+        with pytest.raises(RuntimeError):
+            planner.lock_in(UID, blocks, TZ)
+
+    assert calls == 3
+    assert service.list(UID) == []
+
+
 def test_lock_in_skips_a_linked_commitment_that_got_a_time_meanwhile(
     planner: DayPlanService, service: CommitmentService
 ) -> None:
@@ -368,7 +449,7 @@ def test_lock_in_skips_a_linked_commitment_that_got_a_time_meanwhile(
 
     assert (result.created, result.scheduled, result.skipped) == ([], [], 1)
     assert service.get(UID, todo.id).due_at == _at(16)
-    assert result.reply.startswith("Nothing to lock in")
+    assert result.reply.startswith("Nothing new to lock in")
 
 
 def test_lock_in_ignores_another_users_commitment(

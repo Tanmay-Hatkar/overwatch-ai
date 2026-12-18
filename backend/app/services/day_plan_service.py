@@ -230,10 +230,13 @@ class DayPlanService:
         """
         Save a proposal's task blocks as commitments.
 
-        A block already over is skipped; one already running is saved from
-        now to its end. A block naming an existing commitment gives it a
-        time only if it is still open and unscheduled; otherwise it is
-        skipped rather than duplicated.
+        All blocks are saved in one transaction: if any save fails, none
+        is kept. A block already over is skipped; one already running is
+        saved from now to its end. A new task whose text and start match a
+        commitment the user already has is skipped, so locking in the same
+        plan twice saves nothing twice. A block naming an existing
+        commitment gives it a time only if it is still open and
+        unscheduled; otherwise it is skipped rather than duplicated.
 
         Args:
             user_id: The signed-in user.
@@ -246,20 +249,25 @@ class DayPlanService:
         """
         now = datetime.now(UTC).replace(second=0, microsecond=0)
         result = PlanLockResult(reply="")
-        for block in blocks:
-            if block.kind != "task" or not block.duration_minutes:
-                continue
-            start, minutes = self._clip_to_now(block, now)
-            if minutes is None:
-                result.skipped += 1
-                continue
-            saved = self._save_block(user_id, block, start, minutes)
-            if saved is None:
-                result.skipped += 1
-            elif block.commitment_id is not None:
-                result.scheduled.append(saved)
-            else:
-                result.created.append(saved)
+        with self._commitments.atomic():
+            saved_slots = {(c.text, c.due_at) for c in self._commitments.list(user_id)}
+            for block in blocks:
+                if block.kind != "task" or not block.duration_minutes:
+                    continue
+                start, minutes = self._clip_to_now(block, now)
+                is_duplicate = block.commitment_id is None and (block.text, start) in saved_slots
+                if minutes is None or is_duplicate:
+                    result.skipped += 1
+                    continue
+                saved = self._save_block(user_id, block, start, minutes)
+                if saved is None:
+                    result.skipped += 1
+                    continue
+                saved_slots.add((saved.text, saved.due_at))
+                if block.commitment_id is not None:
+                    result.scheduled.append(saved)
+                else:
+                    result.created.append(saved)
         result.reply = self._lock_reply(result, user_tz)
         return result
 
@@ -302,7 +310,12 @@ class DayPlanService:
         return self._commitments.update(
             user_id,
             block.commitment_id,
-            CommitmentUpdate(due_at=start, duration_minutes=minutes, focus=block.focus),
+            CommitmentUpdate(
+                due_at=start,
+                duration_minutes=minutes,
+                focus=block.focus,
+                reminder_phrase=(block.reminder_phrase or "").strip() or None,
+            ),
         )
 
     @staticmethod
@@ -310,7 +323,10 @@ class DayPlanService:
         """'Locked in. 4 blocks on your schedule, starting with X at 9:30 AM.'"""
         saved = sorted(result.created + result.scheduled, key=lambda c: c.due_at or datetime.max)
         if not saved:
-            return "Nothing to lock in — those blocks are already over. Want a fresh plan?"
+            return (
+                "Nothing new to lock in — those blocks are over or already on your schedule. "
+                "Want a fresh plan?"
+            )
         first = saved[0]
         count = f"{len(saved)} block{'s' if len(saved) != 1 else ''}"
         when = spoken_time(first.due_at, user_tz) if first.due_at else "soon"
@@ -387,18 +403,11 @@ class DayPlanService:
 
     @staticmethod
     def _parse_start(raw: str | None, today: date, user_tz: ZoneInfo) -> datetime | None:
-        """'HH:MM' (or an ISO datetime on today) as a tz-aware local datetime."""
+        """'HH:MM' on today as a tz-aware local datetime; None for any other format."""
         if not raw:
             return None
         try:
-            if "T" in raw:
-                parsed = datetime.fromisoformat(raw)
-                if parsed.tzinfo is not None:
-                    parsed = parsed.astimezone(user_tz).replace(tzinfo=None)
-                if parsed.date() != today:
-                    return None
-                return parsed.replace(tzinfo=user_tz)
-            hour, minute = (int(part) for part in raw.strip().split(":")[:2])
+            hour, minute = (int(part) for part in raw.strip().split(":"))
             return datetime.combine(today, time(hour, minute), tzinfo=user_tz)
         except (ValueError, TypeError):
             logger.warning("day plan: unusable start %r", raw)

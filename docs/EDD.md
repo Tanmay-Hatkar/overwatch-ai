@@ -270,8 +270,11 @@ proposal until it is locked in, and then it is ordinary commitments.
 - `DayPlanService.lock_in` saves each task block through `CommitmentService`
   (a new commitment, or a time for the existing unscheduled one-off todo
   named by `commitment_id`); breaks and fixed blocks are never saved, a block
-  already over is skipped, one running is saved from now. `PlanLockResult`
-  lists `created` and `scheduled`; Undo deletes the first and clears
+  already over is skipped, one running is saved from now. The whole lock-in
+  is one transaction (`CommitmentService.atomic()`), and a new task matching
+  an existing commitment on text and start is skipped, so a retry never
+  saves a block twice. `PlanLockResult` lists `created` and `scheduled`;
+  Undo deletes the first (a 404 counts as already undone) and clears
   `due_at` on the second.
 - Layers: `DayPlanService` (commitments + calendar) → `ChatService`
   (intents, conversation) → `routes/chat.py`. Mobile: `lib/dayPlan.js`

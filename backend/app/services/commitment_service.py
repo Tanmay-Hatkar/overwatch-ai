@@ -14,6 +14,8 @@ the builtin `list` within this class body) aren't evaluated eagerly.
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
 
@@ -34,6 +36,20 @@ class CommitmentService:
 
     def __init__(self, repo: CommitmentRepository) -> None:
         self._repo = repo
+
+    @contextmanager
+    def atomic(self) -> Iterator[None]:
+        """
+        Make every write inside the block one transaction: all or nothing.
+
+        Yields:
+            Nothing; call this service's write methods inside the block.
+
+        Raises:
+            Exception: Whatever the block raised, after every write is rolled back.
+        """
+        with self._repo.atomic():
+            yield
 
     def create(self, user_id: UUID, payload: CommitmentCreate) -> CommitmentResponse:
         """Create a new commitment owned by user_id."""

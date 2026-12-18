@@ -385,9 +385,7 @@ def test_locking_in_the_same_plan_twice_saves_each_block_once(
     blocks = [
         PlanBlock(text="Write", start=_at(9), duration_minutes=60),
         PlanBlock(text="Gym", start=_at(18), duration_minutes=60),
-        PlanBlock(
-            text="Renew passport", start=_at(11), duration_minutes=30, commitment_id=todo.id
-        ),
+        PlanBlock(text="Renew passport", start=_at(11), duration_minutes=30, commitment_id=todo.id),
     ]
 
     first = planner.lock_in(UID, blocks, TZ)

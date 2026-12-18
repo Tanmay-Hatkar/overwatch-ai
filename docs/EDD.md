@@ -49,7 +49,9 @@ family name. The shared pieces (button, icon button, header with the account
 avatar, bottom sheet, segmented control, progress ring, swipe-to-complete
 row, empty state) live in `mobile/src/components/` (ADR-0033).
 
-Chat can be spoken to and read aloud, all on the phone (ADR-0039): the
+Chat can be spoken to and read aloud with the phone's own speech services
+(ADR-0039; Android's recognizer may send audio to Google, nothing goes to
+the Hyperfocus backend): the
 composer's mic uses the system speech recognizer (`expo-speech-recognition`,
 wrapped by `mobile/src/lib/useVoiceInput.js`) and sends the transcript as an
 ordinary chat message; replies to spoken messages are read with the system

@@ -61,7 +61,9 @@ export const VOICE_NOTICES = {
  * that can be done exactly. Suggestion chips over an empty composer type a
  * starter in; nothing is sent until the user taps send.
  *
- * Voice (ADR-0039), all on the phone: the composer's mic listens to one
+ * Voice (ADR-0039) uses the phone's own speech services (Android's
+ * recognizer may send audio to Google; nothing goes to the Hyperfocus
+ * backend): the composer's mic listens to one
  * utterance, shows it in the input as it's heard, and sends it when the
  * user stops talking (or taps the mic again). A reply to a spoken message
  * is read aloud while the header's speaker toggle is on (saved on this

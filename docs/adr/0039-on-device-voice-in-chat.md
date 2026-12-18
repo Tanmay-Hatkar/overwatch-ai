@@ -22,8 +22,9 @@ Constraints:
 
 ## Decision
 
-**Voice lives entirely on the phone, in the Chat screen, feeding the
-existing chat pipeline.**
+**Voice uses the phone's own speech services (nothing goes to the
+Hyperfocus backend), in the Chat screen, feeding the existing chat
+pipeline.**
 
 - **Speech-to-text:** `expo-speech-recognition` (57.x, matching Expo SDK
   57), which drives the phone's own recognizer (Google's on Android, the

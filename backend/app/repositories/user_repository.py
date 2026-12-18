@@ -6,10 +6,10 @@ lives here — services own decisions like "should we create a new user
 on first sign-in?" The repository just reads and writes rows.
 """
 
-import sqlite3
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
+from app.database import Connection
 from app.models.user import UserResponse
 
 
@@ -17,14 +17,14 @@ class UserRepository:
     """
     Data access class for User records.
 
-    Construct with an open SQLite connection. The repository does not
+    Construct with an open database connection. The repository does not
     manage the connection lifecycle (caller owns it).
     """
 
-    def __init__(self, conn: sqlite3.Connection) -> None:
+    def __init__(self, conn: Connection) -> None:
         """
         Args:
-            conn: An open SQLite connection.
+            conn: An open database connection.
         """
         self._conn = conn
 
@@ -43,7 +43,7 @@ class UserRepository:
             UserResponse if found, else None.
         """
         row = self._conn.execute(
-            "SELECT * FROM users WHERE google_id = ?",
+            "SELECT * FROM users WHERE google_id = %s",
             (google_id,),
         ).fetchone()
         return self._row_to_response(row) if row is not None else None
@@ -62,8 +62,8 @@ class UserRepository:
             UserResponse if found, else None (e.g. if the user was deleted).
         """
         row = self._conn.execute(
-            "SELECT * FROM users WHERE id = ?",
-            (str(user_id),),
+            "SELECT * FROM users WHERE id = %s",
+            (user_id,),
         ).fetchone()
         return self._row_to_response(row) if row is not None else None
 
@@ -81,7 +81,7 @@ class UserRepository:
             UserResponse if exactly that address has signed in, else None.
         """
         row = self._conn.execute(
-            "SELECT * FROM users WHERE lower(email) = lower(?) ORDER BY created_at LIMIT 1",
+            "SELECT * FROM users WHERE lower(email) = lower(%s) ORDER BY created_at LIMIT 1",
             (email.strip(),),
         ).fetchone()
         return self._row_to_response(row) if row is not None else None
@@ -92,7 +92,7 @@ class UserRepository:
         users and ask each about their own dormant plans.
         """
         rows = self._conn.execute("SELECT id FROM users").fetchall()
-        return [UUID(row["id"]) for row in rows]
+        return [row["id"] for row in rows]
 
     def create(
         self,
@@ -113,18 +113,18 @@ class UserRepository:
         Returns:
             The newly created UserResponse.
         """
-        new_id = str(uuid4())
-        now = datetime.now(UTC).isoformat()
+        new_id = uuid4()
+        now = datetime.now(UTC)
         self._conn.execute(
             """
             INSERT INTO users (id, google_id, email, name, picture, created_at, last_login_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
             """,
             (new_id, google_id, email, name, picture, now, now),
         )
         self._conn.commit()
 
-        result = self.get_by_id(UUID(new_id))
+        result = self.get_by_id(new_id)
         assert result is not None, "Just-inserted user unexpectedly missing"
         return result
 
@@ -135,10 +135,10 @@ class UserRepository:
         Called by /auth/me on each successful auth check (idempotent;
         we only care about the most recent value).
         """
-        now = datetime.now(UTC).isoformat()
+        now = datetime.now(UTC)
         self._conn.execute(
-            "UPDATE users SET last_login_at = ? WHERE id = ?",
-            (now, str(user_id)),
+            "UPDATE users SET last_login_at = %s WHERE id = %s",
+            (now, user_id),
         )
         self._conn.commit()
 
@@ -162,19 +162,19 @@ class UserRepository:
             picture: Current picture URL from Google.
         """
         self._conn.execute(
-            "UPDATE users SET name = ?, picture = ? WHERE id = ?",
-            (name, picture, str(user_id)),
+            "UPDATE users SET name = %s, picture = %s WHERE id = %s",
+            (name, picture, user_id),
         )
         self._conn.commit()
 
     @staticmethod
-    def _row_to_response(row: sqlite3.Row) -> UserResponse:
-        """Convert a sqlite3.Row to a UserResponse."""
+    def _row_to_response(row: dict) -> UserResponse:
+        """Convert a row to a UserResponse."""
         return UserResponse(
-            id=UUID(row["id"]),
+            id=row["id"],
             email=row["email"],
             name=row["name"],
             picture=row["picture"],
-            created_at=datetime.fromisoformat(row["created_at"]),
-            last_login_at=datetime.fromisoformat(row["last_login_at"]),
+            created_at=row["created_at"],
+            last_login_at=row["last_login_at"],
         )

@@ -114,12 +114,23 @@ class Settings(BaseSettings):
         description="Comma-separated email allowlist for sign-in (empty = open)",
     )
 
-    # Absolute path to the SQLite DB file. Defaults to backend/data/overwatch.db
-    # for local dev. In production set to e.g. /data/overwatch.db (Railway
-    # volume mount point) so the DB survives container restarts.
-    database_path: str = Field(
+    # Postgres connection URL (ADR-0038). Production points at Supabase's
+    # session pooler; local dev and tests point at any Postgres 15+.
+    # Empty = no database configured: the app refuses to start.
+    database_url: str = Field(
         default="",
-        description="Absolute path to SQLite DB file (empty = backend/data/overwatch.db)",
+        description="postgresql:// URL of the app database (Supabase in production)",
+    )
+    database_pool_min_size: int = Field(
+        default=1, description="Connections the pool keeps open while idle"
+    )
+    # Supabase's session pooler caps connections per project, so keep this small.
+    database_pool_max_size: int = Field(
+        default=5, description="Most connections the pool opens at once"
+    )
+    database_connect_timeout_seconds: float = Field(
+        default=15.0,
+        description="How long to wait for a database connection before failing the request",
     )
 
     # Log level: DEBUG | INFO | WARNING | ERROR. Defaults to INFO.

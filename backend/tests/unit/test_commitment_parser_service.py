@@ -7,7 +7,7 @@ different LLM behaviors (happy path, malformed JSON, markdown wrapping,
 unavailable, etc.).
 
 Strategy: the parser is wired to a REAL CommitmentService backed by an
-in-memory SQLite (via the `service` fixture from conftest). So when the
+Postgres test database (via the `service` fixture from conftest). So when the
 parser succeeds, we actually persist + read back the commitment, which
 verifies the full chain works end-to-end.
 """
@@ -20,12 +20,14 @@ from uuid import uuid4
 
 import pytest
 
+from app.database import Connection
 from app.models.commitment import CommitmentStatus
 from app.services.commitment_parser_service import (
     CommitmentParseError,
     CommitmentParserService,
 )
 from app.services.commitment_service import CommitmentService
+from tests import pg
 
 # Where call_llm is bound — we patch the name in the parser's namespace
 # (not in the orchestrator module), because the parser imported it
@@ -33,6 +35,12 @@ from app.services.commitment_service import CommitmentService
 LLM_PATCH_TARGET = "app.services.commitment_parser_service.call_llm"
 
 UID = uuid4()
+
+
+@pytest.fixture(autouse=True)
+def _uid_user(db_connection: Connection) -> None:
+    """UID owns this module's rows; the schema requires that user to exist."""
+    pg.insert_user(db_connection, UID)
 
 
 @pytest.fixture

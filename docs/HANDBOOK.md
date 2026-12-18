@@ -87,7 +87,7 @@ After that, you're not just "familiar" — you can confidently add a feature.
        │   (app/agents/)                                                        │
        └────────┬──────────────────────┬───────────────────────┬────────────────┘
                 │                      │                       │
-        SQLite (data/overwatch.db)  Ollama/Groq/OpenAI    Google Calendar API
+        Postgres (Supabase)         Ollama/Groq/OpenAI    Google Calendar API
                                     (LLM fallback chain)   (read-only, ADR-0031)
 ```
 
@@ -144,7 +144,7 @@ Because `intent === "add_commitment"`, the service calls `CommitmentService.crea
 - Calls `CommitmentRepository.insert(...)`
 
 ### Step 6 — Database
-[`repositories/commitment_repository.py`](../backend/app/repositories/commitment_repository.py) executes a parameterized `INSERT` into the `commitments` table in SQLite.
+[`repositories/commitment_repository.py`](../backend/app/repositories/commitment_repository.py) executes a parameterized `INSERT` into the `commitments` table in Postgres.
 
 ### Step 7 — Response
 The service returns a `ChatResponse(reply, intent, commitment)` to the route. FastAPI serializes it to JSON. The app receives:
@@ -215,7 +215,15 @@ cp .env.example .env                                    # then fill in keys
 python -m uvicorn app.main:app --reload --port 8000
 ```
 
-Hit `http://localhost:8000/health` — should return `{"status":"ok"}`.
+The backend needs a Postgres (ADR-0038). Point `DATABASE_URL` in `.env` at any
+Postgres 15+; with Docker:
+
+```bash
+docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=hyperfocus postgres:17
+# DATABASE_URL=postgresql://postgres:postgres@localhost:5432/hyperfocus
+```
+
+Migrations run on startup. Hit `http://localhost:8000/health` — should return `{"status":"ok"}`.
 
 ### Mobile
 
@@ -234,7 +242,10 @@ backend.
 ### Tests
 
 ```bash
-# Backend
+# Backend: needs a throwaway database whose name contains "test" (the suite
+# drops and rebuilds its schema), e.g. next to the dev one above:
+#   psql postgresql://postgres:postgres@localhost:5432/hyperfocus -c 'CREATE DATABASE hyperfocus_test'
+# Default TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/hyperfocus_test
 cd backend && pytest
 
 # Mobile (Jest + ESLint, same as CI)
@@ -280,7 +291,7 @@ From [`CLAUDE.md`](../CLAUDE.md), enforced on every commit:
 
 1. **Type hints** on every function param and return.
 2. **Docstring** on every function (Args/Returns/Raises).
-3. **try/except** on all external calls (Google, Ollama, SQLite, file I/O).
+3. **try/except** on all external calls (Google, Ollama, the database, file I/O).
 4. **logging** only — never `print()`.
 5. **Unit test** for every function; mock all external APIs.
 6. **Single responsibility** — one function = one thing; >20 lines = split.

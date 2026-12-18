@@ -30,7 +30,6 @@ for its calendar context; that path is not user-scoped yet (see ADR-0011).
 """
 
 import logging
-import sqlite3
 from datetime import datetime
 from urllib.parse import urlencode
 
@@ -38,7 +37,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import RedirectResponse
 
 from app.config import settings
-from app.database import get_db
+from app.database import Connection, get_db
 from app.models.event import (
     CalendarConnectComplete,
     CalendarConnectStart,
@@ -93,7 +92,7 @@ def get_calendar_service() -> CalendarService:
 
 
 def get_connection_service(
-    conn: sqlite3.Connection = Depends(get_db),
+    conn: Connection = Depends(get_db),
 ) -> CalendarConnectionService:
     """FastAPI dependency wiring a CalendarConnectionService to the request's DB."""
     return CalendarConnectionService(GoogleCalendarTokensRepository(conn))

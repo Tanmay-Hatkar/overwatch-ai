@@ -7,13 +7,13 @@ context, and the honest fallback reply when a goal intent can't be applied.
 """
 
 import json
-import sqlite3
 from unittest.mock import patch
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 import pytest
 
+from app.database import Connection
 from app.models.chat import ChatRequest
 from app.models.goal import GoalCreate
 from app.models.user import UserResponse
@@ -27,7 +27,7 @@ UTC_TZ = ZoneInfo("UTC")
 
 
 @pytest.fixture
-def goal_service(db_connection: sqlite3.Connection) -> GoalService:
+def goal_service(db_connection: Connection) -> GoalService:
     return GoalService(GoalRepository(db_connection))
 
 

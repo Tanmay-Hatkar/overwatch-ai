@@ -6,11 +6,10 @@
 -- planned item a real block the app can guard:
 --
 --   duration_minutes — how long the block runs from due_at. NULL means
---     "no length known" (a plain reminder or a todo), not zero; existing
---     rows stay NULL.
---   focus — 1 when the user wants the block guarded against distractions,
---     0 otherwise. Existing rows default to 0: nothing is guarded unless
---     the user asked for it.
+--     "no length known" (a plain reminder or a todo), not zero.
+--   focus — true when the user wants the block guarded against
+--     distractions. Defaults to false: nothing is guarded unless the user
+--     asked for it.
 
 ALTER TABLE commitments ADD COLUMN duration_minutes INTEGER;
-ALTER TABLE commitments ADD COLUMN focus INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE commitments ADD COLUMN focus BOOLEAN NOT NULL DEFAULT FALSE;

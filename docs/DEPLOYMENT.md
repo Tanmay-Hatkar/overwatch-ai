@@ -1,7 +1,7 @@
 # Hyperfocus — Deployment Runbook
 
 **Status:** Active. Single-user private deploy (email-whitelist gated).
-**Stack:** Railway (backend + SQLite volume) + the Android app in `mobile/` (ADR-0024).
+**Stack:** Railway (backend) + Supabase (Postgres database, ADR-0038) + the Android app in `mobile/` (ADR-0024).
 **Target time:** ~3-4 hours end-to-end the first time.
 
 This runbook is the source of truth for "how is Hyperfocus deployed." If you ever forget how a wire is connected, look here first.
@@ -18,11 +18,11 @@ This runbook is the source of truth for "how is Hyperfocus deployed." If you eve
                   │
         ┌─────────┼─────────────────┐
         ▼         ▼                 ▼
-     LLM APIs  Google OAuth   SQLite on Railway volume
-                                    (/data/overwatch.db)
+     LLM APIs  Google OAuth   Postgres on Supabase
+                              (session pooler, role hyperfocus_app)
 ```
 
-One running service. One SQLite file. Reminders fire on the phone, not the server.
+One running service. One Postgres database. Reminders fire on the phone, not the server.
 
 ---
 
@@ -34,6 +34,7 @@ Before starting, make sure you have:
 - [ ] **Google Cloud Console** project with OAuth Client ID + Secret (already done — you have `credentials.json`)
 - [ ] **Groq account** at https://console.groq.com (free) → generate an API key
 - [ ] **Railway account** at https://railway.com → sign in with GitHub (recommended)
+- [ ] **Supabase project** at https://supabase.com (Hyperfocus uses `fgnymdrzyzgnoradklae`, us-west-2)
 
 If any are missing, stop and create them before proceeding.
 
@@ -44,7 +45,7 @@ If any are missing, stop and create them before proceeding.
 Confirm the latest production-readiness code passes tests on your machine:
 
 ```bash
-cd backend && pip install -e ".[dev]" && python -m pytest -q
+cd backend && pip install -e ".[dev]" && python -m pytest -q   # needs TEST_DATABASE_URL, see HANDBOOK §6
 cd ../mobile && npm ci && npm test && npm run lint
 ```
 
@@ -61,12 +62,34 @@ Everything should pass (the same checks CI runs).
 3. Select the repo. Railway will autodetect the Python project.
 4. **Set the root directory to `backend`** in the service settings (top-right gear icon → Settings → Source → Root Directory). This tells Railway to build from `backend/` not the repo root.
 
-### 3.2 Add a persistent volume for SQLite
+### 3.2 Set up the Supabase database (ADR-0038)
 
-1. In your Railway service, click **+ New** → **Volume**
-2. Name: `overwatch-data`
-3. Mount path: `/data`
-4. Size: 1 GB (way more than we need; can shrink later)
+Supabase is only the database. The backend connects to it directly, and
+Supabase Auth and its REST API are not used.
+
+1. In the Supabase **SQL editor**, create the app's own login role once, with a
+   long random password (it only ever goes into `DATABASE_URL`):
+   ```sql
+   CREATE ROLE hyperfocus_app LOGIN PASSWORD '<long random password>';
+   ```
+2. Run `backend/scripts/supabase_setup.sql` in the SQL editor (safe to re-run).
+   It lets `hyperfocus_app` create its tables, lets the dashboard read them,
+   and drops the empty tables an older prototype left behind.
+3. Build the connection string from **Connect → Session pooler** (IPv4; port
+   5432), with the user `hyperfocus_app.<project-ref>`, that password, and
+   `?sslmode=require` at the end:
+   ```
+   postgresql://hyperfocus_app.<project-ref>:<password>@aws-1-us-west-2.pooler.supabase.com:5432/postgres?sslmode=require
+   ```
+
+The backend applies its migrations as `hyperfocus_app` on startup, so the
+tables belong to it. Migration 017 turns on row level security with no
+policies, so Supabase's public API (`anon` / `authenticated`) can read
+nothing.
+
+To look at the data, use the Supabase dashboard's **Table editor** or **SQL
+editor**, for example
+`SELECT type, occurred_at, properties FROM usage_events ORDER BY occurred_at DESC LIMIT 50;`.
 
 ### 3.3 Configure environment variables
 
@@ -86,7 +109,10 @@ OPENAI_API_KEY=<optional, set a $5 cap in OpenAI dashboard if used>
 # Production toggles
 ENVIRONMENT=production
 LOG_LEVEL=INFO
-DATABASE_PATH=/data/overwatch.db
+
+# Database (§3.2). Keep the pool small: the session pooler caps connections.
+DATABASE_URL=postgresql://hyperfocus_app.<project-ref>:<password>@<pooler-host>:5432/postgres?sslmode=require
+DATABASE_POOL_MAX_SIZE=5
 
 # Private usage log (ADR-0036). Only USAGE_REPORT_EMAIL is logged; unset = nobody.
 USAGE_LOG_ENABLED=true
@@ -225,6 +251,7 @@ If a deploy fails, Railway keeps the previous version running. Fix the bug, push
 
 - Check Railway **Deploy logs** for a Python traceback
 - Most common: missing env var (a Pydantic Settings validation error appears at startup)
+- `DATABASE_URL is not set` or a `PoolTimeout` at startup: `DATABASE_URL` is missing, or Supabase can't be reached with it (wrong password, host or port; see §3.2)
 - Verify SESSION_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET are all set
 
 ### Sign-in: redirect_uri_mismatch
@@ -252,10 +279,13 @@ If a deploy fails, Railway keeps the previous version running. Fix the bug, push
 - "Calendar access was left unticked" (`scope_denied`): the calendar checkbox was left unticked on Google's consent screen
 - Events show on the Today timeline only for the current local day; the morning briefing doesn't use them yet (ADR-0011)
 
-### "Database is locked" errors in Railway logs
+### Database errors in Railway logs
 
-- SQLite + concurrent writes can lock. For single-user this should be rare.
-- If it happens often, that's a signal to migrate to Postgres (planned for slice 13)
+- `PoolTimeout` / "couldn't get a connection": Supabase is unreachable or the
+  pooler's connection limit is reached. Check the project is not paused (free
+  projects pause after a week idle) and that `DATABASE_POOL_MAX_SIZE` is small
+- `permission denied for table ...`: the server is connecting as a role that
+  doesn't own the tables. `DATABASE_URL` must use `hyperfocus_app`
 
 ### Railway free credits used up
 
@@ -277,9 +307,53 @@ If a deploy fails, Railway keeps the previous version running. Fix the bug, push
 
 If you stop using Hyperfocus:
 
-1. **Railway:** Settings → Danger → Delete Service. Volume gets deleted too (download `overwatch.db` first if you want to keep data).
-2. **GCP:** Remove the Authorized redirect URIs (optional but tidy).
-3. **Groq:** No action needed — free tier auto-expires unused keys.
+1. **Railway:** Settings → Danger → Delete Service. The old SQLite volume goes with it.
+2. **Supabase:** export what you want to keep (Database → Backups, or `pg_dump`), then pause or delete the project.
+3. **GCP:** Remove the Authorized redirect URIs (optional but tidy).
+4. **Groq:** No action needed — free tier auto-expires unused keys.
+
+---
+
+## 12. Cutover from SQLite to Supabase (ADR-0038)
+
+The one-time switch of the live server from the SQLite volume to Supabase.
+Until this is done, production keeps running the SQLite code. Merging the
+Postgres code before `DATABASE_URL` is set makes the new deploy fail its
+health check (Railway keeps the old one running), so set the variable before
+merging.
+
+Already done ahead of time: the Supabase setup (§3.2), and a rehearsal copy
+of the production data into Supabase, verified table by table.
+
+1. **Freeze.** Don't use the app from here until step 5. Writes made to
+   SQLite after the next step would not be copied.
+2. **Final copy.** Take a fresh read-only snapshot of `/data/overwatch.db`
+   (the volume and the file are never modified). For example, through
+   `railway ssh`, run SQLite's backup API to a file in `/tmp` and stream it
+   back base64-encoded. Then, from `backend/`:
+   ```bash
+   DATABASE_URL='<the §3.2 URL>' python scripts/copy_sqlite_to_postgres.py --mirror /path/to/snapshot.db
+   ```
+   `--mirror` makes Supabase an exact copy (it also removes anything left over
+   from the rehearsal). The script prints per-table counts and commits only
+   if every table matches.
+3. **Set `DATABASE_URL`** (and `DATABASE_POOL_MAX_SIZE=5`) on the Railway
+   service. This alone changes nothing: the running SQLite code ignores it.
+   Leave `DATABASE_PATH` and the volume in place as the rollback path.
+4. **Merge the PR.** Railway deploys the Postgres code. Startup applies no
+   migrations (the copy already did) and connects to Supabase.
+5. **Verify:**
+   - `GET /health` returns `{"status":"ok"}`, and the deploy logs show no
+     database errors
+   - in the app: the plans, goals and chat history from before are there
+   - make one real change (add a plan) and see it in the Supabase table
+     editor
+6. **Rollback** (if step 5 fails): redeploy the previous Railway deployment.
+   It still reads the untouched SQLite file. Any writes made to Postgres in
+   the meantime stay in Supabase.
+
+After a few days of normal use, remove `DATABASE_PATH` and, once you're sure,
+the Railway volume.
 
 ---
 
@@ -289,4 +363,5 @@ If you stop using Hyperfocus:
 - [Google OAuth — Authorized redirect URIs](https://developers.google.com/identity/protocols/oauth2/web-server#redirect_uri)
 - ADR-0009 — auth design; ADR-0024 — mobile-only client (bearer auth)
 - ADR-0010 (on `feature/slice-12-multi-tenancy` branch) — multi-tenancy design
+- ADR-0038 — Supabase Postgres database
 - `docs/HANDBOOK.md` — project bird's-eye view

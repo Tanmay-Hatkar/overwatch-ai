@@ -2,16 +2,17 @@
 test_usage_service.py — Unit tests for UsageService, UsageRepository and the
 event model's privacy rules (ADR-0036).
 
-Real in-memory DB (migrations applied), pinned clock.
+Real Postgres test DB (migrations applied), pinned clock.
 """
 
-import sqlite3
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+import psycopg
 import pytest
 
 from app.config import settings
+from app.database import Connection
 from app.models.usage import UsageBatchIn
 from app.models.user import UserResponse
 from app.repositories.usage_repository import UsageRepository
@@ -31,7 +32,7 @@ class FakeClock:
 
 
 @pytest.fixture
-def usage(db_connection: sqlite3.Connection) -> UsageService:
+def usage(db_connection: Connection) -> UsageService:
     return UsageService(UsageRepository(db_connection), clock=FakeClock)
 
 
@@ -42,7 +43,7 @@ def owner_is_test_user(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def other_user(db_connection: sqlite3.Connection) -> UserResponse:
+def other_user(db_connection: Connection) -> UserResponse:
     return UserRepository(db_connection).create(
         google_id="g-other", email="other@example.com", name="Other", picture=None
     )
@@ -180,11 +181,10 @@ def test_read_cap_truncates(
 
 def test_repository_rolls_back_on_failure(test_user: UserResponse) -> None:
     class Broken:
-        total_changes = 0
         rolled_back = False
 
-        def executemany(self, *_args: object) -> None:
-            raise sqlite3.OperationalError("disk full")
+        def execute(self, *_args: object) -> None:
+            raise psycopg.OperationalError("disk full")
 
         def rollback(self) -> None:
             Broken.rolled_back = True
@@ -193,6 +193,24 @@ def test_repository_rolls_back_on_failure(test_user: UserResponse) -> None:
 
     repo = UsageRepository(Broken())  # type: ignore[arg-type]
     evt = UsageEventIn.model_validate(event("evt-00030"))
-    with pytest.raises(sqlite3.OperationalError):
+    with pytest.raises(psycopg.OperationalError):
         repo.insert_many(test_user.id, [evt])
     assert Broken.rolled_back
+
+
+def test_inserting_no_events_touches_nothing(
+    db_connection: Connection, test_user: UserResponse
+) -> None:
+    assert UsageRepository(db_connection).insert_many(test_user.id, []) == 0
+
+
+def test_properties_are_queryable_jsonb(
+    usage: UsageService, test_user: UserResponse, db_connection: Connection
+) -> None:
+    """The owner can filter the log in SQL by a property (ADR-0038)."""
+    usage.ingest(test_user, batch(event("evt-00040")))
+    row = db_connection.execute(
+        "SELECT jsonb_typeof(properties) AS kind FROM usage_events WHERE client_event_id = %s",
+        ("evt-00040",),
+    ).fetchone()
+    assert row["kind"] == "object"

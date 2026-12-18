@@ -22,20 +22,19 @@ from test_extraction_eval.py (pytest, mocked-out by nothing, real calls)
 and from scripts/run_eval.py (a plain CLI script).
 """
 
-import sqlite3
 from dataclasses import dataclass, field
 from datetime import datetime as real_datetime
 from pathlib import Path
 from typing import Any, Literal
 from unittest.mock import patch
-from uuid import uuid4
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 import yaml
 
 from app.agents.orchestrator import call_llm
 from app.config import settings
-from app.migrations import run_migrations
+from app.database import Connection
 from app.models.chat import ChatRequest, ChatTurn
 from app.providers.mock_calendar_provider import MockCalendarProvider
 from app.repositories.commitment_repository import CommitmentRepository
@@ -43,6 +42,7 @@ from app.services.calendar_service import CalendarService
 from app.services.chat_service import ChatService
 from app.services.commitment_parser_service import CommitmentParserService
 from app.services.commitment_service import CommitmentService
+from tests import pg
 
 CASES_PATH = Path(__file__).parent / "cases.yaml"
 
@@ -80,12 +80,24 @@ def _frozen_datetime(fixed_now: real_datetime) -> type[real_datetime]:
     return _Frozen
 
 
-def _fresh_service() -> CommitmentService:
-    """A CommitmentService backed by a throwaway in-memory database."""
-    conn = sqlite3.connect(":memory:")
-    conn.row_factory = sqlite3.Row
-    run_migrations(conn)
-    return CommitmentService(CommitmentRepository(conn))
+_eval_conn: Connection | None = None
+
+
+def _fresh_service() -> tuple[CommitmentService, UUID]:
+    """
+    A CommitmentService on an emptied Postgres test database (TEST_DATABASE_URL,
+    see tests/pg.py), plus the id of the one user who owns everything in it.
+
+    The first call rebuilds the schema from the migrations and opens one
+    connection that every case reuses for the rest of the (short, one-off) run.
+    """
+    global _eval_conn
+    if _eval_conn is None:
+        pg.rebuild_schema()
+        _eval_conn = pg.connect()
+    conn = _eval_conn
+    pg.truncate_all(conn)
+    return CommitmentService(CommitmentRepository(conn)), pg.insert_user(conn)
 
 
 def load_cases() -> list[dict[str, Any]]:
@@ -99,7 +111,7 @@ def _parse_fixed_now(case: dict[str, Any]) -> real_datetime:
 
 
 def _run_parse_pipeline(case: dict[str, Any]) -> tuple[Any, str | None]:
-    service = _fresh_service()
+    service, user_id = _fresh_service()
     parser = CommitmentParserService(service)
     fixed_now = _parse_fixed_now(case)
     try:
@@ -107,14 +119,14 @@ def _run_parse_pipeline(case: dict[str, Any]) -> tuple[Any, str | None]:
             "app.services.commitment_parser_service.datetime",
             _frozen_datetime(fixed_now),
         ):
-            result = parser.parse_and_create(uuid4(), case["message"], case.get("timezone"))
+            result = parser.parse_and_create(user_id, case["message"], case.get("timezone"))
         return result, None
     except Exception as e:  # noqa: BLE001 -- eval harness must never crash the batch
         return None, str(e)
 
 
 def _run_chat_pipeline(case: dict[str, Any]) -> tuple[Any, str | None]:
-    service = _fresh_service()
+    service, user_id = _fresh_service()
     chat_service = ChatService(service, CalendarService(MockCalendarProvider()))
     fixed_now = _parse_fixed_now(case)
     try:
@@ -123,7 +135,7 @@ def _run_chat_pipeline(case: dict[str, Any]) -> tuple[Any, str | None]:
             request = ChatRequest(
                 message=case["message"], history=history, timezone=case.get("timezone")
             )
-            result = chat_service.handle(uuid4(), request)
+            result = chat_service.handle(user_id, request)
         return result, None
     except Exception as e:  # noqa: BLE001
         return None, str(e)

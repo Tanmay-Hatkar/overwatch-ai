@@ -3,7 +3,7 @@ test_timed_block_routes.py — Integration tests for timed blocks (ADR-0027):
 duration_minutes + focus through /commitments, /commitments/parse and /chat.
 
 Full stack via the `authed_client` fixture (TestClient -> route -> service
--> repository -> in-memory DB). The LLM is mocked at each service's import
+-> repository -> test Postgres DB). The LLM is mocked at each service's import
 site; nothing else is.
 """
 

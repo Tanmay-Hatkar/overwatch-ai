@@ -1,7 +1,7 @@
 # Engineering Design Document — Hyperfocus
 
 **Status:** Living document (filled out as architecture decisions are made)
-**Last updated:** 2026-12-01
+**Last updated:** 2026-12-17
 
 This document captures HOW Hyperfocus is built — system architecture, data model, layered design, integration patterns, and major engineering decisions.
 
@@ -13,7 +13,7 @@ For individual decisions (WHEN and WHY each choice was made), see [`adr/`](adr/)
 ## 1. System architecture (high level)
 
 ```
-Mobile app (React Native + Expo)  ↔  FastAPI backend  ↔  SQLite
+Mobile app (React Native + Expo)  ↔  FastAPI backend  ↔  Postgres (Supabase, ADR-0038)
    on-device: notifications,              ↓
    ring alarm, widget,             External services:
    focus guard (ADR-0034)
@@ -60,7 +60,7 @@ Services (business logic classes)
     ↓
 Repositories (data access classes)
     ↓
-Database
+Database (Postgres; psycopg 3 + one connection pool, app/database.py)
 ```
 
 **Rules:**
@@ -70,7 +70,38 @@ Database
 
 ## 3. Data model
 
-_To be filled during slice 1._
+### Database (ADR-0038)
+
+Postgres on Supabase in production, any Postgres 15+ locally and in CI.
+Supabase is used only as the database: no Supabase Auth, SDK or REST API.
+
+- **Schema** lives in `backend/migrations/NNN_*.sql`, applied in order on
+  startup by `app/migrations.py`. Each file runs in one transaction, and a
+  session advisory lock serializes runners.
+- **Types:**
+  - ids are `UUID`
+  - instants are `TIMESTAMPTZ`; every connection runs in UTC, so a naive
+    datetime written to one is read as UTC
+  - calendar days are `DATE`
+  - flags are `BOOLEAN`
+  - usage-event properties are `JSONB`
+- **Ownership:** every user-owned table has `user_id UUID NOT NULL` with a
+  foreign key to `users` (`ON DELETE CASCADE`), and every query also filters
+  by it (ADR-0013).
+- **`conversation_turns.seq`** is an identity column that orders chat
+  history (two turns can share a timestamp).
+- **Row level security** is on for every table, with no policies (migration
+  017), so Supabase's public API roles read nothing. The app connects as the
+  owning role, which bypasses it. A new table must enable RLS in the same
+  migration that creates it.
+- **Connections:** `app/database.py` owns one `psycopg_pool.ConnectionPool`
+  (`DATABASE_URL`, `DATABASE_POOL_*`). Routes take a connection per request
+  via `Depends(get_db)`; background work and scripts use
+  `with database.connection()`. Repositories take a connection and own all
+  SQL; they commit their own writes and roll back before re-raising a
+  failed one.
+
+_The rest of this section is to be filled in._
 
 Primary entity: **Commitment**. Schema to be designed.
 
@@ -289,7 +320,9 @@ screen interleaves timed events with blocks on its timeline, styled apart
 
 ## 7. Deployment
 
-Backend on Railway with a SQLite volume (see `DEPLOYMENT.md`). The mobile
+Backend on Railway; the database is Postgres on Supabase, reached through
+Supabase's session pooler as the app's own login role (ADR-0038, see
+`DEPLOYMENT.md`). The mobile
 app is built with Expo (`expo run:android` / EAS) and points at the backend
 via `expo.extra.apiBaseUrl` in `mobile/app.json`.
 
@@ -319,7 +352,10 @@ _To be filled in slice 1 — conventions established with the first feature._
 Targets:
 - ≥80% line coverage on backend
 - Unit tests at function / class level (mock all external dependencies)
-- Integration tests at route level (use an in-memory SQLite fixture)
+- Integration tests at route level, against a real Postgres test database
+  (`TEST_DATABASE_URL`; a `postgres:17` service container in CI). The schema
+  is built once per run from the real migrations and every table is
+  truncated before each test (ADR-0038, `backend/tests/pg.py`)
 - Mobile: Jest + React Native Testing Library; the focus guard's pure
   Kotlin (rules, nudge policy, plan codec) runs as JUnit on a plain JVM via
   `mobile/modules/focus-guard/scripts/test-jvm.sh` (CI job *Focus guard

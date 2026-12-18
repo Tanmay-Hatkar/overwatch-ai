@@ -2,7 +2,7 @@
 test_focus_routes.py — Integration tests for the /focus endpoints (ADR-0029).
 
 Full stack through TestClient -> route -> FocusService -> repositories ->
-in-memory DB. Rule edge cases live in test_focus_rules.py; these check
+test Postgres DB. Rule edge cases live in test_focus_rules.py; these check
 wiring, status codes, auth, and the outcome-only event contract.
 """
 

@@ -19,13 +19,13 @@ Reads take `?timezone=` (IANA) to decide where local days begin;
 missing or unknown falls back to UTC.
 """
 
-import sqlite3
 from datetime import date
 from typing import Annotated
 
+import psycopg
 from fastapi import APIRouter, Depends, Header, HTTPException, status
 
-from app.database import get_db
+from app.database import Connection, get_db
 from app.models.usage import (
     UsageBatchIn,
     UsageDaySummary,
@@ -44,12 +44,12 @@ from app.services.usage_service import DateRangeError, UsageService
 router = APIRouter(prefix="/usage", tags=["usage"])
 
 
-def _build_service(conn: sqlite3.Connection = Depends(get_db)) -> UsageService:
+def _build_service(conn: Connection = Depends(get_db)) -> UsageService:
     """Construct a UsageService for one request."""
     return UsageService(UsageRepository(conn))
 
 
-def _build_users(conn: sqlite3.Connection = Depends(get_db)) -> UserRepository:
+def _build_users(conn: Connection = Depends(get_db)) -> UserRepository:
     """Construct the user lookup for one request."""
     return UserRepository(conn)
 
@@ -96,7 +96,7 @@ def upload_events(
     """Store a batch of usage events for the signed-in user."""
     try:
         return service.ingest(user, payload)
-    except sqlite3.DatabaseError as exc:
+    except psycopg.Error as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Could not store events"
         ) from exc

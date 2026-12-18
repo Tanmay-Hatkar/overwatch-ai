@@ -87,7 +87,7 @@ class UsageService:
             the log is on for this account. When it is off nothing is stored.
 
         Raises:
-            sqlite3.DatabaseError: If the write fails.
+            psycopg.Error: If the write fails.
         """
         if not self.collects_for(user):
             return UsageIngestResponse(accepted=0, duplicates=0, rejected=0, enabled=False)

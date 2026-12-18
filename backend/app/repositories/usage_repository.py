@@ -9,21 +9,23 @@ multi-tenancy boundary as the other repositories (ADR-0013): one account
 can never read another's events.
 """
 
-import json
-import sqlite3
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
+import psycopg
+from psycopg.types.json import Jsonb
+
+from app.database import Connection
 from app.models.usage import UsageEventIn, UsageEventOut
 
 
 class UsageRepository:
     """Data access for usage events (scoped by user_id)."""
 
-    def __init__(self, conn: sqlite3.Connection) -> None:
+    def __init__(self, conn: Connection) -> None:
         """
         Args:
-            conn: An open SQLite connection. Caller owns its lifecycle.
+            conn: An open database connection. Caller owns its lifecycle.
         """
         self._conn = conn
 
@@ -39,37 +41,43 @@ class UsageRepository:
             How many rows were newly inserted.
 
         Raises:
-            sqlite3.DatabaseError: If the write fails (rolled back first).
+            psycopg.Error: If the write fails (rolled back first).
         """
-        received_at = datetime.now(UTC).isoformat()
+        if not events:
+            return 0
+        received_at = datetime.now(UTC)
         rows = [
             (
-                str(uuid4()),
-                str(user_id),
+                uuid4(),
+                user_id,
                 event.id,
                 event.type.value,
-                event.occurred_at.astimezone(UTC).isoformat(),
-                json.dumps(event.properties, separators=(",", ":")),
+                event.occurred_at,
+                Jsonb(event.properties),
                 received_at,
             )
             for event in events
         ]
+        # One multi-row INSERT: a single round trip however big the batch.
+        # RETURNING lists only rows actually inserted (conflicts are skipped).
+        placeholders = ", ".join(["(%s, %s, %s, %s, %s, %s, %s)"] * len(rows))
+        params = [value for row in rows for value in row]
         try:
-            before = self._conn.total_changes
-            self._conn.executemany(
-                """
-                INSERT OR IGNORE INTO usage_events
+            inserted = self._conn.execute(
+                f"""
+                INSERT INTO usage_events
                     (id, user_id, client_event_id, type, occurred_at, properties, received_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                VALUES {placeholders}
+                ON CONFLICT (user_id, client_event_id) DO NOTHING
+                RETURNING id
                 """,
-                rows,
-            )
-            inserted = self._conn.total_changes - before
+                params,
+            ).fetchall()
             self._conn.commit()
-        except sqlite3.DatabaseError:
+        except psycopg.Error:
             self._conn.rollback()
             raise
-        return inserted
+        return len(inserted)
 
     def list_between(
         self, user_id: UUID, start: datetime, end: datetime, limit: int
@@ -89,26 +97,21 @@ class UsageRepository:
         rows = self._conn.execute(
             """
             SELECT * FROM usage_events
-             WHERE user_id = ? AND occurred_at >= ? AND occurred_at < ?
+             WHERE user_id = %s AND occurred_at >= %s AND occurred_at < %s
              ORDER BY occurred_at ASC, client_event_id ASC
-             LIMIT ?
+             LIMIT %s
             """,
-            (
-                str(user_id),
-                start.astimezone(UTC).isoformat(),
-                end.astimezone(UTC).isoformat(),
-                limit,
-            ),
+            (user_id, start, end, limit),
         ).fetchall()
         return [self._row_to_event(r) for r in rows]
 
     @staticmethod
-    def _row_to_event(row: sqlite3.Row) -> UsageEventOut:
+    def _row_to_event(row: dict) -> UsageEventOut:
         """Convert a usage_events row."""
         return UsageEventOut(
             id=row["client_event_id"],
             type=row["type"],
-            occurred_at=datetime.fromisoformat(row["occurred_at"]),
-            received_at=datetime.fromisoformat(row["received_at"]),
-            properties=json.loads(row["properties"]),
+            occurred_at=row["occurred_at"],
+            received_at=row["received_at"],
+            properties=row["properties"],
         )

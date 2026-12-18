@@ -13,12 +13,11 @@ Every route takes `?timezone=` (IANA name): "this week" is the user's
 local Monday-to-Sunday. Missing or unknown falls back to UTC.
 """
 
-import sqlite3
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.database import get_db
+from app.database import Connection, get_db
 from app.models.goal import (
     GoalCreate,
     GoalLogCreate,
@@ -35,7 +34,7 @@ from app.services.timezone_utils import resolve_timezone
 router = APIRouter(prefix="/goals", tags=["goals"])
 
 
-def _build_service(conn: sqlite3.Connection = Depends(get_db)) -> GoalService:
+def _build_service(conn: Connection = Depends(get_db)) -> GoalService:
     """Construct a GoalService for one request."""
     return GoalService(GoalRepository(conn))
 

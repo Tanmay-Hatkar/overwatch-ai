@@ -1,78 +1,141 @@
 """
-database.py — SQLite connection and schema management.
+database.py — Postgres connection pool and schema management.
+
+The database is Postgres (Supabase in production, ADR-0038). This module
+owns the one process-wide connection pool; everything else borrows a
+connection from it:
+
+  - routes:      `conn = Depends(get_db)` — one pooled connection per request
+  - background:  `with connection() as conn:` — the stale-check scheduler,
+                 one-off scripts
 
 Schema lives in the migrations/ folder as numbered SQL files. On startup
 init_db() applies any unapplied migrations (see app.migrations).
 
-For slice 1 we use SQLite for simplicity. Switching to Postgres later
-will mean changing this file (and adapting the migration files) — not
-changes scattered throughout the codebase. That's the value of the
-layered architecture.
+Every connection:
+  - returns rows as dicts (row["column_name"]), the shape repositories read
+  - runs with TimeZone=UTC, so TIMESTAMPTZ values come back as UTC-aware
+    datetimes and a naive datetime written to a TIMESTAMPTZ column is read
+    as UTC (the same "naive = UTC" convention the services use)
+  - has automatic server-side prepared statements turned off
 
-The database file lives at backend/data/overwatch.db. The parent folder
-is created automatically on first connection. The file itself is
-gitignored.
+Connect directly or through Supabase's session pooler, never the
+transaction-mode pooler: migrations hold a session-level advisory lock
+across transactions, so every statement must reach the same server session.
 """
 
-import sqlite3
-from collections.abc import Generator
-from pathlib import Path
+import logging
+from collections.abc import Generator, Iterator
+from contextlib import contextmanager
+
+import psycopg
+from psycopg.rows import dict_row
+from psycopg_pool import ConnectionPool, PoolTimeout
 
 from app.config import settings
 from app.migrations import run_migrations
 
-# Default location: backend/data/overwatch.db (relative to this file).
-# Production override via settings.database_path env var (e.g. Railway
-# volume at /data/overwatch.db) so the DB survives container restarts.
-_DEFAULT_DB_PATH = Path(__file__).parent.parent / "data" / "overwatch.db"
+logger = logging.getLogger(__name__)
+
+# Type alias for repository and route signatures: a dict-row connection.
+Connection = psycopg.Connection[dict]
+
+_pool: ConnectionPool | None = None
 
 
-def _resolve_db_path() -> Path:
-    """Return settings.database_path if set, otherwise the default dev path."""
-    return Path(settings.database_path) if settings.database_path else _DEFAULT_DB_PATH
+class DatabaseNotConfiguredError(RuntimeError):
+    """DATABASE_URL is empty, so there is nothing to connect to."""
 
 
-def get_connection() -> sqlite3.Connection:
+def _configure_connection(conn: psycopg.Connection) -> None:
     """
-    Open a new SQLite connection.
+    Prepare a brand-new pooled connection before its first use.
 
-    Each call returns a NEW connection — appropriate for FastAPI's per-request
-    dependency injection model. Caller is responsible for closing it.
+    Args:
+        conn: The connection the pool just opened.
+    """
+    conn.execute("SET TIME ZONE 'UTC'")
+    conn.commit()
+
+
+def _build_pool(conninfo: str) -> ConnectionPool:
+    """
+    Create and open the connection pool, waiting for its first connection.
+
+    Args:
+        conninfo: A libpq connection string or postgresql:// URL.
 
     Returns:
-        An open sqlite3.Connection with row_factory set to sqlite3.Row
-        (so rows behave like dicts: row["column_name"]).
-    """
-    db_path = _resolve_db_path()
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-    # timeout: if the database is locked, wait up to 15s for it to free up
-    # before raising — the Python-driver-level companion to PRAGMA busy_timeout.
-    #
-    # check_same_thread=False: FastAPI runs sync path operations and their
-    # `yield`-based dependencies via anyio's worker threadpool, which does
-    # not guarantee a get_db() generator's setup and its post-request
-    # conn.close() teardown land on the same OS thread under concurrent
-    # load (e.g. the ~6 parallel requests the frontend fires on page
-    # load). Without this flag, that thread hop raises
-    # "SQLite objects created in a thread can only be used in that same
-    # thread" and 500s the request. Safe here because each connection is
-    # still only ever used sequentially within one logical request/tick —
-    # never concurrently from two threads at once.
-    conn = sqlite3.connect(db_path, timeout=15.0, check_same_thread=False)
-    conn.row_factory = sqlite3.Row
+        An open ConnectionPool.
 
-    # Concurrency hardening. The frontend fires ~6 requests in parallel on
-    # page load, and the reminder scheduler polls in the background — all
-    # against one SQLite file. Without these, colliding connections fail
-    # instantly with "database is locked", causing intermittent load errors
-    # that clear on refresh. With them, reads and a writer run concurrently
-    # and any lock is waited out rather than failing.
-    conn.execute("PRAGMA journal_mode = WAL")  # readers + 1 writer, no mutual block
-    conn.execute("PRAGMA busy_timeout = 15000")  # wait up to 15s for a lock
-    conn.execute("PRAGMA synchronous = NORMAL")  # safe + faster under WAL
-    # Enforce foreign keys (off by default in SQLite for legacy reasons)
-    conn.execute("PRAGMA foreign_keys = ON")
-    return conn
+    Raises:
+        psycopg_pool.PoolTimeout: If no connection could be opened within
+            settings.database_connect_timeout_seconds.
+    """
+    pool = ConnectionPool(
+        conninfo,
+        min_size=settings.database_pool_min_size,
+        max_size=settings.database_pool_max_size,
+        timeout=settings.database_connect_timeout_seconds,
+        kwargs={"row_factory": dict_row, "prepare_threshold": None},
+        configure=_configure_connection,
+        # Supabase's pooler may drop a connection that sat idle; test each one
+        # as it's handed out so a request never gets a dead connection.
+        check=ConnectionPool.check_connection,
+        name="hyperfocus",
+        open=False,
+    )
+    try:
+        pool.open(wait=True, timeout=settings.database_connect_timeout_seconds)
+    except PoolTimeout:
+        pool.close()
+        logger.exception("Could not open a database connection (check DATABASE_URL)")
+        raise
+    return pool
+
+
+def get_pool() -> ConnectionPool:
+    """
+    Return the process-wide connection pool, opening it on first use.
+
+    Returns:
+        The open ConnectionPool.
+
+    Raises:
+        DatabaseNotConfiguredError: If DATABASE_URL is empty.
+        psycopg_pool.PoolTimeout: If the database can't be reached.
+    """
+    global _pool
+    if _pool is None:
+        if not settings.database_url:
+            raise DatabaseNotConfiguredError(
+                "DATABASE_URL is not set; point it at a Postgres database (see .env.example)"
+            )
+        _pool = _build_pool(settings.database_url)
+    return _pool
+
+
+def close_pool() -> None:
+    """Close the pool and every connection in it. Safe to call when it was never opened."""
+    global _pool
+    if _pool is not None:
+        _pool.close()
+        _pool = None
+
+
+@contextmanager
+def connection() -> Iterator[Connection]:
+    """
+    Borrow a pooled connection for background work or a script.
+
+    On a clean exit any open transaction is committed; on an exception it
+    is rolled back. Either way the connection goes back to the pool.
+
+    Yields:
+        An open connection.
+    """
+    with get_pool().connection() as conn:
+        yield conn
 
 
 def init_db() -> None:
@@ -83,29 +146,22 @@ def init_db() -> None:
     lives in the schema_migrations table.
 
     Raises:
-        sqlite3.DatabaseError: If a migration fails. The database stays
-            in its prior state because each migration runs in a
-            transaction.
+        psycopg.Error: If a migration fails. The database stays in its prior
+            state because each migration runs in its own transaction.
     """
-    conn = get_connection()
-    try:
+    with connection() as conn:
         run_migrations(conn)
-    finally:
-        conn.close()
 
 
-def get_db() -> Generator[sqlite3.Connection, None, None]:
+def get_db() -> Generator[Connection, None, None]:
     """
-    FastAPI dependency that yields a database connection per request.
+    FastAPI dependency that yields a pooled database connection per request.
 
-    Use in routes via `conn = Depends(get_db)`. The connection is
-    automatically closed when the request completes.
+    Use in routes via `conn = Depends(get_db)`. The connection returns to
+    the pool when the request completes.
 
     Yields:
-        An open sqlite3.Connection for the lifetime of one request.
+        An open connection for the lifetime of one request.
     """
-    conn = get_connection()
-    try:
+    with connection() as conn:
         yield conn
-    finally:
-        conn.close()

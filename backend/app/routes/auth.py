@@ -19,14 +19,13 @@ and is imported by other routes for auth-gating.
 """
 
 import logging
-import sqlite3
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from fastapi.responses import RedirectResponse
 
 from app.config import is_email_allowed, settings
-from app.database import get_db
+from app.database import Connection, get_db
 from app.models.user import UserResponse
 from app.repositories.user_repository import UserRepository
 from app.services import google_oauth_service
@@ -46,7 +45,7 @@ _STATE_COOKIE_MAX_AGE_SECONDS = 600  # 10 minutes
 _NATIVE_REDIRECT_SCHEME = "hyperfocus"
 
 
-def _build_repo(conn: sqlite3.Connection = Depends(get_db)) -> UserRepository:
+def _build_repo(conn: Connection = Depends(get_db)) -> UserRepository:
     """FastAPI dependency that wires a UserRepository to the request's DB connection."""
     return UserRepository(conn)
 

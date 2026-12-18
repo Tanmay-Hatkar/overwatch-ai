@@ -10,6 +10,9 @@ no FK constraint, so a bare UUID works without creating a user row.
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
+import pytest
+
+from app.database import Connection
 from app.models.commitment import (
     CommitmentCreate,
     CommitmentStatus,
@@ -17,8 +20,15 @@ from app.models.commitment import (
     Recurrence,
 )
 from app.services.commitment_service import CommitmentService
+from tests import pg
 
 UID = uuid4()  # stands in for the signed-in user across these tests
+
+
+@pytest.fixture(autouse=True)
+def _uid_user(db_connection: Connection) -> None:
+    """UID owns this module's rows; the schema requires that user to exist."""
+    pg.insert_user(db_connection, UID)
 
 
 # ---------------------------------------------------------------------------

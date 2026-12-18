@@ -15,12 +15,11 @@ POST /focus/events accepts the outcome and nothing else. Detection of
 distracting apps and sites stays on the device.
 """
 
-import sqlite3
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.database import get_db
+from app.database import Connection, get_db
 from app.models.focus import (
     DistractionTargetCreate,
     DistractionTargetResponse,
@@ -38,7 +37,7 @@ from app.services.timezone_utils import resolve_timezone
 router = APIRouter(prefix="/focus", tags=["focus"])
 
 
-def _build_service(conn: sqlite3.Connection = Depends(get_db)) -> FocusService:
+def _build_service(conn: Connection = Depends(get_db)) -> FocusService:
     """Construct a FocusService for one request."""
     return FocusService(FocusRepository(conn), CommitmentRepository(conn))
 

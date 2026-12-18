@@ -13,13 +13,23 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 from uuid import uuid4
 
+import pytest
+
+from app.database import Connection
 from app.models.commitment import CommitmentCreate, CommitmentStatus, CommitmentUpdate
 from app.services.commitment_service import CommitmentService
 from app.services.reminder_phrase_backfill_service import ReminderPhraseBackfillService
+from tests import pg
 
 LLM_PATCH_TARGET = "app.services.reminder_phrase_backfill_service.call_llm"
 
 UID = uuid4()
+
+
+@pytest.fixture(autouse=True)
+def _uid_user(db_connection: Connection) -> None:
+    """UID owns this module's rows; the schema requires that user to exist."""
+    pg.insert_user(db_connection, UID)
 
 
 def test_backfills_only_commitments_missing_reminder_phrase(service: CommitmentService) -> None:

@@ -104,7 +104,7 @@ Full details in [`CONTRIBUTING.md`](CONTRIBUTING.md).
 - **Language:** Python 3.12 (backend), JavaScript + Kotlin native modules (mobile)
 - **Backend:** FastAPI + uvicorn
 - **Client:** React Native + Expo (`mobile/`) — the only client (ADR-0024)
-- **Database:** SQLite (Railway volume in production, local file in dev)
+- **Database:** Postgres — Supabase in production, any local Postgres in dev and tests (ADR-0038)
 - **LLM providers:** OpenAI (primary), Groq (fallback), Ollama (local fallback)
 - **External APIs:** Google Calendar (read-only, connected from the app; ADR-0031)
 - **Testing:** pytest + pytest-mock (backend), Jest + React Native Testing Library (mobile)

@@ -398,6 +398,26 @@ def test_locking_in_the_same_plan_twice_saves_each_block_once(
     assert sorted(c.text for c in service.list(UID)) == ["Gym", "Renew passport", "Write"]
 
 
+def test_retrying_a_running_block_minutes_later_saves_it_once(
+    planner: DayPlanService, service: CommitmentService
+) -> None:
+    """A block clipped to now on the first lock-in still matches a retry in a later minute."""
+    now = datetime.now(UTC)
+    blocks = [PlanBlock(text="Write", start=now - timedelta(minutes=30), duration_minutes=90)]
+    planner.lock_in(UID, blocks, TZ)
+
+    class _FiveMinutesLater(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime.now(tz) + timedelta(minutes=5)
+
+    with patch("app.services.day_plan_service.datetime", _FiveMinutesLater):
+        retry = planner.lock_in(UID, blocks, TZ)
+
+    assert (retry.created, retry.skipped) == ([], 1)
+    assert [c.text for c in service.list(UID)] == ["Write"]
+
+
 def test_lock_in_keeps_a_same_named_block_at_another_time(
     planner: DayPlanService, service: CommitmentService
 ) -> None:

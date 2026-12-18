@@ -528,17 +528,24 @@ function markPlan(history, turnId, planState) {
 async function undoChanges(undo) {
   const deletes = undo.id ? [undo.id] : undo.ids ?? []
   for (const id of deletes) {
-    try {
-      await deleteCommitment(id)
-    } catch (err) {
-      if (err.status !== 404) throw err
-      continue
+    if (await undoStep(() => deleteCommitment(id))) {
+      track('plan_deleted', { commitment_id: id, source: 'chat_undo' })
     }
-    track('plan_deleted', { commitment_id: id, source: 'chat_undo' })
   }
   for (const id of undo.unschedule ?? []) {
-    await updateCommitment(id, { due_at: null })
-    track('plan_changed', { commitment_id: id, source: 'chat_undo', timed: false })
+    if (await undoStep(() => updateCommitment(id, { due_at: null }))) {
+      track('plan_changed', { commitment_id: id, source: 'chat_undo', timed: false })
+    }
+  }
+}
+
+async function undoStep(request) {
+  try {
+    await request()
+    return true
+  } catch (err) {
+    if (err.status !== 404) throw err
+    return false
   }
 }
 

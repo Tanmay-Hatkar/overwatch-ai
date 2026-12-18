@@ -55,8 +55,9 @@ work as speech while the plan itself is shown on screen.
    instead of duplicating it. Breaks and fixed items are never saved. A
    block already over is skipped; one already running is saved from now.
    A lock-in is one transaction — a failure partway saves nothing — and a
-   new task matching one of the user's commitments on text and start is
-   skipped, so a retried lock-in never saves a block twice.
+   new task is skipped when an open commitment with the same text already
+   starts inside the block's planned window, so a retried lock-in never
+   saves a block twice (even a running block clipped to a different now).
    The button's lock-in is written to the conversation as "Lock it in" plus
    the reply, so the history reads the same either way.
 5. **Receipt and Undo cover the whole plan.** The lock-in's receipt says

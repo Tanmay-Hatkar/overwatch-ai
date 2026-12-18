@@ -232,11 +232,13 @@ class DayPlanService:
 
         All blocks are saved in one transaction: if any save fails, none
         is kept. A block already over is skipped; one already running is
-        saved from now to its end. A new task whose text and start match a
-        commitment the user already has is skipped, so locking in the same
-        plan twice saves nothing twice. A block naming an existing
-        commitment gives it a time only if it is still open and
-        unscheduled; otherwise it is skipped rather than duplicated.
+        saved from now to its end. A new task is skipped when an open
+        commitment with the same text already starts inside the block's
+        planned window, so locking in the same plan twice (even minutes
+        later, after a running block was clipped to now) saves nothing
+        twice. A block naming an existing commitment gives it a time only
+        if it is still open and unscheduled; otherwise it is skipped rather
+        than duplicated.
 
         Args:
             user_id: The signed-in user.
@@ -250,12 +252,18 @@ class DayPlanService:
         now = datetime.now(UTC).replace(second=0, microsecond=0)
         result = PlanLockResult(reply="")
         with self._commitments.atomic():
-            saved_slots = {(c.text, c.due_at) for c in self._commitments.list(user_id)}
+            saved_slots = [
+                (c.text, c.due_at)
+                for c in self._commitments.list(user_id, status=CommitmentStatus.OPEN)
+                if c.due_at is not None
+            ]
             for block in blocks:
                 if block.kind != "task" or not block.duration_minutes:
                     continue
                 start, minutes = self._clip_to_now(block, now)
-                is_duplicate = block.commitment_id is None and (block.text, start) in saved_slots
+                is_duplicate = block.commitment_id is None and self._already_saved(
+                    block, saved_slots
+                )
                 if minutes is None or is_duplicate:
                     result.skipped += 1
                     continue
@@ -263,13 +271,23 @@ class DayPlanService:
                 if saved is None:
                     result.skipped += 1
                     continue
-                saved_slots.add((saved.text, saved.due_at))
+                saved_slots.append((saved.text, saved.due_at))
                 if block.commitment_id is not None:
                     result.scheduled.append(saved)
                 else:
                     result.created.append(saved)
         result.reply = self._lock_reply(result, user_tz)
         return result
+
+    @staticmethod
+    def _already_saved(block: PlanBlock, saved_slots: list[tuple[str, datetime | None]]) -> bool:
+        """True if an open commitment with the block's text starts inside its planned window."""
+        assert block.duration_minutes is not None
+        end = block.start + timedelta(minutes=block.duration_minutes)
+        return any(
+            text == block.text and due_at is not None and block.start <= due_at < end
+            for text, due_at in saved_slots
+        )
 
     @staticmethod
     def _clip_to_now(block: PlanBlock, now: datetime) -> tuple[datetime, int | None]:

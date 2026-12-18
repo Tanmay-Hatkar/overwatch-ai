@@ -36,6 +36,8 @@ describe('ChatScreen — usage log', () => {
       intent: 'add_commitment',
       reply_ms: expect.any(Number),
       ok: true,
+      via: 'typed',
+      read_aloud: false,
     })
     expect(logged.plan_created).toEqual({
       commitment_id: 'c1',

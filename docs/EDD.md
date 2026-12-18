@@ -49,6 +49,16 @@ family name. The shared pieces (button, icon button, header with the account
 avatar, bottom sheet, segmented control, progress ring, swipe-to-complete
 row, empty state) live in `mobile/src/components/` (ADR-0033).
 
+Chat can be spoken to and read aloud with the phone's own speech services
+(ADR-0039; Android's recognizer may send audio to Google, nothing goes to
+the Hyperfocus backend): the
+composer's mic uses the system speech recognizer (`expo-speech-recognition`,
+wrapped by `mobile/src/lib/useVoiceInput.js`) and sends the transcript as an
+ordinary chat message; replies to spoken messages are read with the system
+TTS engine (`expo-speech`, `mobile/src/lib/speech.js`) while the header's
+speaker toggle is on (`lib/voicePrefs.js`), then the mic listens again.
+Nothing about voice reaches the backend except the message text itself.
+
 ## 2. Layered architecture
 
 ```
@@ -217,7 +227,8 @@ a daily/weekly review. Our backend only; no third-party analytics.
 - Event types (`UsageEventType` in `models/usage.py`): `app_opened`,
   `app_backgrounded`, `screen_viewed`, `block_started|ended|completed|moved|
   skipped|edited`, `distraction_detected`, `nudge_shown`, `nudge_response`,
-  `plan_created|changed|deleted`, `chat_message_sent`, `reminder_delivered`,
+  `plan_created|changed|deleted`, `chat_message_sent` (with `via`
+  typed|voice|chip and `read_aloud`, ADR-0039), `reminder_delivered`,
   `reminder_response`, `onboarding_step`, `permission_result`,
   `client_error`, `api_error`, `native_error`.
 - Properties are short scalars; keys that would carry chat or plan text are

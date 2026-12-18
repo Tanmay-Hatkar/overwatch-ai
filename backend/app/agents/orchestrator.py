@@ -25,12 +25,13 @@ logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Provider implementations
-# Each takes (system_prompt, user_prompt, temperature) and returns the reply.
+# Each takes (system_prompt, user_prompt, temperature, max_tokens) and
+# returns the reply.
 # Each raises on failure (HTTP error, timeout, malformed response).
 # ---------------------------------------------------------------------------
 
 
-def _call_openai(system_prompt: str, user_prompt: str, temperature: float) -> str:
+def _call_openai(system_prompt: str, user_prompt: str, temperature: float, max_tokens: int) -> str:
     """Call OpenAI chat completions API."""
     response = requests.post(
         "https://api.openai.com/v1/chat/completions",
@@ -45,7 +46,7 @@ def _call_openai(system_prompt: str, user_prompt: str, temperature: float) -> st
                 {"role": "user", "content": user_prompt},
             ],
             "temperature": temperature,
-            "max_tokens": settings.llm_max_tokens,
+            "max_tokens": max_tokens,
         },
         timeout=30,
     )
@@ -59,7 +60,9 @@ def _is_groq_reasoning_model(model: str) -> bool:
     return any(model.startswith(p) for p in prefixes)
 
 
-def _groq_body(system_prompt: str, user_prompt: str, temperature: float) -> dict:
+def _groq_body(
+    system_prompt: str, user_prompt: str, temperature: float, max_tokens: int | None = None
+) -> dict:
     """
     Build the Groq request body.
 
@@ -75,14 +78,14 @@ def _groq_body(system_prompt: str, user_prompt: str, temperature: float) -> dict
             {"role": "user", "content": user_prompt},
         ],
         "temperature": temperature,
-        "max_tokens": settings.llm_max_tokens,
+        "max_tokens": max_tokens or settings.llm_max_tokens,
     }
     if settings.groq_reasoning_effort and _is_groq_reasoning_model(settings.groq_model):
         body["reasoning_effort"] = settings.groq_reasoning_effort
     return body
 
 
-def _call_groq(system_prompt: str, user_prompt: str, temperature: float) -> str:
+def _call_groq(system_prompt: str, user_prompt: str, temperature: float, max_tokens: int) -> str:
     """Call Groq API. Same request/response shape as OpenAI."""
     response = requests.post(
         "https://api.groq.com/openai/v1/chat/completions",
@@ -90,14 +93,14 @@ def _call_groq(system_prompt: str, user_prompt: str, temperature: float) -> str:
             "Authorization": f"Bearer {settings.groq_api_key}",
             "Content-Type": "application/json",
         },
-        json=_groq_body(system_prompt, user_prompt, temperature),
+        json=_groq_body(system_prompt, user_prompt, temperature, max_tokens),
         timeout=30,
     )
     response.raise_for_status()
     return response.json()["choices"][0]["message"]["content"].strip()
 
 
-def _call_ollama(system_prompt: str, user_prompt: str, temperature: float) -> str:
+def _call_ollama(system_prompt: str, user_prompt: str, temperature: float, max_tokens: int) -> str:
     """Call local Ollama instance. Different response shape than OpenAI."""
     response = requests.post(
         f"{settings.ollama_base_url}/api/chat",
@@ -110,7 +113,7 @@ def _call_ollama(system_prompt: str, user_prompt: str, temperature: float) -> st
             "stream": False,
             "options": {
                 "temperature": temperature,
-                "num_predict": settings.llm_max_tokens,
+                "num_predict": max_tokens,
             },
         },
         timeout=60,  # Ollama is slower than cloud providers
@@ -139,6 +142,7 @@ def call_llm(
     system_prompt: str,
     user_prompt: str,
     temperature: float | None = None,
+    max_tokens: int | None = None,
 ) -> str | None:
     """
     Call an LLM via the provider fallback chain.
@@ -153,6 +157,8 @@ def call_llm(
         temperature: Sampling temperature. Pass 0.0 for deterministic
             structured output (JSON parsing, classification). Defaults to
             settings.llm_temperature (0.7) for creative tasks.
+        max_tokens: Output token budget. Defaults to settings.llm_max_tokens;
+            pass more for long structured output (a whole day plan).
 
     Returns:
         The first successful, non-empty LLM reply (stripped), or None if
@@ -160,13 +166,15 @@ def call_llm(
     """
     if temperature is None:
         temperature = settings.llm_temperature
+    if max_tokens is None:
+        max_tokens = settings.llm_max_tokens
 
     for provider in _PROVIDERS:
         if not provider["enabled"]():
             logger.debug(f"LLM provider {provider['name']} skipped (not configured)")
             continue
         try:
-            reply = provider["fn"](system_prompt, user_prompt, temperature)
+            reply = provider["fn"](system_prompt, user_prompt, temperature, max_tokens)
             if not reply:
                 # e.g. a reasoning model that ran out of tokens before
                 # answering. An empty string isn't an answer; try the next.

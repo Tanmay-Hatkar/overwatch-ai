@@ -228,7 +228,8 @@ a daily/weekly review. Our backend only; no third-party analytics.
   `app_backgrounded`, `screen_viewed`, `block_started|ended|completed|moved|
   skipped|edited`, `distraction_detected`, `nudge_shown`, `nudge_response`,
   `plan_created|changed|deleted`, `chat_message_sent` (with `via`
-  typed|voice|chip and `read_aloud`, ADR-0039), `reminder_delivered`,
+  typed|voice|chip and `read_aloud`, ADR-0039),
+  `day_plan_proposed|confirmed` (ADR-0039), `reminder_delivered`,
   `reminder_response`, `onboarding_step`, `permission_result`,
   `client_error`, `api_error`, `native_error`.
 - Properties are short scalars; keys that would carry chat or plan text are
@@ -247,6 +248,36 @@ a daily/weekly review. Our backend only; no third-party analytics.
 - `backend/scripts/usage_summary.py` prints a day (or `--days 7`) from a
   laptop; `--json` and `--raw` for the full data.
 
+### Day planner (ADR-0039)
+
+Chat can plan the rest of today. Nothing new is stored: a plan is a
+proposal until it is locked in, and then it is ordinary commitments.
+
+- The intent call (`prompts/chat.py`) classifies `plan_day` (plan today, a
+  brain-dump of today's tasks, or a change to the pending plan) and
+  `confirm_plan` (accept it). For `plan_day`, `DayPlanService.propose` makes
+  a dedicated call (`prompts/day_plan.py`, `DAY_PLAN_MAX_TOKENS` budget via
+  `call_llm(max_tokens=...)`) that returns task and break blocks and a
+  spoken-friendly reply.
+- `PlanBlock` (`models/day_plan.py`): `text, start (aware), duration_minutes,
+  kind (task|break|fixed), focus, commitment_id, reminder_phrase`. The
+  server adds the `fixed` blocks itself (calendar events of the local day,
+  open timed commitments today, both only if not over) and drops any LLM
+  block before now (rounded up to 5 minutes) or off today.
+- The client keeps the latest proposal on its chat turn and sends it back as
+  `ChatRequest.pending_plan`; `ChatResponse.plan` carries a proposal and
+  `ChatResponse.locked_in` what a chat `confirm_plan` saved.
+- `DayPlanService.lock_in` saves each task block through `CommitmentService`
+  (a new commitment, or a time for the existing unscheduled one-off todo
+  named by `commitment_id`); breaks and fixed blocks are never saved, a block
+  already over is skipped, one running is saved from now. `PlanLockResult`
+  lists `created` and `scheduled`; Undo deletes the first and clears
+  `due_at` on the second.
+- Layers: `DayPlanService` (commitments + calendar) → `ChatService`
+  (intents, conversation) → `routes/chat.py`. Mobile: `lib/dayPlan.js`
+  (pure), `components/PlanCard.js`, `ChatScreen` (pending plan, lock-in,
+  receipt in `lib/chatReceipts.js`).
+
 ## 4. API design
 
 _To be filled during slice 1 (Todos), then expanded per slice._
@@ -257,6 +288,15 @@ Conventions:
 - Standard HTTP status codes (200/201/204/400/404/409/503)
 - JSON request/response bodies via Pydantic models
 - Versioning: prefix `/v1/` once the first external user appears (not before)
+
+Chat (ADR-0008, day planner ADR-0039):
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/chat` | `{message, history, timezone, pending_plan?}` → `{reply, intent, commitment, goal, plan, locked_in, clarify_kind, clarify_options}` |
+| POST | `/chat/plan/lock` | `{blocks, timezone}` → `{reply, created, scheduled, skipped}`; saves the plan's task blocks, no LLM call |
+| GET | `/chat/history` | recent conversation turns |
+| DELETE | `/chat/history` | clear the conversation |
 
 Goals (ADR-0026), all taking `?timezone=<IANA name>`:
 

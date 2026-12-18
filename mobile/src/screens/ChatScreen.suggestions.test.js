@@ -18,13 +18,13 @@ import { navigation } from './chatScreenTestUtils'
 describe('ChatScreen — suggestion chips', () => {
   it('types the starter in and leaves sending to the user', async () => {
     const screen = await render(<ChatScreen navigation={navigation} />)
-    await waitFor(() => screen.getByLabelText('Type: Plan my evening'))
+    await waitFor(() => screen.getByLabelText('Type: Plan my day'))
 
     await act(async () => {
-      fireEvent.press(screen.getByLabelText('Type: Plan my evening'))
+      fireEvent.press(screen.getByLabelText('Type: Plan my day'))
     })
 
-    expect(screen.getByPlaceholderText('Talk to Hyperfocus…').props.value).toBe('Plan my evening')
+    expect(screen.getByPlaceholderText('Talk to Hyperfocus…').props.value).toBe('Plan my day')
     expect(sendChatMessage).not.toHaveBeenCalled()
     // The chips step aside once there's something in the composer.
     expect(screen.queryByLabelText("Type: What's next?")).toBeNull()

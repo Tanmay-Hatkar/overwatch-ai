@@ -159,11 +159,13 @@ def _blocks(events: list[UsageEventOut]) -> BlockSummary:
 
 
 def _plans(events: list[UsageEventOut]) -> PlanSummary:
-    """Plans created and changed, by source."""
+    """Plans created and changed, by source, and day plans proposed/locked in."""
     return PlanSummary(
         created=_prop_counts(_of(events, T.PLAN_CREATED), "source", "unknown"),
         changed=_prop_counts(_of(events, T.PLAN_CHANGED), "source", "unknown"),
         deleted=len(_of(events, T.PLAN_DELETED)),
+        day_plans_proposed=len(_of(events, T.DAY_PLAN_PROPOSED)),
+        day_plans_confirmed=len(_of(events, T.DAY_PLAN_CONFIRMED)),
     )
 
 

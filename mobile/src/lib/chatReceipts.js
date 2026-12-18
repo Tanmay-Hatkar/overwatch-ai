@@ -1,10 +1,13 @@
 /**
  * chatReceipts.js — what a chat reply changed, as a small "receipt" under
  * the reply (ADR-0033, Stitch "receipts" chat): an added or updated todo,
- * a new weekly goal, or progress logged on one.
+ * a new weekly goal, progress logged on one, or a day plan locked in
+ * (ADR-0039).
  *
  * Undo is offered only where the app can take the change back exactly:
- * deleting a todo chat just added (by its id). An update to a todo can't be
+ * deleting a todo chat just added (by its id), and for a locked-in day plan,
+ * deleting the blocks it created and clearing the time it gave existing
+ * todos (which had none before, so clearing due_at puts them back). An update to a todo can't be
  * reversed (the old values aren't returned), a new weekly goal may have
  * re-targeted an existing goal, and undoing a goal log removes the week's
  * latest log for that goal, which may not be the one chat wrote, so none of
@@ -21,11 +24,13 @@ import { clockTime, isSameDay } from './today'
  *
  * Returns:
  *   { kind, icon, title, detail, undo, progress } or null, where `undo` is
- *   { id } of the todo to delete, or null, and `progress` (for
+ *   { id } of the todo to delete, { ids, unschedule } for a day plan (todos
+ *   to delete, todos to clear the time of), or null, and `progress` (for
  *   goals) is 0..1 with `done`/`target` for the ring.
  */
 export function receiptFor(result, now = new Date()) {
-  const { intent, commitment, goal } = result ?? {}
+  const { intent, commitment, goal, locked_in: lockedIn } = result ?? {}
+  if (intent === 'confirm_plan' && lockedIn) return planReceipt(lockedIn, now)
   if (intent === 'add_commitment' && commitment) {
     return {
       kind: 'added',
@@ -67,8 +72,32 @@ export function receiptFor(result, now = new Date()) {
 }
 
 /**
- * Carry this session's receipts (and their Undo state) onto a freshly
- * loaded history, whose server turns have no receipt data. Every local
+ * The receipt for a locked-in day plan: how many blocks, the day's span,
+ * and an Undo that takes all of them back. Null when nothing was saved.
+ */
+export function planReceipt(lockedIn, now = new Date()) {
+  const created = lockedIn?.created ?? []
+  const scheduled = lockedIn?.scheduled ?? []
+  const saved = [...created, ...scheduled].filter((c) => c?.due_at)
+  if (!saved.length) return null
+  saved.sort((a, b) => Date.parse(a.due_at) - Date.parse(b.due_at))
+  const first = saved[0]
+  const last = saved[saved.length - 1]
+  const end = new Date(Date.parse(last.due_at) + (last.duration_minutes || 0) * 60000)
+  const day = isSameDay(new Date(first.due_at), now) ? '' : `${new Date(first.due_at).toLocaleDateString([], { weekday: 'short' })} `
+  return {
+    kind: 'planned',
+    icon: 'calendar',
+    title: `Locked in: ${saved.length} block${saved.length === 1 ? '' : 's'}`,
+    detail: `${day}${clockTime(new Date(first.due_at))} – ${clockTime(end)}`,
+    undo: { ids: created.map((c) => c.id), unschedule: scheduled.map((c) => c.id) },
+  }
+}
+
+/**
+ * Carry this session's receipts (and their Undo state), and day plans (and
+ * whether they were locked in), onto a freshly loaded history, whose server
+ * turns have neither. Every local
  * assistant turn is matched to a server assistant turn with the same
  * content, newest first, so a reply repeated earlier in the history (or
  * a turn the server added since) can't take another reply's receipt.
@@ -79,8 +108,8 @@ export function receiptFor(result, now = new Date()) {
  *   localTurns: the turns shown before the reload, oldest first.
  *
  * Returns:
- *   serverTurns, with matched assistant turns given the local id and
- *   receipt.
+ *   serverTurns, with matched assistant turns given the local id,
+ *   receipt and plan.
  */
 export function mergeReceipts(serverTurns, localTurns) {
   const merged = [...serverTurns]
@@ -91,7 +120,12 @@ export function mergeReceipts(serverTurns, localTurns) {
     let at = cursor - 1
     while (at >= 0 && !(merged[at].role === 'assistant' && merged[at].content === local.content)) at -= 1
     if (at === -1) continue
-    merged[at] = { ...merged[at], id: local.id, ...(local.receipt ? { receipt: local.receipt } : {}) }
+    merged[at] = {
+      ...merged[at],
+      id: local.id,
+      ...(local.receipt ? { receipt: local.receipt } : {}),
+      ...(local.plan ? { plan: local.plan, planState: local.planState } : {}),
+    }
     cursor = at
   }
   return merged

@@ -13,6 +13,11 @@ today's events as context. It answers from that data, never inventing.
 
 For general, the LLM just chats. No DB writes.
 
+For plan_day (ADR-0039), DayPlanService makes a second, dedicated LLM call
+that lays out the rest of today; the plan goes back to the client unsaved.
+confirm_plan (or POST /chat/plan/lock) saves the plan the client sent back
+as pending_plan, through DayPlanService.lock_in.
+
 For add_goal / log_goal (ADR-0026), the LLM works from a "Weekly goals"
 context block and the service creates/re-targets a goal or logs progress
 through GoalService. When the action can't be applied (no goal service,
@@ -53,6 +58,7 @@ from app.models.commitment import (
     CommitmentUpdate,
     Recurrence,
 )
+from app.models.day_plan import PlanBlock, PlanLockRequest, PlanLockResult
 from app.models.goal import GoalCreate, GoalResponse, GoalUpdate
 from app.models.stale_check import _StaleCheckReplyResult
 from app.prompts.chat import SYSTEM_PROMPT, USER_TEMPLATE
@@ -65,11 +71,18 @@ from app.prompts.stale_check_reply import (
 from app.repositories.conversation_repository import ConversationRepository
 from app.services.calendar_service import CalendarService
 from app.services.commitment_service import CommitmentService
+from app.services.day_plan_service import DayPlanError, DayPlanService
 from app.services.goal_service import GoalService
 from app.services.timed_block_fields import parse_duration_minutes, parse_focus
 from app.services.timezone_utils import resolve_timezone, to_user_date
 
 logger = logging.getLogger(__name__)
+
+# The user turn recorded when the plan card's button locks a plan in, so the
+# conversation reads the same as saying it.
+LOCK_IN_MESSAGE = "Lock it in"
+NO_PENDING_PLAN_REPLY = "There's no plan waiting to lock in. Want me to plan your day?"
+NO_PLANNER_REPLY = "I can't plan your day right now. Try again in a moment."
 
 _DAY_NAMES = [
     "Monday",
@@ -100,6 +113,7 @@ class ChatService:
         calendar_service: CalendarService | None = None,
         conversation_repo: ConversationRepository | None = None,
         goal_service: GoalService | None = None,
+        day_plan_service: DayPlanService | None = None,
     ) -> None:
         self._service = commitment_service
         self._calendar = calendar_service
@@ -111,6 +125,9 @@ class ChatService:
         # and actions only when wired; without it goal intents degrade to
         # an honest "couldn't do that" reply.
         self._goals = goal_service
+        # Optional like the others: without it plan intents get an honest
+        # "can't plan right now" reply (ADR-0039).
+        self._planner = day_plan_service
 
     def handle(self, user_id: UUID, request: ChatRequest) -> ChatResponse:
         """Process one chat message end-to-end, scoped to user_id."""
@@ -164,6 +181,8 @@ class ChatService:
             if goal is None:
                 result.reply = self._goal_fallback_reply(result.intent)
 
+        plan, locked_in = self._apply_plan_intent(user_id, request, result, history, now_local)
+
         # Persist this exchange so it's part of future context.
         if self._conversation is not None:
             self._conversation.append(user_id, "user", request.message)
@@ -174,13 +193,98 @@ class ChatService:
             intent=result.intent,
             commitment=commitment,
             goal=goal,
+            plan=plan,
+            locked_in=locked_in,
             clarify_kind=result.clarify_kind if result.intent == "clarify" else None,
             clarify_options=result.clarify_options if result.intent == "clarify" else None,
         )
 
+    def lock_plan(self, user_id: UUID, request: PlanLockRequest) -> PlanLockResult:
+        """
+        Lock in a proposed day plan from the plan card's button (ADR-0039).
+
+        Saves the task blocks through DayPlanService and records the
+        exchange in the conversation, as if the user had said "Lock it in".
+
+        Args:
+            user_id: The signed-in user.
+            request: The proposal as the client holds it, and its timezone.
+
+        Returns:
+            What was saved, with a spoken-friendly reply.
+
+        Raises:
+            ChatError: If no planner is wired.
+        """
+        if self._planner is None:
+            raise ChatError("day planner not configured")
+        result = self._planner.lock_in(user_id, request.blocks, resolve_timezone(request.timezone))
+        if self._conversation is not None:
+            self._conversation.append(user_id, "user", LOCK_IN_MESSAGE)
+            self._conversation.append(user_id, "assistant", result.reply)
+        return result
+
     # ------------------------------------------------------------------
     # Internal helpers
     # ------------------------------------------------------------------
+
+    def _apply_plan_intent(
+        self,
+        user_id: UUID,
+        request: ChatRequest,
+        result: _ChatIntentResult,
+        history: list[ChatTurn],
+        now_local: datetime,
+    ) -> tuple[list[PlanBlock] | None, PlanLockResult | None]:
+        """
+        Propose or lock in a day plan for a plan_day / confirm_plan turn.
+
+        Replaces result.reply with the planner's (or an honest fallback),
+        and downgrades the intent to 'general' when nothing could be done.
+
+        Returns:
+            (plan, locked_in): the proposal for plan_day (None when the
+            planner proposed nothing), and what was saved for confirm_plan.
+
+        Raises:
+            ChatError: If the planning LLM call fails.
+        """
+        if result.intent not in ("plan_day", "confirm_plan"):
+            return None, None
+        if self._planner is None:
+            logger.warning("%s intent but no DayPlanService wired", result.intent)
+            result.intent, result.reply = "general", NO_PLANNER_REPLY
+            return None, None
+        if result.intent == "confirm_plan":
+            if not request.pending_plan:
+                result.intent, result.reply = "general", NO_PENDING_PLAN_REPLY
+                return None, None
+            user_tz = now_local.tzinfo
+            assert isinstance(user_tz, ZoneInfo)
+            locked = self._planner.lock_in(user_id, request.pending_plan, user_tz)
+            result.reply = locked.reply
+            return None, locked
+        try:
+            reply, blocks = self._planner.propose(
+                user_id, request.message, history, request.pending_plan, now_local
+            )
+        except DayPlanError as e:
+            raise ChatError(str(e)) from e
+        result.reply = reply or result.reply
+        proposed = any(b.kind != "fixed" for b in blocks)
+        return (blocks if proposed else None), None
+
+    @staticmethod
+    def _format_pending_plan(plan: list[PlanBlock] | None, user_tz: ZoneInfo) -> str:
+        """The plan awaiting confirmation, for the intent call's context."""
+        proposed = sorted((b for b in plan or [] if b.kind != "fixed"), key=lambda b: b.start)
+        if not proposed:
+            return "  (none)"
+        return "\n".join(
+            f"  - {b.start.astimezone(user_tz).strftime('%H:%M')} {b.text}"
+            + (" (break)" if b.kind == "break" else "")
+            for b in proposed
+        )
 
     def _build_user_prompt(
         self,
@@ -260,6 +364,7 @@ class ChatService:
             overdue_list=overdue_list,
             editable_list=editable_list,
             goals_list=self._format_goals(user_id, user_tz),
+            pending_plan=self._format_pending_plan(request.pending_plan, user_tz),
             events_count=events_count,
             events_list=events_list,
             conversation=conversation,

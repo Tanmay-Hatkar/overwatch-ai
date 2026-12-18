@@ -3,7 +3,7 @@
  * can be undone.
  */
 import { describe, it, expect } from '@jest/globals'
-import { commitmentDetail, mergeReceipts, receiptFor } from './chatReceipts'
+import { commitmentDetail, mergeReceipts, planReceipt, receiptFor } from './chatReceipts'
 import { clockTime } from './today'
 
 const NOW = new Date(2026, 9, 13, 14, 0)
@@ -32,6 +32,28 @@ describe('receiptFor', () => {
     expect(r.undo).toBeNull()
   })
 
+  it('sums up a locked-in day plan, with an Undo that takes every block back', () => {
+    const lockedIn = {
+      created: [
+        { id: 'c2', text: 'Gym', due_at: at(18).toISOString(), duration_minutes: 60 },
+        { id: 'c1', text: 'Write', due_at: at(15).toISOString(), duration_minutes: 90 },
+      ],
+      scheduled: [{ id: 'c3', text: 'Renew passport', due_at: at(16, 30).toISOString(), duration_minutes: 30 }],
+      skipped: 0,
+    }
+    const r = receiptFor({ intent: 'confirm_plan', locked_in: lockedIn }, NOW)
+    expect(r).toMatchObject({ kind: 'planned', icon: 'calendar', title: 'Locked in: 3 blocks' })
+    expect(r.detail).toBe(`${clockTime(at(15))} – ${clockTime(at(19))}`)
+    expect(r.undo).toEqual({ ids: ['c2', 'c1'], unschedule: ['c3'] })
+  })
+
+  it('has no receipt for a lock-in that saved nothing, and names the day when it is not today', () => {
+    expect(receiptFor({ intent: 'confirm_plan', locked_in: { created: [], scheduled: [], skipped: 2 } }, NOW)).toBeNull()
+    const one = planReceipt({ created: [{ id: 'c1', text: 'Write', due_at: at(9, 0, 1).toISOString() }] }, NOW)
+    expect(one.title).toBe('Locked in: 1 block')
+    expect(one.detail.startsWith(at(9, 0, 1).toLocaleDateString([], { weekday: 'short' }))).toBe(true)
+  })
+
   it('is null for a reply that changed nothing', () => {
     expect(receiptFor({ intent: 'clarify', reply: 'What time?' }, NOW)).toBeNull()
     expect(receiptFor({ intent: 'add_commitment', commitment: null }, NOW)).toBeNull()
@@ -40,6 +62,13 @@ describe('receiptFor', () => {
 
 describe('mergeReceipts', () => {
   const receipt = (title) => ({ title, undo: null })
+
+  it('keeps a day plan and its lock-in state on the reply it came with', () => {
+    const plan = [{ text: 'Gym', start: at(18).toISOString(), duration_minutes: 60, kind: 'task' }]
+    const local = [{ id: 'l1', role: 'assistant', content: 'One block. Lock it in?', plan, planState: 'locked' }]
+    const merged = mergeReceipts([{ role: 'assistant', content: 'One block. Lock it in?' }], local)
+    expect(merged[0]).toMatchObject({ id: 'l1', plan, planState: 'locked' })
+  })
 
   it('puts each receipt back on the matching reply, in order, keeping its Undo state', () => {
     const local = [

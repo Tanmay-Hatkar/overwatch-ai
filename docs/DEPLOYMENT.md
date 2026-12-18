@@ -128,6 +128,7 @@ BACKEND_URL=<https://...up.railway.app, fill in section 3.5>
 
 1. Railway will start building automatically the first time you connect the repo. Watch the build logs — first build takes ~3-5 minutes.
 2. If the build fails: re-read the error. Most common: wrong root directory (verify "backend" is set in Settings → Source).
+   Railway builds with Nixpacks. Because `backend/uv.lock` exists, it installs with uv; `backend/nixpacks.toml` pins the uv version and installs into `/opt/venv`, the virtualenv on the start command's PATH.
 3. Once deployed, the **Deploy logs** should end with something like `INFO: Uvicorn running on http://0.0.0.0:XXXX`.
 
 ### 3.5 Generate the public URL + plug it back in
@@ -253,6 +254,14 @@ If a deploy fails, Railway keeps the previous version running. Fix the bug, push
 - Most common: missing env var (a Pydantic Settings validation error appears at startup)
 - `DATABASE_URL is not set` or a `PoolTimeout` at startup: `DATABASE_URL` is missing, or Supabase can't be reached with it (wrong password, host or port; see §3.2)
 - Verify SESSION_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET are all set
+
+### Deploy fails its healthcheck with `uvicorn: command not found`
+
+The dependencies were installed somewhere other than `/opt/venv`, so the start
+command can't find them. `backend/nixpacks.toml` sets the install command to
+`uv sync` into `/opt/venv` and doesn't rely on Nixpacks' default build
+variables, which arrive empty on Railway. If you change the build, keep that
+install target. Upgrade uv by changing the version pinned in that file.
 
 ### Sign-in: redirect_uri_mismatch
 

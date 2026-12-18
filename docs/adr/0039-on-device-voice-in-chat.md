@@ -1,4 +1,4 @@
-# 0039: Voice in Chat — on-device speech recognition and text-to-speech
+# 0039: Voice in Chat — the phone's own speech recognition and text-to-speech
 
 - **Status:** Accepted
 - **Date:** 2026-12-18
@@ -41,7 +41,7 @@ existing chat pipeline.**
 - **When replies are read:** a reply to a *spoken* message is read aloud
   while the header's speaker toggle is on (default on; saved per device in
   SecureStore / `localStorage`, `lib/voicePrefs.js`). Any reply can be read
-  from its speaker button or a long-press. Reading stops when the user
+  from its speaker button. Reading stops when the user
   taps the mic, sends a message, turns the toggle off, or leaves the tab.
 - **Hands-free loop:** after a reply to a spoken message has been read in
   full, the mic opens again, so a day can be planned by talking back and

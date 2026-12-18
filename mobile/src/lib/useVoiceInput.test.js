@@ -70,5 +70,35 @@ describe('useVoiceInput — edge cases', () => {
     await emit('error', { error: 'not-allowed', message: '' })
     expect(onError).toHaveBeenLastCalledWith('not-allowed')
     await emit('end')
+
+    // A second start() while the first is still checking the mic is ignored.
+    Recognizer.start.mockClear()
+    let grant
+    Recognizer.getPermissionsAsync.mockImplementationOnce(() => new Promise((resolve) => (grant = resolve)))
+    await act(async () => {
+      const first = result.current.start()
+      const second = result.current.start()
+      grant({ granted: true, status: 'granted', canAskAgain: true })
+      await Promise.all([first, second])
+    })
+    expect(Recognizer.start).toHaveBeenCalledTimes(1)
+    await emit('end')
+
+    // abort() while the mic check is pending cancels the start.
+    Recognizer.start.mockClear()
+    Recognizer.getPermissionsAsync.mockImplementationOnce(() => new Promise((resolve) => (grant = resolve)))
+    await act(async () => {
+      const pending = result.current.start()
+      result.current.abort()
+      grant({ granted: true, status: 'granted', canAskAgain: true })
+      await pending
+    })
+    expect(Recognizer.start).not.toHaveBeenCalled()
+    expect(result.current.listening).toBe(false)
+
+    // ...and a later start() works again.
+    await act(async () => result.current.start())
+    expect(Recognizer.start).toHaveBeenCalledTimes(1)
+    await emit('end')
   })
 })

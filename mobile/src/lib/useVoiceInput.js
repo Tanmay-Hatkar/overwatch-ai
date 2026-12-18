@@ -93,8 +93,9 @@ async function ensureMicPermission() {
  *
  * Returns:
  *   {available, listening, start(), stop(), abort()}: start() asks for the
- *   mic if needed and listens; stop() finishes and delivers what was heard;
- *   abort() stops and throws it away.
+ *   mic if needed and listens (a second call while one is starting or
+ *   listening is ignored); stop() finishes and delivers what was heard;
+ *   abort() stops and throws it away, or cancels a start still asking.
  */
 export function useVoiceInput(callbacks) {
   const [available] = useState(recognitionAvailable)
@@ -106,6 +107,9 @@ export function useVoiceInput(callbacks) {
   const transcriptRef = useRef('')
   const settledRef = useRef(true)
   const listeningRef = useRef(false)
+  // The start() still waiting on the mic permission, so a second start()
+  // is ignored and abort() can cancel it before the mic opens.
+  const pendingStartRef = useRef(null)
 
   const setActive = useCallback((value) => {
     listeningRef.current = value
@@ -146,6 +150,7 @@ export function useVoiceInput(callbacks) {
     ]
     return () => {
       subs.forEach((sub) => sub?.remove?.())
+      pendingStartRef.current = null
       if (listeningRef.current && !settledRef.current) {
         settledRef.current = true
         try {
@@ -158,8 +163,12 @@ export function useVoiceInput(callbacks) {
   }, [deliver, setActive])
 
   const start = useCallback(async () => {
-    if (!available || listeningRef.current) return
+    if (!available || listeningRef.current || pendingStartRef.current) return
+    const attempt = {}
+    pendingStartRef.current = attempt
     const permission = await ensureMicPermission()
+    if (pendingStartRef.current !== attempt) return
+    pendingStartRef.current = null
     if (permission !== 'granted') {
       if (permission === 'denied') callbacksRef.current?.onError?.('not-allowed')
       return
@@ -193,6 +202,7 @@ export function useVoiceInput(callbacks) {
   }, [deliver, setActive])
 
   const abort = useCallback(() => {
+    pendingStartRef.current = null
     if (!listeningRef.current) return
     settledRef.current = true
     try {

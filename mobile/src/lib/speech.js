@@ -26,7 +26,7 @@ const MARKDOWN_RULES = [
   [/^\s{0,3}>\s?/gm, ''], // quotes
   [/^\s*[-*+•]\s+/gm, ''], // bullets
   [/(\*\*|__)(.*?)\1/g, '$2'], // bold
-  [/(\*|_)(\S(?:.*?\S)?)\1/g, '$2'], // italics
+  [/(^|\W)(\*|_)(\S(?:.*?\S)?)\2(?=\W|$)/g, '$1$3'], // italics
   [/~~(.*?)~~/g, '$1'], // strikethrough
   [/[*_#>|~]/g, ' '], // stray markup
 ]

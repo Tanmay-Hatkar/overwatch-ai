@@ -66,9 +66,9 @@ export const VOICE_NOTICES = {
  * user stops talking (or taps the mic again). A reply to a spoken message
  * is read aloud while the header's speaker toggle is on (saved on this
  * device), then the mic listens again, so a day can be planned by talking
- * back and forth. Any reply can be read aloud from its speaker button or a
- * long-press. Reading stops when the user taps the mic, sends a message or
- * leaves the tab.
+ * back and forth. Any reply can be read aloud from its speaker button.
+ * Reading stops when the user taps the mic, sends a message or leaves the
+ * tab.
  */
 export default function ChatScreen({ navigation, route }) {
   const styles = useStyles()
@@ -472,7 +472,7 @@ function makeId() {
  * no fixed options and fall back to the plain bubble, same as today.
  *
  * An assistant reply has a small speaker button that reads it aloud (or
- * stops it while it's being read); long-pressing the bubble does the same.
+ * stops it while it's being read).
  */
 function ChatBubble({ turn, isLatest, onChipTap, onUndo, speaking, onReadAloud, disabled }) {
   const styles = useStyles()
@@ -482,10 +482,7 @@ function ChatBubble({ turn, isLatest, onChipTap, onUndo, speaking, onReadAloud, 
 
   return (
     <View style={[styles.bubbleRow, isUser ? styles.bubbleRowUser : styles.bubbleRowAssistant]}>
-      <Pressable
-        onLongPress={isUser ? undefined : onReadAloud}
-        disabled={isUser}
-        accessible={false}
+      <View
         style={[
           styles.bubble,
           isUser ? styles.bubbleUser : turn.error ? styles.bubbleError : styles.bubbleAssistant,
@@ -513,7 +510,7 @@ function ChatBubble({ turn, isLatest, onChipTap, onUndo, speaking, onReadAloud, 
             />
           </Pressable>
         )}
-      </Pressable>
+      </View>
       {!!turn.receipt && <Receipt receipt={turn.receipt} onUndo={() => onUndo(turn.receipt)} />}
       {showChips && (
         <View style={styles.chipRow}>

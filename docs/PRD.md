@@ -120,8 +120,9 @@ where it's deliberately headed next, not the original MVP guess.
   yet — see "Deferred," below.
 - Local + cloud LLM via fallback chain (OpenAI → Groq → Ollama)
 - Conversational input: text and voice, both first-class. Voice in the
-  app's Chat is on-device (ADR-0039): speak a message, hear the reply read
-  aloud, and keep talking hands-free.
+  app's Chat uses the phone's own speech services (ADR-0039; Android's may
+  send audio to Google, nothing goes to the Hyperfocus backend): speak a
+  message, hear the reply read aloud, and keep talking hands-free.
 - Commitment capture + surgical, exactly-timed follow-up
 - A "Today" home screen for planning the day (ADR-0028): a Now/Next card,
   today's timeline of timed blocks (ADR-0027), and the untimed todos

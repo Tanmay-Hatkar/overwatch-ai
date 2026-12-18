@@ -24,9 +24,13 @@ describe('speakableText', () => {
   })
 
   it('keeps ordinary punctuation and words with underscores or asterisks in them', () => {
-    expect(speakableText("Got it — calling mom Wednesday at 3pm. Isn't 2*3 six?")).toBe(
-      "Got it — calling mom Wednesday at 3pm. Isn't 2 3 six?",
+    expect(speakableText("Got it — calling mom Wednesday at 3pm. Isn't that *great*?")).toBe(
+      "Got it — calling mom Wednesday at 3pm. Isn't that great?",
     )
+    expect(speakableText('Renamed it to snake_case_name, and _this_ is new')).toBe(
+      'Renamed it to snake case name, and this is new',
+    )
+    expect(speakableText('2*3 and 4*5')).toBe('2 3 and 4 5')
   })
 
   it('returns empty text for non-strings and caps very long replies', () => {

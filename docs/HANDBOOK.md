@@ -187,7 +187,7 @@ Every slice is one vertical feature, end to end (UI + API + DB + tests). Every s
 | 9 | Calendar grid UI | ❌ Built, then removed | demoted to Settings-only connect (no UI) | 0022 |
 | 10 | Conversational chat (single LLM intent + reply) | ✅ Shipped | `chat_service.py`, `prompts/chat.py`, `ChatScreen.js` | 0008 |
 | 11 | Production-readiness + deploy | ✅ Shipped | Railway (backend) | — |
-| 12 | Voice input/output (web + native Android) | ✅ Rebuilt in `mobile/` Chat, on-device (removed with the web client first) | `lib/useVoiceInput.js`, `lib/speech.js`, `ChatScreen.js` | 0012, 0016, 0024, 0039 |
+| 12 | Voice input/output (web + native Android) | ✅ Rebuilt in `mobile/` Chat with the phone's speech services (removed with the web client first) | `lib/useVoiceInput.js`, `lib/speech.js`, `ChatScreen.js` | 0012, 0016, 0024, 0039 |
 | 13 | Multi-tenancy / auth | ✅ Shipped, dormant for now | `auth.py`, per-user scoping | 0009, 0013 |
 | 14 | Recurring commitments, stale-plan check-in, evening reflection, ring-alarm escalation, home-screen widget | ✅ Shipped | see ADR list | 0015, 0017–0020 |
 | 15 | v1 refocus — mobile-first, cut groups/reschedule/stats/dormant forms | ✅ Shipped | this slice | 0022, 0023 |

@@ -7,8 +7,10 @@ name: Android APK
 #
 # The `latest` prerelease is rolled forward on every push to main; the asset
 # name never changes, so the URL above always serves the newest build.
-# Pull requests that touch this workflow build the APK (uploaded as a run
-# artifact) without publishing it, so release-pipeline changes are checked.
+# Pull requests that touch this workflow, the app's native dependencies or
+# its app config (permissions, config plugins), or the local native modules
+# build the APK (uploaded as a run artifact) without publishing it, so a
+# change that could break the native build is checked before it merges.
 on:
   push:
     branches: [main]
@@ -16,6 +18,10 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/android-apk.yml'
+      - 'mobile/package.json'
+      - 'mobile/package-lock.json'
+      - 'mobile/app.json'
+      - 'mobile/modules/**'
   workflow_dispatch:
 
 # One publish at a time; a newer push supersedes a queued older one.

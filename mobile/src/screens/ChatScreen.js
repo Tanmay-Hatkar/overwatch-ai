@@ -6,7 +6,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  
   Text,
   TextInput,
   View,
@@ -19,6 +18,10 @@ import ProgressRing from '../components/ProgressRing'
 import { mergeReceipts, receiptFor } from '../lib/chatReceipts'
 import { track } from '../lib/usageLog'
 import { planProps } from '../lib/usageEvents'
+import { speak, speakableText, stopSpeaking } from '../lib/speech'
+import { readAutoRead, writeAutoRead, AUTO_READ_DEFAULT } from '../lib/voicePrefs'
+import { useVoiceInput } from '../lib/useVoiceInput'
+import IconButton from '../components/IconButton'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
 
 const MAX_HISTORY_TURNS = 20
@@ -28,10 +31,16 @@ const HISTORY_FOR_PROMPT = 10
 const FOCUS_RELOAD_MIN_MS = 2000
 // Starters under an empty composer; tapping one only types it in.
 export const SUGGESTIONS = ['Plan my evening', 'Log progress', "What's next?"]
+// Shown over the composer when voice input can't go ahead.
+export const VOICE_NOTICES = {
+  'not-allowed': 'Microphone is off for Hyperfocus. Type instead, or allow it in Settings.',
+  'no-speech': "Didn't catch that. Tap the mic and try again.",
+  failed: "Voice input didn't work. You can type instead.",
+}
 
 /**
- * ChatScreen — the primary AI capture surface. Natural language (typed for
- * now; voice is a later addition) is the only channel that reliably fills
+ * ChatScreen — the primary AI capture surface. Natural language (typed or
+ * spoken) is the only channel that reliably fills
  * due_at/recurrence/reminder_phrase correctly — the structured form on
  * TodayScreen only fills what's explicitly typed into fields.
  *
@@ -50,8 +59,16 @@ export const SUGGESTIONS = ['Plan my evening', 'Log progress', "What's next?"]
  * bubbles, assistant replies with a small sparkle, and under a reply a
  * slim receipt of what it changed (lib/chatReceipts.js), with Undo where
  * that can be done exactly. Suggestion chips over an empty composer type a
- * starter in; nothing is sent until the user taps send. There is no voice
- * input yet, so the design's mic is left out.
+ * starter in; nothing is sent until the user taps send.
+ *
+ * Voice (ADR-0039), all on the phone: the composer's mic listens to one
+ * utterance, shows it in the input as it's heard, and sends it when the
+ * user stops talking (or taps the mic again). A reply to a spoken message
+ * is read aloud while the header's speaker toggle is on (saved on this
+ * device), then the mic listens again, so a day can be planned by talking
+ * back and forth. Any reply can be read aloud from its speaker button or a
+ * long-press. Reading stops when the user taps the mic, sends a message or
+ * leaves the tab.
  */
 export default function ChatScreen({ navigation, route }) {
   const styles = useStyles()
@@ -74,6 +91,62 @@ export default function ChatScreen({ navigation, route }) {
 
   const busyRef = useRef(false)
   const lastLoadRef = useRef(0)
+
+  // Voice (ADR-0039). autoRead: read replies to spoken messages aloud.
+  const [autoRead, setAutoRead] = useState(AUTO_READ_DEFAULT)
+  const autoReadRef = useRef(AUTO_READ_DEFAULT)
+  const [speakingId, setSpeakingId] = useState(null)
+  const [voiceNotice, setVoiceNotice] = useState(null)
+  const focusedRef = useRef(true)
+  // Bumped on every read and stop, so a cut-short reading's late callbacks
+  // can't clear or re-arm anything.
+  const utteranceRef = useRef(0)
+
+  const voice = useVoiceInput({
+    onPartial: (text) => setInput(text),
+    onFinal: (text) => {
+      setInput(text) // kept in the input if it can't be sent right now
+      sendMessage(text, 'voice')
+    },
+    onError: (code) => setVoiceNotice(VOICE_NOTICES[code] ?? VOICE_NOTICES.failed),
+  })
+  const voiceRef = useRef(voice)
+  voiceRef.current = voice
+
+  useEffect(() => {
+    let cancelled = false
+    readAutoRead().then((on) => {
+      if (cancelled) return
+      autoReadRef.current = on
+      setAutoRead(on)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const stopReading = useCallback(() => {
+    utteranceRef.current += 1
+    stopSpeaking()
+    setSpeakingId(null)
+  }, [])
+
+  // Leaving the tab stops reading and listening; Chat stays mounted (ADR-0033).
+  useEffect(() => {
+    const offBlur = navigation?.addListener?.('blur', () => {
+      focusedRef.current = false
+      stopReading()
+      voiceRef.current.abort()
+    })
+    const offFocus = navigation?.addListener?.('focus', () => {
+      focusedRef.current = true
+    })
+    return () => {
+      offBlur?.()
+      offFocus?.()
+      stopSpeaking()
+    }
+  }, [navigation, stopReading])
 
   const loadHistory = useCallback(() => {
     let cancelled = false
@@ -118,9 +191,61 @@ export default function ChatScreen({ navigation, route }) {
     if (history.length > 0) scrollToEnd()
   }, [history.length, scrollToEnd])
 
-  async function sendMessage(text) {
+  /**
+   * Read a reply aloud (only its words; receipts and chips aren't text).
+   * With listenAfter, the mic opens again once it has been read in full,
+   * so a spoken conversation carries on without a tap.
+   */
+  function readAloud(turn, listenAfter = false) {
+    stopReading()
+    const text = speakableText(turn.content)
+    const token = utteranceRef.current
+    const current = () => utteranceRef.current === token
+    const started = speak(text, {
+      onDone: () => {
+        if (!current()) return
+        setSpeakingId(null)
+        if (listenAfter && focusedRef.current && autoReadRef.current && !busyRef.current) voiceRef.current.start()
+      },
+      onStopped: () => {
+        if (current()) setSpeakingId(null)
+      },
+    })
+    if (started) setSpeakingId(turn.id)
+  }
+
+  function toggleReadAloud(turn) {
+    if (speakingId === turn.id) stopReading()
+    else readAloud(turn)
+  }
+
+  function onMicPress() {
+    setVoiceNotice(null)
+    stopReading()
+    if (voice.listening) voice.stop()
+    else voice.start()
+  }
+
+  function toggleAutoRead() {
+    const next = !autoRead
+    autoReadRef.current = next
+    setAutoRead(next)
+    writeAutoRead(next)
+    if (!next) stopReading()
+  }
+
+  /**
+   * Send a message. via says how it was written ('typed', 'voice' or
+   * 'chip'), for the usage log and for whether the reply is read aloud.
+   */
+  async function sendMessage(text, via = 'typed') {
     const trimmed = text.trim()
     if (!trimmed || busy) return
+    stopReading()
+    setVoiceNotice(null)
+    if (via !== 'voice') voice.abort()
+    const readReply = via === 'voice' && autoReadRef.current
+    const logProps = { via, read_aloud: readReply }
 
     const userTurn = { id: makeId(), role: 'user', content: trimmed }
     const nextHistory = [...history, userTurn].slice(-MAX_HISTORY_TURNS)
@@ -135,7 +260,7 @@ export default function ChatScreen({ navigation, route }) {
         .slice(-HISTORY_FOR_PROMPT - 1, -1)
         .map(({ role, content }) => ({ role, content }))
       const result = await sendChatMessage(trimmed, promptHistory)
-      logChatResult(trimmed.length, Date.now() - sentAt, result)
+      logChatResult(trimmed.length, Date.now() - sentAt, result, logProps)
 
       const assistantTurn = {
         id: makeId(),
@@ -146,16 +271,15 @@ export default function ChatScreen({ navigation, route }) {
         receipt: receiptFor(result) ?? undefined,
       }
       setHistory((prev) => [...prev, assistantTurn].slice(-MAX_HISTORY_TURNS))
+      if (readReply) readAloud(assistantTurn, true)
     } catch (err) {
-      track('chat_message_sent', { length: trimmed.length, reply_ms: Date.now() - sentAt, ok: false })
+      track('chat_message_sent', { length: trimmed.length, reply_ms: Date.now() - sentAt, ok: false, ...logProps })
       const message = err.message?.includes('503')
         ? "I'm having trouble thinking right now. Try again in a moment."
         : err.message || 'Something went wrong.'
-      setHistory((prev) =>
-        [...prev, { id: makeId(), role: 'assistant', content: message, error: true }].slice(
-          -MAX_HISTORY_TURNS,
-        ),
-      )
+      const errorTurn = { id: makeId(), role: 'assistant', content: message, error: true }
+      setHistory((prev) => [...prev, errorTurn].slice(-MAX_HISTORY_TURNS))
+      if (readReply) readAloud(errorTurn)
     } finally {
       setBusy(false)
       busyRef.current = false
@@ -163,6 +287,7 @@ export default function ChatScreen({ navigation, route }) {
   }
 
   const canSend = !busy && !!input.trim()
+  const listening = voice.listening
   const lastTurn = history[history.length - 1]
   const clarifying = !!lastTurn?.clarifyOptions?.length
   const showSuggestions = !loadingHistory && !busy && !input && !clarifying
@@ -186,7 +311,19 @@ export default function ChatScreen({ navigation, route }) {
 
   return (
     <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScreenHeader title="Chat" />
+      <ScreenHeader
+        title="Chat"
+        right={
+          voice.available ? (
+            <IconButton
+              icon={autoRead ? 'volume-high-outline' : 'volume-mute-outline'}
+              label={autoRead ? 'Read replies aloud: on' : 'Read replies aloud: off'}
+              tone="plain"
+              onPress={toggleAutoRead}
+            />
+          ) : null
+        }
+      />
 
       {loadingHistory ? (
         <View style={styles.center}>
@@ -201,8 +338,10 @@ export default function ChatScreen({ navigation, route }) {
             <ChatBubble
               turn={item}
               isLatest={index === history.length - 1}
-              onChipTap={sendMessage}
+              onChipTap={(option) => sendMessage(option, 'chip')}
               onUndo={(receipt) => undoReceipt(item.id, receipt)}
+              speaking={speakingId === item.id}
+              onReadAloud={() => toggleReadAloud(item)}
               disabled={busy}
             />
           )}
@@ -248,11 +387,19 @@ export default function ChatScreen({ navigation, route }) {
             ))}
           </ScrollView>
         )}
+        {!!voiceNotice && (
+          <Text style={styles.voiceNotice} accessibilityLiveRegion="polite">
+            {voiceNotice}
+          </Text>
+        )}
         <View style={styles.composer}>
           <TextInput
             value={input}
-            onChangeText={setInput}
-            placeholder="Talk to Hyperfocus…"
+            onChangeText={(text) => {
+              setVoiceNotice(null)
+              setInput(text)
+            }}
+            placeholder={listening ? 'Listening…' : 'Talk to Hyperfocus…'}
             placeholderTextColor={color.textMuted}
             style={styles.input}
             editable={!busy}
@@ -262,6 +409,28 @@ export default function ChatScreen({ navigation, route }) {
             onSubmitEditing={() => sendMessage(input)}
             blurOnSubmit={false}
           />
+          {voice.available && (
+            <Pressable
+              testID="chat-mic-button"
+              hitSlop={4}
+              accessibilityRole="button"
+              accessibilityLabel={listening ? 'Stop listening and send' : 'Speak a message'}
+              accessibilityState={{ disabled: busy, selected: listening }}
+              onPress={onMicPress}
+              disabled={busy}
+              style={({ pressed }) => [
+                styles.micButton,
+                listening && styles.micButtonListening,
+                pressed && (listening ? styles.sendPressed : styles.micPressed),
+              ]}
+            >
+              <Ionicons
+                name={listening ? 'stop' : 'mic-outline'}
+                size={listening ? 18 : 22}
+                color={listening ? color.onAccent : busy ? color.textMuted : color.textSecondary}
+              />
+            </Pressable>
+          )}
           <Pressable
             testID="chat-send-button"
             hitSlop={4}
@@ -301,8 +470,11 @@ function makeId() {
  * chip sends its exact label as the next message via onChipTap — same
  * pipeline as typing it, no new endpoint. 'time'/'open' clarify_kinds have
  * no fixed options and fall back to the plain bubble, same as today.
+ *
+ * An assistant reply has a small speaker button that reads it aloud (or
+ * stops it while it's being read); long-pressing the bubble does the same.
  */
-function ChatBubble({ turn, isLatest, onChipTap, onUndo, disabled }) {
+function ChatBubble({ turn, isLatest, onChipTap, onUndo, speaking, onReadAloud, disabled }) {
   const styles = useStyles()
   const { color } = useTheme()
   const isUser = turn.role === 'user'
@@ -310,7 +482,10 @@ function ChatBubble({ turn, isLatest, onChipTap, onUndo, disabled }) {
 
   return (
     <View style={[styles.bubbleRow, isUser ? styles.bubbleRowUser : styles.bubbleRowAssistant]}>
-      <View
+      <Pressable
+        onLongPress={isUser ? undefined : onReadAloud}
+        disabled={isUser}
+        accessible={false}
         style={[
           styles.bubble,
           isUser ? styles.bubbleUser : turn.error ? styles.bubbleError : styles.bubbleAssistant,
@@ -322,7 +497,23 @@ function ChatBubble({ turn, isLatest, onChipTap, onUndo, disabled }) {
           </View>
         )}
         <Text style={[styles.bubbleText, isUser && styles.bubbleTextUser]}>{turn.content}</Text>
-      </View>
+        {!isUser && (
+          <Pressable
+            testID={`read-aloud-${turn.id}`}
+            onPress={onReadAloud}
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel={speaking ? 'Stop reading aloud' : 'Read aloud'}
+            style={({ pressed }) => [styles.readAloud, pressed && styles.readAloudPressed]}
+          >
+            <Ionicons
+              name={speaking ? 'stop-circle-outline' : 'volume-medium-outline'}
+              size={18}
+              color={speaking ? color.accentText : color.textMuted}
+            />
+          </Pressable>
+        )}
+      </Pressable>
       {!!turn.receipt && <Receipt receipt={turn.receipt} onUndo={() => onUndo(turn.receipt)} />}
       {showChips && (
         <View style={styles.chipRow}>
@@ -396,10 +587,11 @@ function Receipt({ receipt, onUndo }) {
 
 /**
  * Usage log (ADR-0036): a sent message by length and outcome only (never
- * its words), and the plan it created or changed.
+ * its words), how it was written and whether its reply was read aloud
+ * (ADR-0039), and the plan it created or changed.
  */
-function logChatResult(length, replyMs, result) {
-  track('chat_message_sent', { length, intent: result?.intent ?? null, reply_ms: replyMs, ok: true })
+function logChatResult(length, replyMs, result, voiceProps) {
+  track('chat_message_sent', { length, intent: result?.intent ?? null, reply_ms: replyMs, ok: true, ...voiceProps })
   const commitment = result?.commitment
   if (!commitment?.id) return
   if (result.intent === 'add_commitment') track('plan_created', { ...planProps(commitment), source: 'chat' })
@@ -450,6 +642,8 @@ const useStyles = makeStyles(({ color, elevation, scheme }) => ({
     marginTop: 1,
   },
   bubbleText: { ...type.body, color: color.textPrimary, flexShrink: 1 },
+  readAloud: { marginTop: 1, marginRight: -spacing.xs, borderRadius: radius.pill, padding: 2 },
+  readAloudPressed: { backgroundColor: color.surfaceMuted },
   bubbleTextUser: { color: color.background },
   receipt: {
     flexDirection: 'row',
@@ -555,5 +749,23 @@ const useStyles = makeStyles(({ color, elevation, scheme }) => ({
     justifyContent: 'center',
   },
   sendPressed: { backgroundColor: color.accentPressed },
+  micButton: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  micButtonListening: { backgroundColor: color.accent },
+  micPressed: { backgroundColor: color.surfaceMuted },
+  voiceNotice: {
+    ...type.footnote,
+    color: color.textSecondary,
+    width: '100%',
+    maxWidth: contentMaxWidth,
+    alignSelf: 'center',
+    marginBottom: spacing.sm,
+    paddingHorizontal: spacing.sm,
+  },
   sendButtonDisabled: { backgroundColor: color.surfaceMuted },
 }))

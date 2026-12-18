@@ -67,3 +67,37 @@ jest.mock('./src/lib/usageLog', () => ({
   endUsageSession: jest.fn(() => Promise.resolve()),
   installErrorHandlers: jest.fn(() => () => {}),
 }))
+
+/**
+ * Voice in Chat (ADR-0039): the phone's speech recognizer and TTS engine
+ * are native modules, so every test sees inert fakes. The recognizer fake
+ * keeps its listeners so a test can play the recognizer's side with
+ * `ExpoSpeechRecognitionModule.__emit('result', {...})`; it reports a
+ * recognizer present and the mic already allowed unless a test says
+ * otherwise. Tests that check reading aloud assert on expo-speech's mocks.
+ */
+jest.mock('expo-speech-recognition', () => {
+  const listeners = new Map()
+  const module = {
+    isRecognitionAvailable: jest.fn(() => true),
+    getPermissionsAsync: jest.fn(() => Promise.resolve({ granted: true, status: 'granted', canAskAgain: true })),
+    requestPermissionsAsync: jest.fn(() => Promise.resolve({ granted: true, status: 'granted', canAskAgain: true })),
+    start: jest.fn(),
+    stop: jest.fn(),
+    abort: jest.fn(),
+    addListener: jest.fn((name, fn) => {
+      if (!listeners.has(name)) listeners.set(name, new Set())
+      listeners.get(name).add(fn)
+      return { remove: () => listeners.get(name)?.delete(fn) }
+    }),
+    __emit: (name, event) => listeners.get(name)?.forEach((fn) => fn(event)),
+  }
+  return { ExpoSpeechRecognitionModule: module, useSpeechRecognitionEvent: jest.fn() }
+})
+
+jest.mock('expo-speech', () => ({
+  speak: jest.fn(),
+  stop: jest.fn(() => Promise.resolve()),
+  isSpeakingAsync: jest.fn(() => Promise.resolve(false)),
+  maxSpeechInputLength: 4000,
+}))

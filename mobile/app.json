@@ -23,7 +23,8 @@
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.SCHEDULE_EXACT_ALARM",
         "android.permission.USE_EXACT_ALARM",
-        "android.permission.RECEIVE_BOOT_COMPLETED"
+        "android.permission.RECEIVE_BOOT_COMPLETED",
+        "android.permission.RECORD_AUDIO"
       ]
     },
     "web": {
@@ -44,7 +45,14 @@
         }
       ],
       "@react-native-vector-icons/ionicons",
-      "expo-font"
+      "expo-font",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Hyperfocus listens only while the mic button is on, to turn what you say into a chat message.",
+          "speechRecognitionPermission": "Hyperfocus turns what you say into a chat message using your phone's speech recognition."
+        }
+      ]
     ]
   }
 }

@@ -119,10 +119,9 @@ where it's deliberately headed next, not the original MVP guess.
   exist in the codebase (ADR-0013) but are not exposed as a public product
   yet — see "Deferred," below.
 - Local + cloud LLM via fallback chain (OpenAI → Groq → Ollama)
-- Conversational input: text and voice, both first-class. **Gap as of
-  2026-10-09:** voice (STT/TTS) shipped in the web/Capacitor client and
-  was removed with it (ADR-0024); `mobile/` is text-only until voice is
-  rebuilt there.
+- Conversational input: text and voice, both first-class. Voice in the
+  app's Chat is on-device (ADR-0039): speak a message, hear the reply read
+  aloud, and keep talking hands-free.
 - Commitment capture + surgical, exactly-timed follow-up
 - A "Today" home screen for planning the day (ADR-0028): a Now/Next card,
   today's timeline of timed blocks (ADR-0027), and the untimed todos

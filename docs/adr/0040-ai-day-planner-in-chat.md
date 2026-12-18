@@ -1,4 +1,4 @@
-# 0039: AI day planner in chat — propose a time-blocked day, save it only on "Lock it in"
+# 0040: AI day planner in chat — propose a time-blocked day, save it only on "Lock it in"
 
 - **Status:** Accepted
 - **Date:** 2026-12-18

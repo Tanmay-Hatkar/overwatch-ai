@@ -6,7 +6,7 @@ import { planRows } from '../lib/dayPlan'
 const KIND_ICON = { task: 'ellipse', break: 'cafe-outline', fixed: 'calendar-outline' }
 
 /**
- * PlanCard — a proposed day plan under a chat reply (ADR-0039): one row per
+ * PlanCard — a proposed day plan under a chat reply (ADR-0040): one row per
  * time block, and a single "Lock it in" button while it's the plan waiting
  * for confirmation. Tasks read strongest; breaks and what's already on the
  * calendar are muted, since locking in saves only the tasks. Changes are

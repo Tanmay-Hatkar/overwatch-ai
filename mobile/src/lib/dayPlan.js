@@ -1,5 +1,5 @@
 /**
- * dayPlan.js — pure helpers for the AI day planner in chat (ADR-0039).
+ * dayPlan.js — pure helpers for the AI day planner in chat (ADR-0040).
  *
  * A plan_day reply carries `plan`: time blocks for the rest of today
  * (fixed items, tasks and breaks). Nothing is saved until the user locks it

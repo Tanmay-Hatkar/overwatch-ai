@@ -1,5 +1,5 @@
 """
-day_plan.py — Prompt templates for the AI day planner (ADR-0039).
+day_plan.py — Prompt templates for the AI day planner (ADR-0040).
 
 Chat's intent call decides a message is plan_day; this second, dedicated
 call then lays out the rest of today. It is given:

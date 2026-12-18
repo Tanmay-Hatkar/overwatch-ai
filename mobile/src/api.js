@@ -214,7 +214,7 @@ export async function postFocusEvent({ block_id, outcome, occurred_at }) {
 
 /**
  * Send a chat message. `pendingPlan` is the day plan on screen that hasn't
- * been locked in yet (ADR-0039), so the reply can adjust or save it.
+ * been locked in yet (ADR-0040), so the reply can adjust or save it.
  */
 export async function sendChatMessage(message, history = [], timezone = getDeviceTimezone(), pendingPlan = null) {
   const body = { message, history, timezone }
@@ -225,7 +225,7 @@ export async function sendChatMessage(message, history = [], timezone = getDevic
   })
 }
 
-/** Lock in a proposed day plan: its task blocks become todos (ADR-0039). */
+/** Lock in a proposed day plan: its task blocks become todos (ADR-0040). */
 export async function lockDayPlan(blocks, timezone = getDeviceTimezone()) {
   return apiFetch('/chat/plan/lock', {
     method: 'POST',

@@ -14,7 +14,7 @@ included in the response so the UI can update without a separate fetch.
        Body: { "blocks": [PlanBlock], "timezone": str? }
        Returns: PlanLockResult
 
-Locks in a proposed day plan from the plan card's button (ADR-0039): its
+Locks in a proposed day plan from the plan card's button (ADR-0040): its
 task blocks become commitments, with no LLM call.
 """
 

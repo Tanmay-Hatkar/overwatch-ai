@@ -25,7 +25,7 @@ ChatIntent = Literal[
     "general",
     "add_goal",  # a count-per-week target: "10 applications this week" (ADR-0026)
     "log_goal",  # progress toward an existing goal: "applied to 2 more"
-    "plan_day",  # propose (or re-propose) a time-blocked plan for today (ADR-0039)
+    "plan_day",  # propose (or re-propose) a time-blocked plan for today (ADR-0040)
     "confirm_plan",  # lock in the plan awaiting confirmation
 ]
 
@@ -69,7 +69,7 @@ class ChatRequest(BaseModel):
         max_length=settings.day_plan_max_blocks,
         description=(
             "The day plan the client is showing and the user hasn't locked "
-            "in yet (ADR-0039), so 'move gym to the evening' re-plans from "
+            "in yet (ADR-0040), so 'move gym to the evening' re-plans from "
             "it and 'lock it in' saves it. Omit when there is none."
         ),
     )

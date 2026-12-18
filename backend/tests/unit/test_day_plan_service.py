@@ -1,5 +1,5 @@
 """
-test_day_plan_service.py — DayPlanService (ADR-0039): proposing a plan for
+test_day_plan_service.py — DayPlanService (ADR-0040): proposing a plan for
 the rest of today, and locking one in.
 
 The LLM is mocked at the import site in day_plan_service. Proposals take an

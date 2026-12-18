@@ -1,7 +1,7 @@
 /**
  * ChatScreen.planAdjust.test.js — while a day plan waits for a lock-in, the
  * next message carries it as pending_plan, and a re-proposed plan replaces
- * it on screen (ADR-0039). One scenario per file; see chatScreenTestUtils.js.
+ * it on screen (ADR-0040). One scenario per file; see chatScreenTestUtils.js.
  */
 import { describe, it, expect, jest } from '@jest/globals'
 import { render, waitFor } from '@testing-library/react-native'

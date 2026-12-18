@@ -1,5 +1,5 @@
 """
-test_day_plan_routes.py — Integration tests for the day planner (ADR-0039):
+test_day_plan_routes.py — Integration tests for the day planner (ADR-0040):
 a plan through POST /chat, and POST /chat/plan/lock.
 
 Full stack via `authed_client` (TestClient -> route -> service -> repository

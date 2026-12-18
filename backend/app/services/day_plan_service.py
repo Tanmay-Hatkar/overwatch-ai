@@ -1,5 +1,5 @@
 """
-day_plan_service.py — The AI day planner (ADR-0039).
+day_plan_service.py — The AI day planner (ADR-0040).
 
 Two jobs, both scoped to one user:
 

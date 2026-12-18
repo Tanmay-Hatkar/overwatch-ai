@@ -1,5 +1,5 @@
 """
-day_plan.py — Pydantic schemas for the AI day planner (ADR-0039).
+day_plan.py — Pydantic schemas for the AI day planner (ADR-0040).
 
 A day plan is a proposal, never a record: chat answers "plan my day" with a
 list of time blocks for the rest of today, and nothing is written until the

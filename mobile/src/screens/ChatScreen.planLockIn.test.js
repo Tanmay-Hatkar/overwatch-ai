@@ -1,6 +1,6 @@
 /**
  * ChatScreen.planLockIn.test.js — "plan my day" shows a proposed plan with
- * one "Lock it in" button (ADR-0039); tapping it saves the plan and shows
+ * one "Lock it in" button (ADR-0040); tapping it saves the plan and shows
  * the exchange with a receipt. Logged by counts only, never the plan's text.
  * One scenario per file; see chatScreenTestUtils.js.
  */

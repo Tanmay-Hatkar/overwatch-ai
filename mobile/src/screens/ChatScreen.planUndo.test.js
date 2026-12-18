@@ -1,6 +1,6 @@
 /**
  * ChatScreen.planUndo.test.js — saying "lock it in" saves the pending plan
- * (ADR-0039), and the receipt's Undo takes the whole plan back: new blocks
+ * (ADR-0040), and the receipt's Undo takes the whole plan back: new blocks
  * deleted, existing todos put back to no time. One scenario per file; see
  * chatScreenTestUtils.js.
  */

@@ -13,7 +13,7 @@ today's events as context. It answers from that data, never inventing.
 
 For general, the LLM just chats. No DB writes.
 
-For plan_day (ADR-0039), DayPlanService makes a second, dedicated LLM call
+For plan_day (ADR-0040), DayPlanService makes a second, dedicated LLM call
 that lays out the rest of today; the plan goes back to the client unsaved.
 confirm_plan (or POST /chat/plan/lock) saves the plan the client sent back
 as pending_plan, through DayPlanService.lock_in.
@@ -126,7 +126,7 @@ class ChatService:
         # an honest "couldn't do that" reply.
         self._goals = goal_service
         # Optional like the others: without it plan intents get an honest
-        # "can't plan right now" reply (ADR-0039).
+        # "can't plan right now" reply (ADR-0040).
         self._planner = day_plan_service
 
     def handle(self, user_id: UUID, request: ChatRequest) -> ChatResponse:
@@ -201,7 +201,7 @@ class ChatService:
 
     def lock_plan(self, user_id: UUID, request: PlanLockRequest) -> PlanLockResult:
         """
-        Lock in a proposed day plan from the plan card's button (ADR-0039).
+        Lock in a proposed day plan from the plan card's button (ADR-0040).
 
         Saves the task blocks through DayPlanService and records the
         exchange in the conversation, as if the user had said "Lock it in".

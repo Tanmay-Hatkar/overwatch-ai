@@ -30,7 +30,7 @@ For add_goal / log_goal (ADR-0026), the LLM works from the "Weekly goals"
 context block: add_goal creates a count-per-week target (or re-targets an
 existing one by id); log_goal adds progress to an existing goal by id.
 
-For plan_day / confirm_plan (ADR-0039), this call only classifies: a
+For plan_day / confirm_plan (ADR-0040), this call only classifies: a
 dedicated planning call (prompts/day_plan.py) writes the plan and its reply,
 and confirm_plan saves the plan awaiting confirmation (the "Proposed plan"
 context block).

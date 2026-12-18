@@ -1,5 +1,5 @@
 """
-test_chat_service_day_plan.py — The day planner through chat (ADR-0039):
+test_chat_service_day_plan.py — The day planner through chat (ADR-0040):
 the plan_day / confirm_plan intents and ChatService.lock_plan.
 
 call_llm is mocked at both import sites: chat_service (the intent call) and

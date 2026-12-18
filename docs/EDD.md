@@ -229,7 +229,7 @@ a daily/weekly review. Our backend only; no third-party analytics.
   skipped|edited`, `distraction_detected`, `nudge_shown`, `nudge_response`,
   `plan_created|changed|deleted`, `chat_message_sent` (with `via`
   typed|voice|chip and `read_aloud`, ADR-0039),
-  `day_plan_proposed|confirmed` (ADR-0039), `reminder_delivered`,
+  `day_plan_proposed|confirmed` (ADR-0040), `reminder_delivered`,
   `reminder_response`, `onboarding_step`, `permission_result`,
   `client_error`, `api_error`, `native_error`.
 - Properties are short scalars; keys that would carry chat or plan text are
@@ -248,7 +248,7 @@ a daily/weekly review. Our backend only; no third-party analytics.
 - `backend/scripts/usage_summary.py` prints a day (or `--days 7`) from a
   laptop; `--json` and `--raw` for the full data.
 
-### Day planner (ADR-0039)
+### Day planner (ADR-0040)
 
 Chat can plan the rest of today. Nothing new is stored: a plan is a
 proposal until it is locked in, and then it is ordinary commitments.
@@ -289,7 +289,7 @@ Conventions:
 - JSON request/response bodies via Pydantic models
 - Versioning: prefix `/v1/` once the first external user appears (not before)
 
-Chat (ADR-0008, day planner ADR-0039):
+Chat (ADR-0008, day planner ADR-0040):
 
 | Method | Path | Purpose |
 |---|---|---|

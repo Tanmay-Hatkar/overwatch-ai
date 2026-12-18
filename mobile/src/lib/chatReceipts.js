@@ -2,7 +2,7 @@
  * chatReceipts.js — what a chat reply changed, as a small "receipt" under
  * the reply (ADR-0033, Stitch "receipts" chat): an added or updated todo,
  * a new weekly goal, progress logged on one, or a day plan locked in
- * (ADR-0039).
+ * (ADR-0040).
  *
  * Undo is offered only where the app can take the change back exactly:
  * deleting a todo chat just added (by its id), and for a locked-in day plan,

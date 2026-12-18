@@ -151,7 +151,7 @@ class Settings(BaseSettings):
     )
 
     # =========================================================================
-    # Day planner (ADR-0039)
+    # Day planner (ADR-0040)
     # =========================================================================
     day_plan_max_blocks: int = Field(default=30, description="Most blocks in one day plan")
     # A whole day of blocks, each with a reminder line, runs past the

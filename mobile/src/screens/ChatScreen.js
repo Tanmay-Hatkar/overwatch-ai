@@ -77,7 +77,7 @@ export const LOCK_IN_MESSAGE = 'Lock it in'
  * Reading stops when the user taps the mic, sends a message or leaves the
  * tab.
  *
- * Day planner (ADR-0039): a plan_day reply shows its plan as a PlanCard
+ * Day planner (ADR-0040): a plan_day reply shows its plan as a PlanCard
  * with one "Lock it in" button. The latest plan not yet locked in is sent
  * back with every message as pending_plan, so "move gym to the evening"
  * re-proposes and "lock it in" (said or tapped) saves it; the lock-in's
@@ -669,7 +669,7 @@ function Receipt({ receipt, onUndo }) {
  * Usage log (ADR-0036): a sent message by length and outcome only (never
  * its words), how it was written and whether its reply was read aloud
  * (ADR-0039), and the plan it created or changed, or the day plan it
- * proposed or locked in (ADR-0039).
+ * proposed or locked in (ADR-0040).
  */
 function logChatResult(length, replyMs, result, voiceProps, hadPendingPlan) {
   track('chat_message_sent', { length, intent: result?.intent ?? null, reply_ms: replyMs, ok: true, ...voiceProps })

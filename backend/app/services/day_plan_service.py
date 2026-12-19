@@ -31,6 +31,7 @@ from app.agents.orchestrator import call_llm
 from app.config import settings
 from app.models.chat import ChatTurn
 from app.models.commitment import (
+    MAX_DURATION_MINUTES,
     CommitmentCreate,
     CommitmentKind,
     CommitmentResponse,
@@ -520,7 +521,9 @@ class DayPlanService:
         start = self._parse_start(draft.start, day, user_tz)
         if not text or kind is None or start is None:
             return None
-        minutes = parse_duration_minutes(draft.duration_minutes, start)
+        minutes = self._minutes_until(start, draft.end) or parse_duration_minutes(
+            draft.duration_minutes, start
+        )
         if minutes is None:
             return None
         too_early = (
@@ -553,6 +556,30 @@ class DayPlanService:
         except (ValueError, TypeError):
             logger.warning("day plan: unusable start %r", raw)
             return None
+
+    @staticmethod
+    def _minutes_until(start: datetime, raw_end: str | None) -> int | None:
+        """
+        A block's length from its stated end ('HH:MM'), or None if unusable.
+
+        People say "6am to 1:40" meaning 1:40 PM, so an end that reads at or
+        before the start moves 12 hours on (twice at most: "11pm to 1"
+        ends at 1 AM the next day).
+        """
+        if not raw_end:
+            return None
+        try:
+            hour, minute = (int(part) for part in raw_end.strip().split(":"))
+            end = datetime.combine(start.date(), time(hour, minute), tzinfo=start.tzinfo)
+        except (ValueError, TypeError):
+            logger.warning("day plan: unusable end %r", raw_end)
+            return None
+        for _ in range(2):
+            if end > start:
+                break
+            end += timedelta(hours=12)
+        minutes = int((end - start).total_seconds() // 60)
+        return minutes if 1 <= minutes <= MAX_DURATION_MINUTES else None
 
     @staticmethod
     def _allowed_id(raw: str | None, allowed_ids: set[UUID]) -> UUID | None:

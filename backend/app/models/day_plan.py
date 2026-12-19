@@ -100,6 +100,7 @@ class _PlannedBlockDraft(BaseModel):
 
     text: str | None = None
     start: str | None = None  # "HH:MM", 24-hour, on the planned day
+    end: str | None = None  # "HH:MM" it ends; preferred over duration_minutes
     duration_minutes: Any = None
     kind: str | None = None
     focus: Any = None

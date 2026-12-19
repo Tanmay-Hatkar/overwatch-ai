@@ -38,7 +38,12 @@ Saturday", "plan Dec 24").
 4. **Stated fixed times are fixed blocks.** The planner may return `fixed`
    blocks for times the user said they're taken ("shift 6am to 1:40", "home
    by 2:30") at exactly those times; tasks without times go in the open
-   time after them. Calendar events and timed commitments on the target day
+   time after them. Blocks may carry an `end` ("HH:MM") and the server works
+   out the length from it, reading an end at or before the start as 12
+   hours later ("6am to 1:40" is 06:00–13:40): in testing, the model turned
+   that shift into 1 hour 40 minutes when it had to give a length itself.
+   Anything the user mentioned is a task, even a nap; breaks are only the
+   ones the planner adds. Calendar events and timed commitments on the target day
    are still added by the server from real data; an LLM fixed block that
    starts with one of those is dropped. Fixed blocks are still never saved.
 5. **No "past" rule for a later day.** Today, nothing may start before now

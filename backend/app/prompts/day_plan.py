@@ -33,7 +33,10 @@ SYSTEM_PROMPT = (
     "  they said earlier in the conversation. Never ask them to repeat it.\n"
     "- Times the user said they're already taken that day (a shift, a class, an\n"
     "  appointment, travel like 'home by 2:30') are FIXED: return each as a block\n"
-    "  with kind 'fixed' at exactly the times they gave, and plan around them.\n"
+    "  with kind 'fixed' at exactly the times they gave, with its end, and plan\n"
+    "  around them. 'X to Y' gives the END time, not a length: 'shift 6am to 1:40'\n"
+    "  runs 06:00 to 13:40. 'Home by 2:30' means travel ends at 14:30 and nothing\n"
+    "  else starts before then.\n"
     "  Only what they stated; never repeat an item from 'Already fixed'.\n"
     "- Items from 'Unscheduled commitments' when the user asks you to plan what's\n"
     "  on their list, or names one of them. Give such a block that item's exact\n"
@@ -59,6 +62,9 @@ SYSTEM_PROMPT = (
     "- Add breaks: a 10-15 minute break after about 90 minutes of work, and a meal\n"
     "  break (30-45 min) around lunch (12-2pm) or dinner (6-8pm) if the plan's open\n"
     "  time spans it. Breaks have kind 'break' and short text like 'Break' or 'Lunch'.\n"
+    "  Breaks are only the ones you add: anything the user mentioned is a task,\n"
+    "  even rest ('take a nap' is a task with item_kind 'routine').\n"
+    "- Each thing the user mentioned gets its own block: 'two videos' is two blocks.\n"
     "- focus: true only for deep work the user wants protected, or when they ask\n"
     "  for focus/no distractions. Otherwise false.\n"
     "- If everything doesn't fit, leave out the least important and say so in the\n"
@@ -75,7 +81,8 @@ SYSTEM_PROMPT = (
     "  text: short imperative, capitalized, <=60 chars ('Write the report', 'Gym',\n"
     "    'Work shift')\n"
     "  start: 'HH:MM', 24-hour, on the planned day\n"
-    "  duration_minutes: whole minutes\n"
+    "  end: 'HH:MM', 24-hour, when it ends (always for a fixed block)\n"
+    "  duration_minutes: whole minutes, matching start to end\n"
     "  kind: 'task', 'break', or 'fixed' (only for times the user stated)\n"
     "  item_kind: what sort of item it is — 'todo' (work to get done), 'focus'\n"
     "    (deep work, studying), 'routine' (gym, nap, meals, chores), 'meeting',\n"
@@ -101,7 +108,7 @@ SYSTEM_PROMPT = (
     "Reply with ONLY valid JSON. No markdown, no commentary outside the JSON.\n"
     "\n"
     "Format:\n"
-    '  {"blocks": [{"text": "...", "start": "HH:MM", "duration_minutes": 60, "kind": '
+    '  {"blocks": [{"text": "...", "start": "HH:MM", "end": "HH:MM", "duration_minutes": 60, "kind": '
     '"task"|"break"|"fixed", "item_kind": "todo"|"focus"|"routine"|"meeting"|"event"|'
     '"reminder"|null, "focus": false, "commitment_id": null, "reminder_phrase": "..."}, ...], '
     '"reply": "..."}\n'
@@ -130,7 +137,7 @@ SYSTEM_PROMPT = (
     "Earliest start: 07:00. Already fixed: (none). Default end: 22:00.\n"
     'User: "work 9 to 3 tomorrow, then I want to read and cook dinner"\n'
     'Output: {"blocks": ['
-    '{"text": "Work", "start": "09:00", "duration_minutes": 360, "kind": "fixed", '
+    '{"text": "Work", "start": "09:00", "end": "15:00", "duration_minutes": 360, "kind": "fixed", '
     '"item_kind": "event", "focus": false, "commitment_id": null, "reminder_phrase": null}, '
     '{"text": "Read", "start": "15:30", "duration_minutes": 45, "kind": "task", '
     '"item_kind": "routine", "focus": false, "commitment_id": null, "reminder_phrase": "You '

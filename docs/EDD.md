@@ -285,7 +285,9 @@ it is ordinary commitments.
   item_kind` (ADR-0041). The server adds calendar events and open timed
   commitments of the target day as `fixed` blocks (only if not over); the
   LLM may add `fixed` blocks only for times the user stated (a shift), and
-  one starting with a server fixed block is dropped. Today, a task or break
+  one starting with a server fixed block is dropped. A draft's `end`
+  ("HH:MM") sets its length when given (an end at or before the start is
+  12 hours on: "6am to 1:40" runs to 13:40). Today, a task or break
   before now (rounded up to 5 minutes) is dropped; a later day starts at
   `DAY_PLAN_WAKE_HOUR` by prompt, and the server only drops blocks off that
   day.

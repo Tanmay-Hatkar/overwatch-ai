@@ -518,3 +518,40 @@ def test_spoken_time() -> None:
     assert spoken_time(_at(9), TZ) == "9 AM"
     assert spoken_time(_at(14, 30), TZ) == "2:30 PM"
     assert spoken_time(_at(14, 30), ZoneInfo("America/Toronto")) in ("9:30 AM", "10:30 AM")
+
+
+def test_a_stated_end_sets_the_length_and_reads_like_people_say_it(
+    planner: DayPlanService,
+) -> None:
+    """'6am to 1:40' ends at 13:40: an end at or before the start is 12 hours on."""
+    output = _plan_json(
+        {
+            "text": "Shift",
+            "start": "06:00",
+            "end": "1:40",
+            "duration_minutes": 100,
+            "kind": "fixed",
+        },
+        {"text": "Read", "start": "14:00", "end": "14:45", "kind": "task"},
+        {"text": "Bad end", "start": "15:00", "end": "late", "duration_minutes": 20},
+    )
+    _, blocks, _ = _propose(planner, output, now_local=_at(5))
+
+    lengths = {b.text: b.duration_minutes for b in blocks}
+    assert lengths["Shift"] == 460
+    assert lengths["Read"] == 45
+    assert lengths["Bad end"] == 20  # an unreadable end falls back to the length
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "minutes"),
+    [
+        ("06:00", "13:40", 460),
+        ("06:00", "1:40", 460),
+        ("23:00", "1:00", 120),
+        ("09:00", "9:00", 720),
+    ],
+)
+def test_minutes_until(start: str, end: str, minutes: int) -> None:
+    hour, minute = (int(p) for p in start.split(":"))
+    assert DayPlanService._minutes_until(_at(hour, minute), end) == minutes

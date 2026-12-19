@@ -20,7 +20,7 @@ import pytest
 from app.config import settings
 from app.database import Connection
 from app.models.chat import ChatTurn
-from app.models.commitment import CommitmentCreate, Recurrence
+from app.models.commitment import CommitmentCreate, CommitmentKind, Recurrence
 from app.models.day_plan import PlanBlock
 from app.models.event import CalendarEvent
 from app.providers.calendar_provider import CalendarProvider
@@ -148,18 +148,45 @@ def test_blocks_in_the_past_or_on_another_day_are_dropped(planner: DayPlanServic
 
 
 def test_unusable_drafts_are_dropped(planner: DayPlanService) -> None:
-    """No text, no length, a bad time, or a 'fixed' from the LLM: dropped."""
+    """No text, no length, a bad time, or an unknown kind: dropped."""
     output = _plan_json(
         _task("", "12:00"),
         {"text": "No length", "start": "12:00", "kind": "task"},
         _task("Bad time", "noonish"),
-        {"text": "Fake meeting", "start": "16:00", "duration_minutes": 30, "kind": "fixed"},
+        {"text": "Odd kind", "start": "16:00", "duration_minutes": 30, "kind": "errand"},
         {"text": "Kept", "start": "17:00", "duration_minutes": 30},
     )
     _, blocks, _ = _propose(planner, output)
 
     assert [b.text for b in blocks if b.kind != "fixed"] == ["Kept"]
-    assert all(b.text != "Fake meeting" for b in blocks)
+    assert [b.text for b in blocks if b.kind == "fixed"] == ["Standup"]
+
+
+def test_stated_fixed_blocks_are_kept_as_fixed_only(planner: DayPlanService) -> None:
+    """
+    A time the user said they're taken comes back as a fixed block: never
+    linked, guarded or given a recall line. One repeating a real calendar
+    item, or already over, is dropped.
+    """
+    output = _plan_json(
+        {
+            "text": "Work shift",
+            "start": "06:00",
+            "duration_minutes": 120,
+            "kind": "fixed",
+            "item_kind": "event",
+            "focus": True,
+            "reminder_phrase": "x",
+        },
+        {"text": "Standup again", "start": "10:00", "duration_minutes": 30, "kind": "fixed"},
+        {"text": "Breakfast out", "start": "06:00", "duration_minutes": 60, "kind": "fixed"},
+    )
+    _, blocks, _ = _propose(planner, output, now_local=_at(7, 30))
+
+    fixed = [(b.text, b.item_kind) for b in blocks if b.kind == "fixed"]
+    assert fixed == [("Work shift", CommitmentKind.EVENT), ("Standup", None)]
+    shift = blocks[0]
+    assert shift.start == _at(6) and not shift.focus and shift.reminder_phrase is None
 
 
 def test_break_blocks_are_never_guarded_or_linked(planner: DayPlanService) -> None:
@@ -240,7 +267,7 @@ def test_adjusting_sends_the_current_plan_and_history(planner: DayPlanService) -
     current_section = prompt.split("Current proposed plan")[1].split("Recent conversation")[0]
     assert "09:00-10:00 Gym" in current_section
     assert "11:00-11:15 Break [break]" in current_section
-    assert "Standup" not in current_section
+    assert "10:00-10:30 Standup [fixed]" in current_section
     assert "User: plan my day: gym" in prompt
     assert 'User just said: "move gym to the evening"' in prompt
 
@@ -316,7 +343,10 @@ def test_lock_in_creates_task_blocks_only(
     assert write.reminder_lead_minutes == 0
     assert write.reminder_phrase == "You said you'd write at 9 — starting?"
     assert result.scheduled == [] and result.skipped == 0
-    assert result.reply == "Locked in. 2 blocks on your schedule, starting with Write at 9 AM."
+    assert result.reply == (
+        f"Locked in. 2 blocks on your schedule, starting with Write {DAY:%A} at 9 AM."
+    )
+    assert [c.kind for c in result.created] == [CommitmentKind.FOCUS, CommitmentKind.TODO]
     assert sorted(c.text for c in service.list(UID)) == ["Gym", "Write"]
 
 

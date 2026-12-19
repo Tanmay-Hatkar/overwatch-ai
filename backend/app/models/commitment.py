@@ -7,7 +7,8 @@ A Commitment is the core primitive of Hyperfocus:
 Multiple schemas exist because the API exposes different shapes for
 different operations:
 
-  CommitmentBase     - shared fields (text, due_at, duration_minutes, focus, ...)
+  CommitmentKind     - what sort of item it is: todo, meeting, event, ... (ADR-0041)
+  CommitmentBase     - shared fields (text, due_at, duration_minutes, focus, kind, ...)
   CommitmentCreate   - what POST /commitments accepts
   CommitmentUpdate   - what PATCH /commitments/{id} accepts (all fields optional)
   CommitmentResponse - what the API returns (adds id, status, timestamps)
@@ -42,6 +43,20 @@ class Recurrence(str, Enum):
     NONE = "none"
     DAILY = "daily"
     WEEKLY = "weekly"
+
+
+class CommitmentKind(str, Enum):
+    """
+    What sort of item a commitment is (ADR-0041). Drives defaults and the
+    icon the app shows; reminders and the Today timeline treat every kind alike.
+    """
+
+    TODO = "todo"  # something to get done; may have no time, or a due-by
+    MEETING = "meeting"  # with other people, at a fixed time
+    EVENT = "event"  # an appointment or social plan, at a fixed time
+    REMINDER = "reminder"  # a nudge at a moment, no length
+    FOCUS = "focus"  # a guarded deep-work block
+    ROUTINE = "routine"  # a recurring personal habit: gym, nap, meals
 
 
 class CommitmentBase(BaseModel):
@@ -104,6 +119,14 @@ class CommitmentBase(BaseModel):
             "runs (ADR-0027). Off unless the user asked for it."
         ),
     )
+    kind: CommitmentKind | None = Field(
+        default=None,
+        description=(
+            "What sort of item this is (ADR-0041). On create, None means "
+            "inferred from the other fields: focus, else event when it has a "
+            "length, else todo. Always set on a response."
+        ),
+    )
     group_name: str = Field(
         default="",
         max_length=100,
@@ -153,6 +176,7 @@ class CommitmentUpdate(BaseModel):
     # the two apart via model_fields_set.
     duration_minutes: int | None = Field(default=None, ge=1, le=MAX_DURATION_MINUTES)
     focus: bool | None = None
+    kind: CommitmentKind | None = None
 
 
 class CommitmentResponse(CommitmentBase):
@@ -164,6 +188,7 @@ class CommitmentResponse(CommitmentBase):
 
     id: UUID
     status: CommitmentStatus
+    kind: CommitmentKind = CommitmentKind.TODO
     created_at: datetime
     updated_at: datetime
     stale_check_sent_at: datetime | None = Field(

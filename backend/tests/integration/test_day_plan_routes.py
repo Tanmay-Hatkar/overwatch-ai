@@ -87,7 +87,10 @@ def test_lock_endpoint_creates_task_blocks(authed_client: TestClient) -> None:
     [write] = body["created"]
     assert (write["text"], write["duration_minutes"], write["focus"]) == ("Write", 60, True)
     assert write["reminder_phrase"] == "You said you'd write at 9"
-    assert body["reply"] == "Locked in. 1 block on your schedule, starting with Write at 9 AM."
+    assert body["reply"] == (
+        "Locked in. 1 block on your schedule, starting with Write tomorrow at 9 AM."
+    )
+    assert write["kind"] == "focus"
     assert [c["text"] for c in authed_client.get("/commitments").json()] == ["Write"]
     history = authed_client.get("/chat/history").json()
     assert [t["content"] for t in history] == ["Lock it in", body["reply"]]

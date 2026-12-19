@@ -38,7 +38,8 @@ reschedule — returns immediately without running the normal pipeline. Only
 
 import json
 import logging
-from datetime import UTC, datetime, timedelta
+from collections.abc import Callable
+from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -70,7 +71,9 @@ from app.prompts.stale_check_reply import (
 )
 from app.repositories.conversation_repository import ConversationRepository
 from app.services.calendar_service import CalendarService
+from app.services.commitment_kinds import parse_kind
 from app.services.commitment_service import CommitmentService
+from app.services.date_resolution import plan_target_date, roll_to_upcoming
 from app.services.day_plan_service import DayPlanError, DayPlanService
 from app.services.goal_service import GoalService
 from app.services.timed_block_fields import parse_duration_minutes, parse_focus
@@ -83,6 +86,15 @@ logger = logging.getLogger(__name__)
 LOCK_IN_MESSAGE = "Lock it in"
 NO_PENDING_PLAN_REPLY = "There's no plan waiting to lock in. Want me to plan your day?"
 NO_PLANNER_REPLY = "I can't plan your day right now. Try again in a moment."
+PLAN_DAY_OUT_OF_RANGE_REPLY = (
+    "I can only plan a day from today on, up to a year ahead. Tell me which day and I'll plan it."
+)
+
+
+def _utc_now() -> datetime:
+    """The current moment, tz-aware in UTC."""
+    return datetime.now(UTC)
+
 
 _DAY_NAMES = [
     "Monday",
@@ -114,6 +126,8 @@ class ChatService:
         conversation_repo: ConversationRepository | None = None,
         goal_service: GoalService | None = None,
         day_plan_service: DayPlanService | None = None,
+        *,
+        clock: Callable[[], datetime] = _utc_now,
     ) -> None:
         self._service = commitment_service
         self._calendar = calendar_service
@@ -128,11 +142,14 @@ class ChatService:
         # Optional like the others: without it plan intents get an honest
         # "can't plan right now" reply (ADR-0040).
         self._planner = day_plan_service
+        # The current moment (tz-aware); injectable so tests can chat at a
+        # chosen local time, e.g. late evening.
+        self._clock = clock
 
     def handle(self, user_id: UUID, request: ChatRequest) -> ChatResponse:
         """Process one chat message end-to-end, scoped to user_id."""
         user_tz = resolve_timezone(request.timezone)
-        now_local = datetime.now(user_tz)
+        now_local = self._clock().astimezone(user_tz)
 
         # Stale-plan check-in interception (ADR-0017): if the user has any
         # pending "still the plan?" check-ins, the very next message is
@@ -264,9 +281,13 @@ class ChatService:
             locked = self._planner.lock_in(user_id, request.pending_plan, user_tz)
             result.reply = locked.reply
             return None, locked
+        target = self._plan_date(request, result, now_local)
+        if target is None:
+            result.intent, result.reply = "general", PLAN_DAY_OUT_OF_RANGE_REPLY
+            return None, None
         try:
             reply, blocks = self._planner.propose(
-                user_id, request.message, history, request.pending_plan, now_local
+                user_id, request.message, history, request.pending_plan, now_local, target
             )
         except DayPlanError as e:
             raise ChatError(str(e)) from e
@@ -275,16 +296,47 @@ class ChatService:
         return (blocks if proposed else None), None
 
     @staticmethod
+    def _plan_date(
+        request: ChatRequest, result: _ChatIntentResult, now_local: datetime
+    ) -> date | None:
+        """
+        The day a plan_day turn plans (see date_resolution.plan_target_date).
+
+        Args:
+            request: The chat request (message and any pending plan).
+            result: The intent call's result, with its plan_date.
+            now_local: The current moment in the user's timezone.
+
+        Returns:
+            The user's local date to plan, or None if it can't be planned.
+        """
+        user_tz = now_local.tzinfo
+        assert isinstance(user_tz, ZoneInfo)
+        pending_day = ChatService._pending_plan_day(request.pending_plan, user_tz)
+        return plan_target_date(result.plan_date, request.message, pending_day, now_local)
+
+    @staticmethod
+    def _pending_plan_day(plan: list[PlanBlock] | None, user_tz: ZoneInfo) -> date | None:
+        """The local day of the plan awaiting confirmation (its first task or break)."""
+        proposed = [b for b in plan or [] if b.kind != "fixed"] or list(plan or [])
+        if not proposed:
+            return None
+        return to_user_date(min(b.start for b in proposed), user_tz)
+
+    @staticmethod
     def _format_pending_plan(plan: list[PlanBlock] | None, user_tz: ZoneInfo) -> str:
         """The plan awaiting confirmation, for the intent call's context."""
         proposed = sorted((b for b in plan or [] if b.kind != "fixed"), key=lambda b: b.start)
         if not proposed:
             return "  (none)"
-        return "\n".join(
+        day = proposed[0].start.astimezone(user_tz)
+        lines = [f"  (for {day.strftime('%A')}, {day.date().isoformat()})"]
+        lines += [
             f"  - {b.start.astimezone(user_tz).strftime('%H:%M')} {b.text}"
             + (" (break)" if b.kind == "break" else "")
             for b in proposed
-        )
+        ]
+        return "\n".join(lines)
 
     def _build_user_prompt(
         self,
@@ -682,6 +734,7 @@ class ChatService:
                     reminder_phrase=result.reminder_phrase,
                     duration_minutes=result.duration_minutes,
                     focus=result.focus,
+                    kind=result.kind,
                 )
             ]
         else:
@@ -722,6 +775,7 @@ class ChatService:
             reminder_phrase=(draft.reminder_phrase or "").strip() or None,
             duration_minutes=parse_duration_minutes(draft.duration_minutes, due_at),
             focus=parse_focus(draft.focus),
+            kind=parse_kind(draft.kind),
         )
 
     def _modify_commitment(
@@ -799,7 +853,26 @@ class ChatService:
             changes["duration_minutes"] = duration
         if result.focus is not None:
             changes["focus"] = parse_focus(result.focus)
+        kind = parse_kind(result.kind)
+        if kind is not None and kind != existing.kind:
+            changes["kind"] = kind
         return changes
+
+    @staticmethod
+    def _roll_past_year(resolved: datetime, now: datetime, user_tz: ZoneInfo) -> datetime:
+        """
+        An absolute date the LLM put in a year already gone by ("Jan 15"
+        said in December, written as this January), moved to its next
+        occurrence at the same local time. A date only days back is left
+        for the clamp-to-now rule in _parse_due_at.
+        """
+        local = resolved.astimezone(user_tz)
+        upcoming = roll_to_upcoming(local.date(), now.astimezone(user_tz).date())
+        if upcoming == local.date():
+            return resolved
+        rolled = datetime.combine(upcoming, local.time().replace(tzinfo=None), tzinfo=user_tz)
+        logger.warning("chat: due_at %s was a past year; moved to %s", local, rolled)
+        return rolled.astimezone(UTC)
 
     @staticmethod
     def _parse_recurrence(value: str | None) -> Recurrence:
@@ -839,6 +912,7 @@ class ChatService:
             return None
 
         now = datetime.now(UTC)
+        resolved = ChatService._roll_past_year(resolved, now, user_tz)
         if resolved < now:
             logger.warning(
                 f"chat: due_at {due_str!r} resolved to the past ({resolved.isoformat()}); "

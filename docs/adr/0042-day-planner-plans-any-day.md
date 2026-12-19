@@ -23,11 +23,12 @@ Saturday", "plan Dec 24").
    to `DAY_PLAN_MAX_DAYS_AHEAD` (366) days out. The intent call returns
    `plan_date` (copied from the date lookup table) with `plan_day`.
 2. **The server decides the day** (`services/date_resolution.py`), in the
-   user's timezone: the intent call's `plan_date` (a date written in a past
-   year rolls to its next occurrence); else tomorrow or today when the
-   message says so ("tomorrow", "tmrw", "tomorrows" and other spellings);
-   else the day of the plan being adjusted; else today — or tomorrow from
-   `DAY_PLAN_EVENING_HOUR` (20:00) on, when little of today is left. A past
+   user's timezone: today or tomorrow when a clause asks to plan it
+   ("tomorrow", "tmrw", "tomorrows" and other spellings; see 8); else the
+   day of the plan being adjusted; else the intent call's `plan_date` (a
+   date written in a past year rolls to its next occurrence); else today —
+   or tomorrow from `DAY_PLAN_EVENING_HOUR` (20:00) on, when little of
+   today is left. A past
    day or one beyond the limit gets one plain sentence saying what can be
    planned, not a question loop.
 3. **Confirmations are planning turns.** The intent prompt says that

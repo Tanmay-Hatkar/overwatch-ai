@@ -41,7 +41,9 @@ def test_chat_returns_a_plan_and_saves_nothing(authed_client: TestClient) -> Non
         patch(CHAT_LLM, return_value=json.dumps({"intent": "plan_day", "reply": "..."})),
         patch(PLAN_LLM, return_value=planner_output),
     ):
-        response = authed_client.post("/chat", json={"message": "plan the rest of today", "timezone": "UTC"})
+        response = authed_client.post(
+            "/chat", json={"message": "plan the rest of today", "timezone": "UTC"}
+        )
 
     assert response.status_code == 200, response.text
     body = response.json()

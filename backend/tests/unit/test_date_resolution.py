@@ -11,10 +11,10 @@ import pytest
 
 from app.config import settings
 from app.services.date_resolution import (
+    asked_day,
     day_label,
     mentions_today,
     mentions_tomorrow,
-    named_day,
     plan_target_date,
     roll_to_upcoming,
 )
@@ -56,7 +56,7 @@ def test_mentions_today_unless_tomorrow_is_named() -> None:
     assert not mentions_today("today was long, plan tomorrow")
 
 
-def test_day_named_in_the_message_beats_a_disagreeing_intent_date() -> None:
+def test_today_or_tomorrow_asked_for_beats_a_disagreeing_intent_date() -> None:
     saturday = TODAY + timedelta(days=7)
     assert plan_target_date(saturday.isoformat(), "plan tomorrow", None, _at(10)) == TOMORROW
     assert plan_target_date(TODAY.isoformat(), "plan my tomorrow day", None, _at(22, 35)) == (
@@ -71,32 +71,55 @@ def test_intent_date_is_used_when_the_message_names_no_day() -> None:
 
 
 @pytest.mark.parametrize(
-    ("message", "expected"),
+    "message",
     [
-        # 2026-12-19 is a Saturday: a weekday is the first such day after it.
-        ("plan sunday", date(2026, 12, 20)),
-        ("plan Monday for me", date(2026, 12, 21)),
-        ("what about friday's schedule", date(2026, 12, 25)),
-        ("plan saturday", date(2026, 12, 26)),
-        ("help me organize Dec 24", date(2026, 12, 24)),
-        ("plan December 24th", date(2026, 12, 24)),
-        ("plan the 24th of December", date(2026, 12, 24)),
-        ("plan dec 19", TODAY),
-        ("plan Jan 2", date(2027, 1, 2)),
-        ("tomorrow, Sunday", TOMORROW),
-        ("plan my day", None),
-        ("I ran a marathon 10 years ago", None),
-        ("tomorrow or Monday?", None),
-        ("plan Feb 30", None),
+        "add 2 hours of studying, my exam is on Monday",
+        "move gym later, I have a call at 5 today",
+        "Yes for tomorrow",
     ],
 )
-def test_named_day(message: str, expected: date | None) -> None:
-    assert named_day(message, TODAY) == expected
+def test_adjusting_a_pending_plan_keeps_its_day(message: str) -> None:
+    """A day mentioned in passing, or the LLM's date, doesn't move a pending plan."""
+    monday = TODAY + timedelta(days=2)
+    for llm_date in (None, TODAY.isoformat(), monday.isoformat()):
+        assert plan_target_date(llm_date, message, TOMORROW, _at(10)) == TOMORROW
 
 
-def test_unreadable_named_day_falls_back_to_the_intent_date() -> None:
-    target = TODAY + timedelta(days=3)
-    assert plan_target_date(target.isoformat(), "tomorrow or Monday?", None, _at(10)) == target
+def test_asking_to_plan_another_day_switches_a_pending_plan() -> None:
+    saturday = TODAY + timedelta(days=7)
+    assert plan_target_date(None, "actually plan today instead", TOMORROW, _at(10)) == TODAY
+    assert plan_target_date(saturday.isoformat(), "plan Saturday", TOMORROW, _at(10)) == saturday
+
+
+def test_dates_in_passing_are_left_to_the_intent_call() -> None:
+    """No server reading of 'Dec 24' or '6 may': the LLM's day (here none) decides."""
+    assert plan_target_date(None, "plan my day, the report is due Dec 24", None, _at(10)) == TODAY
+    shift = "my shift at 6 may run late, plan my day"
+    assert plan_target_date(None, shift, None, _at(10)) == TODAY
+    llm_day = TODAY + timedelta(days=3)
+    assert plan_target_date(llm_day.isoformat(), shift, None, _at(10)) == llm_day
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        ("I want to plan my tomorrow day", TOMORROW),
+        ("I want to focus on tomorrow's plan", TOMORROW),
+        ("Yes for tomorrow", TOMORROW),
+        ("today was long, plan tomorrow", TOMORROW),
+        ("plan the rest of today", TODAY),
+        ("I have a call at 5 today", None),
+        ("gym tomorrow", None),
+        ("plan Monday", None),
+    ],
+)
+def test_asked_day(message: str, expected: date | None) -> None:
+    assert asked_day(message, TODAY, adjusting=False) == expected
+
+
+def test_asked_day_needs_the_word_plan_while_adjusting() -> None:
+    assert asked_day("Yes for tomorrow", TODAY, adjusting=True) is None
+    assert asked_day("switch to tomorrow's plan", TODAY, adjusting=True) == TOMORROW
 
 
 def test_tomorrow_resolves_in_the_users_timezone_late_at_night() -> None:

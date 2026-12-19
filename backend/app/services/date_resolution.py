@@ -7,7 +7,7 @@ Pure helpers shared by chat and the day planner (ADR-0040, ADR-0042):
   roll_to_upcoming()   a date the LLM wrote in a past year, moved to its next
                        occurrence ("Jan 15" said in December)
   mentions_tomorrow()  whether a message names tomorrow (typos included)
-  named_day()          the one day a message names, resolved by the server
+  asked_day()          today or tomorrow, when the message asks to plan it
   day_label()          'today', 'tomorrow', or the weekday / date, for replies
 
 The LLM copies dates from a lookup table and usually gets them right; these
@@ -26,20 +26,11 @@ _TOMORROW = re.compile(
     re.IGNORECASE,
 )
 _TODAY = re.compile(r"\b(?:today|tonight|this (?:morning|afternoon|evening))\b", re.IGNORECASE)
-_WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
-_WEEKDAY = re.compile(r"\b(" + "|".join(_WEEKDAYS) + r")(?:'?s)?\b", re.IGNORECASE)
-_MONTHS = {
-    "jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6,
-    "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12,
-}  # fmt: skip
-_MONTH = (
-    r"(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?"
-    r"|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?"
-)
-_DAY = r"(\d{1,2})(?:st|nd|rd|th)?"
-_MONTH_DAY = re.compile(
-    rf"\b{_MONTH}\s+{_DAY}\b|\b{_DAY}\s+(?:of\s+)?{_MONTH}(?![a-z])", re.IGNORECASE
-)
+_PLAN_WORD = re.compile(r"\bplan(?:s|ned|ning)?\b", re.IGNORECASE)
+_DAY_WORD = rf"(?:{_TOMORROW.pattern}|{_TODAY.pattern})"
+# "for tomorrow", "my tomorrow day": the day being planned, without the word plan.
+_PLAN_DAY_PHRASE = re.compile(rf"\b(?:for|my)\s+{_DAY_WORD}|{_DAY_WORD}\s+day\b", re.IGNORECASE)
+_CLAUSE_BREAK = re.compile(r"[.!?;,\n]+")
 
 # A date more than this many days in the past is taken as an absolute date
 # whose year the LLM got wrong, not a slip of a day or two.
@@ -72,57 +63,35 @@ def mentions_today(message: str) -> bool:
     return bool(_TODAY.search(message or "")) and not mentions_tomorrow(message)
 
 
-def _weekday_dates(message: str, today: date) -> set[date]:
-    """Each weekday the message names, as the first such day after today."""
-    days = set()
-    for match in _WEEKDAY.finditer(message):
-        ahead = (_WEEKDAYS.index(match.group(1).lower()) - today.weekday() - 1) % 7 + 1
-        days.add(today + timedelta(days=ahead))
-    return days
-
-
-def _month_day_dates(message: str, today: date) -> set[date] | None:
-    """Each 'Dec 24' / '24th of December' named, at its next occurrence; None if one isn't a date."""
-    days = set()
-    for match in _MONTH_DAY.finditer(message):
-        month = _MONTHS[(match.group(1) or match.group(4)).lower()[:3]]
-        day = int(match.group(2) or match.group(3))
-        try:
-            candidate = date(today.year, month, day)
-            if candidate < today:
-                candidate = date(today.year + 1, month, day)
-        except ValueError:
-            return None
-        days.add(candidate)
-    return days
-
-
-def named_day(message: str, today: date) -> date | None:
+def asked_day(message: str, today: date, adjusting: bool) -> date | None:
     """
-    The one day the message names, as the server reads it.
+    Today or tomorrow, when a clause of the message asks to plan that day.
 
-    Tomorrow (any spelling) wins over a today word ("today was long, plan
-    tomorrow"); a weekday is the first such day after today; a month and
-    day is its next occurrence.
+    A clause counts when it names today or tomorrow and says plan ("plan my
+    tomorrow", "tomorrow's plan"), or, with no plan pending, reads as the
+    day being planned ("for tomorrow", "my tomorrow day"). A day mentioned
+    in passing ("I have a call at 5 today") never counts.
 
     Args:
         message: What the user said.
         today: The user's current date.
+        adjusting: Whether a plan is pending, so only an explicit "plan"
+            may switch the day.
 
     Returns:
-        That day, or None when no day is named, the named days disagree,
-        or one can't be read as a date.
+        Tomorrow or today (tomorrow first), or None.
     """
-    text = message or ""
-    days = _month_day_dates(text, today)
-    if days is None:
-        return None
-    days |= _weekday_dates(text, today)
-    if mentions_tomorrow(text):
-        days.add(today + timedelta(days=1))
-    elif mentions_today(text):
-        days.add(today)
-    return days.pop() if len(days) == 1 else None
+    for clause in _CLAUSE_BREAK.split(message or ""):
+        planning = bool(_PLAN_WORD.search(clause)) or (
+            not adjusting and bool(_PLAN_DAY_PHRASE.search(clause))
+        )
+        if not planning:
+            continue
+        if mentions_tomorrow(clause):
+            return today + timedelta(days=1)
+        if mentions_today(clause):
+            return today
+    return None
 
 
 def roll_to_upcoming(target: date, today: date) -> date:
@@ -171,11 +140,11 @@ def plan_target_date(
     """
     The day a plan_day turn plans, in the user's timezone.
 
-    In order: the day the message names, as the server reads it (see
-    named_day), even when the intent call's date disagrees; the date the
-    intent call gave; the day of the plan being adjusted; and, with no day
-    named, today — or tomorrow from settings.day_plan_evening_hour on, when
-    there's little of today left to plan.
+    In order: today or tomorrow when the message asks to plan it (see
+    asked_day), even when the intent call's date disagrees; the day of the
+    plan being adjusted, unless the message asks to plan a day; the date
+    the intent call gave; and, with no day named, today — or tomorrow from
+    settings.day_plan_evening_hour on, when there's little of today left.
 
     Args:
         raw: The intent call's plan_date ('YYYY-MM-DD'), or None.
@@ -188,7 +157,10 @@ def plan_target_date(
         further ahead than settings.day_plan_max_days_ahead.
     """
     today = now_local.date()
-    target = named_day(message, today)
+    pending = pending_day if pending_day is not None and pending_day >= today else None
+    target = asked_day(message, today, adjusting=pending is not None)
+    if target is None and pending is not None and not _PLAN_WORD.search(message or ""):
+        return pending
     if target is None:
         parsed = _parse_iso_date(raw)
         target = roll_to_upcoming(parsed, today) if parsed is not None else None
@@ -196,8 +168,8 @@ def plan_target_date(
         if today <= target <= today + timedelta(days=settings.day_plan_max_days_ahead):
             return target
         return None
-    if pending_day is not None and pending_day >= today:
-        return pending_day
+    if pending is not None:
+        return pending
     if now_local.hour >= settings.day_plan_evening_hour:
         return today + timedelta(days=1)
     return today

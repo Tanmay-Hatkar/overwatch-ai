@@ -46,7 +46,8 @@ export function pendingPlanOf(history) {
  * (meeting, focus, routine ... — ADR-0041) with that kind's label and icon.
  *
  * Returns:
- *   [{ key, time, text, kind, focus, itemKind }] in plan order; itemKind is
+ *   [{ key, time, text, kind, focus, stated, itemKind }] in plan order;
+ *   stated marks a fixed time the user gave (saved at lock-in); itemKind is
  *   { value, label, icon } or null.
  */
 export function planRows(plan) {
@@ -62,6 +63,7 @@ export function planRows(plan) {
       text: block.text,
       kind: block.kind,
       focus: !!block.focus,
+      stated: !!block.stated,
       itemKind: block.item_kind ? kindMeta(block.item_kind) : null,
     }
   })

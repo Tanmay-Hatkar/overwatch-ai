@@ -63,12 +63,15 @@ Saturday", "plan Dec 24").
 7. Lock-in keeps its transaction, dedupe, receipt and Undo: the blocks
    carry full timestamps, so they are saved on the target day, and a saved
    stated block counts as created, so Undo removes it.
-8. **A day the message names beats the LLM's date.** When the message
-   names a day ("tomorrow" in any spelling, "today"/"tonight", a weekday,
-   "Dec 24"), the server's reading of it wins over the intent call's
-   `plan_date`; a weekday is the first such day after today, a month and
-   day its next occurrence. The LLM's date is used only when the message
-   names no day, or names days that disagree.
+8. **"Plan tomorrow" beats the LLM's date.** When a clause asks to plan
+   today or tomorrow ("plan my tomorrow day", "tomorrow's plan", and with
+   no plan pending "for tomorrow"), the server's reading wins over the
+   intent call's `plan_date`. A day mentioned in passing ("I have a call at
+   5 today") doesn't count. While a plan is pending, its day holds unless
+   the message says plan ("plan Saturday instead"), so an adjustment never
+   moves the plan by accident. Weekdays and dates ("Saturday", "Dec 24")
+   are left to the LLM's `plan_date`; the reply names the day, so the user
+   can correct it.
 
 ## Alternatives considered
 

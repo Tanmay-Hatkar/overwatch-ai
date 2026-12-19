@@ -9,9 +9,12 @@ const KIND_ICON = { task: 'ellipse', break: 'cafe-outline', fixed: 'calendar-out
  * PlanCard — a proposed day plan under a chat reply (ADR-0040): a heading
  * naming the day it plans, one row per time block (a task shows its kind's
  * icon — meeting, focus, routine ... — ADR-0041), and a single "Lock it in"
- * button while it's the plan waiting for confirmation. Tasks read strongest; breaks and what's already on the
- * calendar are muted, since locking in saves only the tasks. Changes are
- * asked for in chat ("move gym to the evening"), which re-proposes.
+ * button while it's the plan waiting for confirmation. Locking in saves the
+ * tasks and the fixed times the user stated (a shift), never calendar events
+ * or existing commitments. Tasks read strongest; breaks and fixed rows are
+ * muted, and a stated fixed row shows its kind's icon instead of the
+ * calendar's, since it will be added. Changes are asked for in chat ("move
+ * gym to the evening"), which re-proposes.
  *
  * Props:
  *   plan: the blocks from the plan_day reply.
@@ -87,7 +90,7 @@ export default function PlanCard({ plan, state, canLock, pending, onLock }) {
  */
 function rowIcon(row) {
   if (row.focus) return 'shield'
-  if (row.kind === 'task' && row.itemKind) return row.itemKind.icon
+  if ((row.kind === 'task' || row.stated) && row.itemKind) return row.itemKind.icon
   return KIND_ICON[row.kind] ?? 'ellipse'
 }
 

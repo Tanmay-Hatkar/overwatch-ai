@@ -271,9 +271,10 @@ it is ordinary commitments.
   brain-dump of a day's tasks, a confirmation like "yes, for tomorrow", or a
   change to the pending plan) with `plan_date`, and `confirm_plan` (accept
   it). `services/date_resolution.plan_target_date` settles the day in the
-  user's timezone: a day the message names ("tomorrow"/"today", a weekday,
-  "Dec 24") wins even over a disagreeing `plan_date`, else `plan_date` (a
-  past-year date rolls forward), else the pending plan's day, else today
+  user's timezone: a clause asking to plan today or tomorrow ("plan my
+  tomorrow day") wins even over a disagreeing `plan_date`; else a pending
+  plan's day, unless the message says plan; else `plan_date` (a past-year
+  date rolls forward), else the pending plan's day, else today
   — or tomorrow from `DAY_PLAN_EVENING_HOUR`. A past day or one beyond
   `DAY_PLAN_MAX_DAYS_AHEAD` gets a one-line "can't plan that day" reply.
   For `plan_day`, `DayPlanService.propose` makes

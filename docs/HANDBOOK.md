@@ -123,7 +123,7 @@ The service calls `agents/orchestrator.call_llm()`. This is the **only** place i
 2. **Groq** (llama-3.1-8b-instant) — free tier, fast
 3. **Ollama** (llama3.2) — local, free, no network
 
-If 1 returns an HTTP error or rate limit, it transparently retries with 2. ADR-0002 covers why.
+If one returns an HTTP error or rate limit, it transparently retries with the next. Groq first waits out an HTTP 429 for as long as the reset headers say, within a per-call budget (`LLM_RATE_LIMIT_*` in `config.py`), before falling through. ADR-0002 covers why.
 
 The LLM returns a single JSON object:
 

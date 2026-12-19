@@ -73,11 +73,16 @@ def test_a_stated_length_is_kept() -> None:
     assert kind_fields(CommitmentKind.MEETING, True, 45, False)[1] == 45
 
 
-def test_focus_is_always_guarded() -> None:
+def test_a_timed_focus_block_is_always_guarded() -> None:
     assert kind_fields(CommitmentKind.FOCUS, True, None, False) == (
         CommitmentKind.FOCUS,
         settings.kind_focus_default_minutes,
         True,
+    )
+    assert kind_fields(CommitmentKind.FOCUS, False, None, True) == (
+        CommitmentKind.FOCUS,
+        None,
+        False,
     )
 
 

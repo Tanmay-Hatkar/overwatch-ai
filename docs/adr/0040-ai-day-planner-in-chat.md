@@ -1,6 +1,6 @@
 # 0040: AI day planner in chat — propose a time-blocked day, save it only on "Lock it in"
 
-- **Status:** Accepted
+- **Status:** Accepted; its today-only limit is superseded by ADR-0042 (plan any day)
 - **Date:** 2026-12-18
 - **Deciders:** Tanmay Hatkar
 

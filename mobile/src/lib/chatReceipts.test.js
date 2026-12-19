@@ -12,8 +12,24 @@ const at = (h, m = 0, dayOffset = 0) => new Date(2026, 9, 13 + dayOffset, h, m)
 describe('receiptFor', () => {
   it('offers Undo for a todo chat just added', () => {
     const r = receiptFor({ intent: 'add_commitment', commitment: { id: 'c1', text: 'Call mom' } }, NOW)
-    expect(r).toMatchObject({ kind: 'added', title: 'Added: Call mom', detail: null })
+    expect(r).toMatchObject({ kind: 'added', title: 'Added a todo: Call mom', detail: null })
     expect(r.undo).toEqual({ id: 'c1' })
+  })
+
+  it("names and shows the added item's kind", () => {
+    const meeting = { id: 'c1', text: 'Meeting with Sam', kind: 'meeting', due_at: at(15, 0, 4).toISOString() }
+    const r = receiptFor({ intent: 'add_commitment', commitment: meeting }, NOW)
+    expect(r).toMatchObject({ title: 'Added a meeting: Meeting with Sam', icon: 'people-outline' })
+    const reminder = receiptFor(
+      { intent: 'add_commitment', commitment: { id: 'c2', text: 'Call mom', kind: 'reminder' } },
+      NOW,
+    )
+    expect(reminder).toMatchObject({ title: 'Added a reminder: Call mom', icon: 'alarm-outline' })
+    const guarded = receiptFor(
+      { intent: 'add_commitment', commitment: { id: 'c3', text: 'Write', kind: 'focus', focus: true } },
+      NOW,
+    )
+    expect(guarded).toMatchObject({ title: 'Added a focus block: Write', icon: 'shield' })
   })
 
   it('has no Undo for an update or a new goal, which it cannot reverse exactly', () => {

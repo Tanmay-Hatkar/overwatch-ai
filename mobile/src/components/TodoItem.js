@@ -2,6 +2,7 @@ import { Pressable, Text, View } from 'react-native'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
 import { font, makeStyles, radius, spacing, type, useTheme, weight } from '../theme'
 import { formatDuration } from '../lib/duration'
+import { kindMeta } from '../lib/kinds'
 
 /**
  * Single commitment row: checkbox, text, and a quiet meta line (time and
@@ -21,6 +22,10 @@ import { formatDuration } from '../lib/duration'
  * TimelineBlock) above the title, with the guard/reminder/repeat icons on
  * its right, and the block in progress gets a soft tint with an orange
  * edge (ADR-0033, Stitch "bold hero").
+ *
+ * Every row shows its kind (todo, meeting, event, reminder, focus, routine —
+ * ADR-0041) as a small muted icon and word with the other meta icons (in
+ * the chip row on the timeline).
  */
 export default function TodoItem({ commitment, onToggle, onPress, phase = null, timeChip = null }) {
   const styles = useStyles()
@@ -35,12 +40,17 @@ export default function TodoItem({ commitment, onToggle, onPress, phase = null, 
   const isGuarded = !!commitment.focus && !!commitment.due_at
   const hasRecurrence = !!commitment.recurrence && commitment.recurrence !== 'none'
   const hasLead = commitment.reminder_lead_minutes > 0
-  const hasIcons = isGuarded || hasLead || hasRecurrence
+  const hasIcons = true // the kind tag is always shown
   const hasMeta = !!dueLabel || hasLength || (!timeChip && hasIcons)
   const iconColor = isNow ? color.accentText : color.textMuted
+  const kind = kindMeta(commitment.kind)
 
   const icons = (
     <>
+      <View style={styles.kindTag} accessible accessibilityLabel={kind.label} testID={`kind-${kind.value}`}>
+        <Ionicons name={kind.icon} size={13} color={iconColor} />
+        <Text style={[styles.kindText, isNow && { color: iconColor }]}>{kind.label}</Text>
+      </View>
       {isGuarded && (
         <Ionicons name="shield-checkmark-outline" size={14} color={iconColor} accessibilityLabel="Guarded block" />
       )}
@@ -174,4 +184,6 @@ const useStyles = makeStyles(({ color }) => ({
   dueLabel: { fontSize: font.sm, color: color.textMuted, ...weight('500') },
   dueLabelEarlier: { color: color.earlier, ...weight('600') },
   metaText: { fontSize: font.sm, color: color.textMuted, ...weight('500') },
+  kindTag: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  kindText: { fontSize: font.xs, color: color.textMuted, ...weight('500') },
 }))

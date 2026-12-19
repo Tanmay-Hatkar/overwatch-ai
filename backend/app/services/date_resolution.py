@@ -1,7 +1,7 @@
 """
 date_resolution.py — Which day a chat message means, in the user's timezone.
 
-Pure helpers shared by chat and the day planner (ADR-0040):
+Pure helpers shared by chat and the day planner (ADR-0040, ADR-0042):
 
   plan_target_date()   the day a plan_day turn is for
   roll_to_upcoming()   a date the LLM wrote in a past year, moved to its next

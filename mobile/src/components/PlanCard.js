@@ -1,14 +1,15 @@
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
 import { font, makeStyles, radius, spacing, type, useTheme, weight } from '../theme'
-import { planRows } from '../lib/dayPlan'
+import { planDayLabel, planRows } from '../lib/dayPlan'
 
 const KIND_ICON = { task: 'ellipse', break: 'cafe-outline', fixed: 'calendar-outline' }
 
 /**
- * PlanCard — a proposed day plan under a chat reply (ADR-0040): one row per
- * time block, and a single "Lock it in" button while it's the plan waiting
- * for confirmation. Tasks read strongest; breaks and what's already on the
+ * PlanCard — a proposed day plan under a chat reply (ADR-0040): a heading
+ * naming the day it plans, one row per time block (a task shows its kind's
+ * icon — meeting, focus, routine ... — ADR-0041), and a single "Lock it in"
+ * button while it's the plan waiting for confirmation. Tasks read strongest; breaks and what's already on the
  * calendar are muted, since locking in saves only the tasks. Changes are
  * asked for in chat ("move gym to the evening"), which re-proposes.
  *
@@ -24,17 +25,20 @@ export default function PlanCard({ plan, state, canLock, pending, onLock }) {
   const { color } = useTheme()
   const rows = planRows(plan)
   const locked = state === 'locked'
+  const dayLabel = planDayLabel(plan)
 
   return (
-    <View style={styles.card} accessibilityLabel="Proposed plan for today">
-      <Text style={styles.eyebrow}>{locked ? 'Locked in' : "Today's plan"}</Text>
+    <View style={styles.card} accessibilityLabel={`Proposed ${dayLabel.toLowerCase()}`}>
+      <Text style={styles.eyebrow}>{locked ? `Locked in · ${dayLabel}` : dayLabel}</Text>
       {rows.map((row) => (
         <View key={row.key} style={styles.row} testID={`plan-row-${row.kind}`}>
           <Ionicons
-            name={row.focus ? 'shield' : KIND_ICON[row.kind] ?? 'ellipse'}
-            size={row.kind === 'task' && !row.focus ? 8 : 14}
+            name={rowIcon(row)}
+            size={row.kind === 'task' && !row.focus && !row.itemKind ? 8 : 14}
             color={row.kind === 'task' ? color.accent : color.textMuted}
             style={styles.icon}
+            accessibilityLabel={row.itemKind?.label}
+            testID={row.itemKind ? `plan-kind-${row.itemKind.value}` : undefined}
           />
           <Text style={[styles.time, row.kind !== 'task' && styles.muted]}>{row.time}</Text>
           <Text style={[styles.text, row.kind !== 'task' && styles.mutedText]} numberOfLines={2}>
@@ -75,6 +79,16 @@ export default function PlanCard({ plan, state, canLock, pending, onLock }) {
       )}
     </View>
   )
+}
+
+/**
+ * A row's icon: the guard for a focus-guarded task, else the task's kind
+ * (meeting, routine ...), else the block kind's (dot, cup, calendar).
+ */
+function rowIcon(row) {
+  if (row.focus) return 'shield'
+  if (row.kind === 'task' && row.itemKind) return row.itemKind.icon
+  return KIND_ICON[row.kind] ?? 'ellipse'
 }
 
 const useStyles = makeStyles(({ color, elevation, scheme }) => ({

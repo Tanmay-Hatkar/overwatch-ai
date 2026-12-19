@@ -130,6 +130,19 @@ A commitment with a `due_at` can also be a **timed block**:
 - `focus` — whether the block is guarded against distractions while it
   runs. Defaults to false; only an explicit ask turns it on.
 
+### Commitment kinds (ADR-0041)
+
+- `kind` — `todo | meeting | event | reminder | focus | routine`, `NOT NULL`
+  default `todo` (migration 018 back-filled: focus → focus, a length →
+  event, else todo). `services/commitment_kinds.py` holds the rules that
+  `CommitmentService` applies on create and on a kind change: a timed
+  meeting/event/focus block with no length gets
+  `KIND_{MEETING,EVENT,FOCUS}_DEFAULT_MINUTES`; meetings, events and
+  reminders are never guarded; a timed focus block always is. A create with
+  no kind infers one. Chat (`kind` in the intent JSON), the planner
+  (`item_kind` per block) and the edit sheet set it; mobile shows it via
+  `lib/kinds.js`.
+
 `PATCH /commitments/{id}` treats an omitted `duration_minutes` as "leave
 unchanged" and an explicit `null` as "clear it" (`CommitmentService` checks
 `model_fields_set`; `CommitmentRepository.set_duration_minutes` does the
@@ -248,22 +261,34 @@ a daily/weekly review. Our backend only; no third-party analytics.
 - `backend/scripts/usage_summary.py` prints a day (or `--days 7`) from a
   laptop; `--json` and `--raw` for the full data.
 
-### Day planner (ADR-0040)
+### Day planner (ADR-0040, ADR-0042)
 
-Chat can plan the rest of today. Nothing new is stored: a plan is a
-proposal until it is locked in, and then it is ordinary commitments.
+Chat can plan one day: the rest of today, or any day ahead the user names.
+Nothing new is stored: a plan is a proposal until it is locked in, and then
+it is ordinary commitments.
 
-- The intent call (`prompts/chat.py`) classifies `plan_day` (plan today, a
-  brain-dump of today's tasks, or a change to the pending plan) and
-  `confirm_plan` (accept it). For `plan_day`, `DayPlanService.propose` makes
+- The intent call (`prompts/chat.py`) classifies `plan_day` (plan a day, a
+  brain-dump of a day's tasks, a confirmation like "yes, for tomorrow", or a
+  change to the pending plan) with `plan_date`, and `confirm_plan` (accept
+  it). `services/date_resolution.plan_target_date` settles the day in the
+  user's timezone: `plan_date` (a past-year date rolls forward), else
+  "tomorrow"/"today" in the message, else the pending plan's day, else today
+  — or tomorrow from `DAY_PLAN_EVENING_HOUR`. A past day or one beyond
+  `DAY_PLAN_MAX_DAYS_AHEAD` gets a one-line "can't plan that day" reply.
+  For `plan_day`, `DayPlanService.propose` makes
   a dedicated call (`prompts/day_plan.py`, `DAY_PLAN_MAX_TOKENS` budget via
   `call_llm(max_tokens=...)`) that returns task and break blocks and a
-  spoken-friendly reply.
+  spoken-friendly reply that names the day (the server prefixes "This is
+  for tomorrow." when it doesn't).
 - `PlanBlock` (`models/day_plan.py`): `text, start (aware), duration_minutes,
-  kind (task|break|fixed), focus, commitment_id, reminder_phrase`. The
-  server adds the `fixed` blocks itself (calendar events of the local day,
-  open timed commitments today, both only if not over) and drops any LLM
-  block before now (rounded up to 5 minutes) or off today.
+  kind (task|break|fixed), focus, commitment_id, reminder_phrase,
+  item_kind` (ADR-0041). The server adds calendar events and open timed
+  commitments of the target day as `fixed` blocks (only if not over); the
+  LLM may add `fixed` blocks only for times the user stated (a shift), and
+  one starting with a server fixed block is dropped. Today, a task or break
+  before now (rounded up to 5 minutes) is dropped; a later day starts at
+  `DAY_PLAN_WAKE_HOUR` by prompt, and the server only drops blocks off that
+  day.
 - The client keeps the latest proposal on its chat turn and sends it back as
   `ChatRequest.pending_plan`; `ChatResponse.plan` carries a proposal and
   `ChatResponse.locked_in` what a chat `confirm_plan` saved.

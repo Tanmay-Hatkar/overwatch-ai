@@ -8,6 +8,7 @@ import { font, makeStyles, radius, spacing, type, useTheme, weight } from '../th
 import { DURATION_PRESETS, formatDuration, parseDurationInput } from '../lib/duration'
 import { presetTime, WHEN_PRESETS } from '../lib/when'
 import { clockTime } from '../lib/today'
+import { guardForKind, kindMeta, KINDS } from '../lib/kinds'
 
 // The date/time picker and the focus guard are native-only; the web preview
 // (ADR-0030) shows a short note in their place instead.
@@ -20,8 +21,12 @@ const IS_WEB = Platform.OS === 'web'
  * capture on purpose — NL/voice input is explicitly out of scope for this
  * pass (that's the talkback-system follow-up), so this is the only way to
  * create a commitment for now. Mirrors CommitmentCreate/CommitmentUpdate's
- * shape (text, due_at, duration_minutes, focus) from
+ * shape (text, due_at, duration_minutes, focus, kind) from
  * backend/app/models/commitment.py.
+ *
+ * Kind (ADR-0041): a "What is it?" chip row — Todo, Meeting, Event,
+ * Reminder, Focus, Routine. Picking Focus turns the guard on; Meeting,
+ * Event and Reminder turn it off (the server applies the same rule).
  *
  * Timed blocks (ADR-0027): once a due time is set, the item can get a
  * length (minutes field + quick-pick chips) and a "Guard this block" toggle
@@ -57,6 +62,7 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
   const [durationText, setDurationText] = useState('')
   const [focus, setFocus] = useState(false)
   const [preset, setPreset] = useState(null) // the quick pick in use, if any
+  const [kind, setKind] = useState('todo')
 
   useEffect(() => {
     if (!visible) return
@@ -67,6 +73,7 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
       setDurationText(initial.duration_minutes ? String(initial.duration_minutes) : '')
       setFocus(!!initial.focus)
       setPreset(null)
+      setKind(kindMeta(initial.kind).value)
     } else {
       setText('')
       setHasDueDate(false)
@@ -74,8 +81,15 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
       setDurationText('')
       setFocus(false)
       setPreset(null)
+      setKind('todo')
     }
   }, [visible, initial])
+
+  function pickKind(value) {
+    setKind(value)
+    const guard = guardForKind(value)
+    if (guard !== null) setFocus(guard)
+  }
 
   function pickWhen(key) {
     if (key === 'anytime') {
@@ -96,6 +110,7 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
       due_at: hasDueDate ? dueAt.toISOString() : null,
       duration_minutes: hasDueDate ? parseDurationInput(durationText) : null,
       focus: hasDueDate && focus,
+      kind,
     })
   }
 
@@ -129,6 +144,20 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
         autoFocus
         multiline
       />
+
+      <Text style={styles.label}>What is it?</Text>
+      <View style={styles.chips}>
+        {KINDS.map(({ value, label, icon }) => (
+          <Chip
+            key={value}
+            label={label}
+            icon={icon}
+            active={kind === value}
+            onPress={() => pickKind(value)}
+            accessibilityLabel={`Kind: ${label}`}
+          />
+        ))}
+      </View>
 
       <Text style={styles.label}>When?</Text>
       <View style={styles.chips}>
@@ -262,8 +291,9 @@ function guardLine(dueAt, minutes) {
 /**
  * A quick-pick chip: grey, or orange when picked.
  */
-function Chip({ label, active, onPress, accessibilityLabel }) {
+function Chip({ label, icon, active, onPress, accessibilityLabel }) {
   const styles = useStyles()
+  const { color } = useTheme()
   return (
     <Pressable
       hitSlop={4}
@@ -273,6 +303,7 @@ function Chip({ label, active, onPress, accessibilityLabel }) {
       accessibilityState={{ selected: active }}
       accessibilityLabel={accessibilityLabel ?? label}
     >
+      {!!icon && <Ionicons name={icon} size={14} color={active ? color.onAccent : color.textSecondary} />}
       <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
     </Pressable>
   )
@@ -296,6 +327,9 @@ const useStyles = makeStyles(({ color }) => ({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   chip: {
     minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
     justifyContent: 'center',
     paddingHorizontal: spacing.lg,
     borderRadius: radius.md,

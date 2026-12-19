@@ -39,6 +39,7 @@ describe('AddEditTodoModal (When? quick picks)', () => {
       due_at: new Date(2026, 9, 13, 20, 0).toISOString(),
       duration_minutes: 90,
       focus: true,
+      kind: 'todo',
     })
   })
 })

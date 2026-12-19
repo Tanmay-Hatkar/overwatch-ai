@@ -13,8 +13,9 @@ today's events as context. It answers from that data, never inventing.
 
 For general, the LLM just chats. No DB writes.
 
-For plan_day (ADR-0040), DayPlanService makes a second, dedicated LLM call
-that lays out the rest of today; the plan goes back to the client unsaved.
+For plan_day (ADR-0040, ADR-0042), DayPlanService makes a second, dedicated
+LLM call that lays out one day (the rest of today, or the day the user
+named; see date_resolution); the plan goes back to the client unsaved.
 confirm_plan (or POST /chat/plan/lock) saves the plan the client sent back
 as pending_plan, through DayPlanService.lock_in.
 

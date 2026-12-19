@@ -85,7 +85,7 @@ def kind_fields(
     """
     The fields a kind implies.
 
-    A focus block is guarded; a meeting, event or reminder never is. A
+    A timed focus block is guarded; a meeting, event or reminder never is. A
     timed meeting, event or focus block with no length gets the default
     length for its kind. Todos and routines keep what they were given.
 
@@ -100,7 +100,7 @@ def kind_fields(
     """
     resolved = kind or infer_kind(focus, duration_minutes)
     if resolved == CommitmentKind.FOCUS:
-        focus = True
+        focus = has_time  # the guard runs over a timed block only (ADR-0027)
     elif resolved in _UNGUARDED:
         focus = False
     if has_time and duration_minutes is None:

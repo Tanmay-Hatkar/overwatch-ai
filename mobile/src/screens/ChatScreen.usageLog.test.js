@@ -29,7 +29,7 @@ describe('ChatScreen — usage log', () => {
     await waitFor(() => screen.getByPlaceholderText('Talk to Hyperfocus…'))
     await sendViaInput(screen, 'call mom tomorrow at 3pm')
 
-    await waitFor(() => expect(screen.getByText('Added: Call mom')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('Added a todo: Call mom')).toBeTruthy())
     const logged = Object.fromEntries(track.mock.calls.map(([type, props]) => [type, props]))
     expect(logged.chat_message_sent).toEqual({
       length: 'call mom tomorrow at 3pm'.length,

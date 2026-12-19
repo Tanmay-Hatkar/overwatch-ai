@@ -25,7 +25,7 @@ ChatIntent = Literal[
     "general",
     "add_goal",  # a count-per-week target: "10 applications this week" (ADR-0026)
     "log_goal",  # progress toward an existing goal: "applied to 2 more"
-    "plan_day",  # propose (or re-propose) a time-blocked plan for today (ADR-0040)
+    "plan_day",  # propose (or re-propose) a time-blocked plan for a day (ADR-0040)
     "confirm_plan",  # lock in the plan awaiting confirmation
 ]
 
@@ -118,7 +118,8 @@ class ChatResponse(BaseModel):
     plan: list[PlanBlock] | None = Field(
         default=None,
         description=(
-            "If intent='plan_day', the proposed plan for the rest of today, "
+            "If intent='plan_day', the proposed plan for the day it plans (the "
+            "rest of today, or a day ahead), "
             "sorted by start: fixed items, tasks and breaks. Nothing is saved "
             "until it is locked in."
         ),
@@ -159,6 +160,9 @@ class CommitmentDraft(BaseModel):
     # length can't fail the whole turn.
     duration_minutes: Any = None
     focus: Any = None
+    # What sort of item it is (ADR-0041): 'todo' | 'meeting' | 'event' |
+    # 'reminder' | 'focus' | 'routine'. Raw, parsed by commitment_kinds.
+    kind: Any = None
 
 
 # Internal-only schema for what the LLM returns when classifying
@@ -182,6 +186,9 @@ class _ChatIntentResult(BaseModel):
     # modify_commitment, None means "leave unchanged".
     duration_minutes: Any = None
     focus: Any = None
+    # Kind of the item added or changed (ADR-0041); raw, parsed leniently.
+    # For modify_commitment, None means "leave unchanged".
+    kind: Any = None
     # For MULTIPLE commitments in one message, the LLM fills items instead.
     # When present (non-empty), it takes precedence over text/due_at.
     items: list[CommitmentDraft] | None = None
@@ -196,6 +203,9 @@ class _ChatIntentResult(BaseModel):
     target_count: int | None = None
     target_goal_id: str | None = None
     amount: int | None = None
+    # plan_day only (ADR-0040): the day to plan, 'YYYY-MM-DD' copied from
+    # the date table; None when the user named no day.
+    plan_date: str | None = None
     reply: str  # Always; the natural-language acknowledgment / answer / chat
     # Only meaningful when intent='clarify' — see ClarifyKind/ChatResponse.
     clarify_kind: ClarifyKind | None = None

@@ -26,14 +26,14 @@ describe('ChatScreen — receipt Undo', () => {
     const screen = await render(<ChatScreen navigation={navigation} />)
     await waitFor(() => screen.getByPlaceholderText('Talk to Hyperfocus…'))
     await sendViaInput(screen, 'call mom after lunch')
-    await waitFor(() => screen.getByLabelText('Undo Added: Call mom'))
+    await waitFor(() => screen.getByLabelText('Undo Added a todo: Call mom'))
 
     await act(async () => {
-      fireEvent.press(screen.getByLabelText('Undo Added: Call mom'))
+      fireEvent.press(screen.getByLabelText('Undo Added a todo: Call mom'))
     })
 
     expect(deleteCommitment).toHaveBeenCalledWith('c7')
     await waitFor(() => expect(screen.getByText('Undone')).toBeTruthy())
-    expect(screen.queryByLabelText('Undo Added: Call mom')).toBeNull()
+    expect(screen.queryByLabelText('Undo Added a todo: Call mom')).toBeNull()
   })
 })

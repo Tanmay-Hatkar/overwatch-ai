@@ -41,7 +41,9 @@ def test_chat_returns_a_plan_and_saves_nothing(authed_client: TestClient) -> Non
         patch(CHAT_LLM, return_value=json.dumps({"intent": "plan_day", "reply": "..."})),
         patch(PLAN_LLM, return_value=planner_output),
     ):
-        response = authed_client.post("/chat", json={"message": "plan my day", "timezone": "UTC"})
+        response = authed_client.post(
+            "/chat", json={"message": "plan the rest of today", "timezone": "UTC"}
+        )
 
     assert response.status_code == 200, response.text
     body = response.json()
@@ -87,7 +89,10 @@ def test_lock_endpoint_creates_task_blocks(authed_client: TestClient) -> None:
     [write] = body["created"]
     assert (write["text"], write["duration_minutes"], write["focus"]) == ("Write", 60, True)
     assert write["reminder_phrase"] == "You said you'd write at 9"
-    assert body["reply"] == "Locked in. 1 block on your schedule, starting with Write at 9 AM."
+    assert body["reply"] == (
+        "Locked in. 1 block on your schedule, starting with Write tomorrow at 9 AM."
+    )
+    assert write["kind"] == "focus"
     assert [c["text"] for c in authed_client.get("/commitments").json()] == ["Write"]
     history = authed_client.get("/chat/history").json()
     assert [t["content"] for t in history] == ["Lock it in", body["reply"]]

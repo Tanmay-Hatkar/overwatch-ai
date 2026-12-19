@@ -129,10 +129,17 @@ where it's deliberately headed next, not the original MVP guess.
 - Google Calendar connect from the app (Settings), with today's events
   shown read-only on the Today timeline next to the user's blocks, so the
   day is planned around fixed meetings (ADR-0031)
-- AI day planner in chat (ADR-0040): "plan my day" or a brain-dump of
-  today's tasks gets a proposed time-blocked plan around the calendar and
-  existing blocks, adjusted by talking, saved as commitments only on
-  "Lock it in". Today only; nothing is written to Google Calendar
+- AI day planner in chat (ADR-0040, ADR-0042): "plan my day", "plan my
+  tomorrow", "plan Saturday" or a brain-dump of a day's tasks gets a
+  proposed time-blocked plan for that day around the calendar, existing
+  blocks and times the user says they're taken (a shift), adjusted by
+  talking, saved as commitments only on "Lock it in". After 8pm, "plan my
+  day" means tomorrow. One day at a time; nothing is written to Google
+  Calendar
+- Commitment kinds (ADR-0041): chat, the planner and the edit sheet mark
+  each item as a todo, meeting, event, reminder, focus block or routine,
+  with sensible defaults (a meeting's length, a focus block's guard) and a
+  small icon on Today
 - Morning brief, evening reflection — the daily bookending ritual
 - Rate-goal tracking with agency-preserving renegotiation — shipped as
   weekly goals (ADR-0026): chat or one-tap +1 logging, Monday reset, and a

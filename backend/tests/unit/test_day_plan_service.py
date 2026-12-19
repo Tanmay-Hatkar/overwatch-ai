@@ -20,7 +20,7 @@ import pytest
 from app.config import settings
 from app.database import Connection
 from app.models.chat import ChatTurn
-from app.models.commitment import CommitmentCreate, Recurrence
+from app.models.commitment import CommitmentCreate, CommitmentKind, Recurrence
 from app.models.day_plan import PlanBlock
 from app.models.event import CalendarEvent
 from app.providers.calendar_provider import CalendarProvider
@@ -148,18 +148,45 @@ def test_blocks_in_the_past_or_on_another_day_are_dropped(planner: DayPlanServic
 
 
 def test_unusable_drafts_are_dropped(planner: DayPlanService) -> None:
-    """No text, no length, a bad time, or a 'fixed' from the LLM: dropped."""
+    """No text, no length, a bad time, or an unknown kind: dropped."""
     output = _plan_json(
         _task("", "12:00"),
         {"text": "No length", "start": "12:00", "kind": "task"},
         _task("Bad time", "noonish"),
-        {"text": "Fake meeting", "start": "16:00", "duration_minutes": 30, "kind": "fixed"},
+        {"text": "Odd kind", "start": "16:00", "duration_minutes": 30, "kind": "errand"},
         {"text": "Kept", "start": "17:00", "duration_minutes": 30},
     )
     _, blocks, _ = _propose(planner, output)
 
     assert [b.text for b in blocks if b.kind != "fixed"] == ["Kept"]
-    assert all(b.text != "Fake meeting" for b in blocks)
+    assert [b.text for b in blocks if b.kind == "fixed"] == ["Standup"]
+
+
+def test_stated_fixed_blocks_are_kept_as_fixed_only(planner: DayPlanService) -> None:
+    """
+    A time the user said they're taken comes back as a fixed block: never
+    linked, guarded or given a recall line. One repeating a real calendar
+    item, or already over, is dropped.
+    """
+    output = _plan_json(
+        {
+            "text": "Work shift",
+            "start": "06:00",
+            "duration_minutes": 120,
+            "kind": "fixed",
+            "item_kind": "event",
+            "focus": True,
+            "reminder_phrase": "x",
+        },
+        {"text": "Standup again", "start": "10:00", "duration_minutes": 30, "kind": "fixed"},
+        {"text": "Breakfast out", "start": "06:00", "duration_minutes": 60, "kind": "fixed"},
+    )
+    _, blocks, _ = _propose(planner, output, now_local=_at(7, 30))
+
+    fixed = [(b.text, b.item_kind, b.stated) for b in blocks if b.kind == "fixed"]
+    assert fixed == [("Work shift", CommitmentKind.EVENT, True), ("Standup", None, False)]
+    shift = blocks[0]
+    assert shift.start == _at(6) and not shift.focus and shift.reminder_phrase is None
 
 
 def test_break_blocks_are_never_guarded_or_linked(planner: DayPlanService) -> None:
@@ -240,7 +267,7 @@ def test_adjusting_sends_the_current_plan_and_history(planner: DayPlanService) -
     current_section = prompt.split("Current proposed plan")[1].split("Recent conversation")[0]
     assert "09:00-10:00 Gym" in current_section
     assert "11:00-11:15 Break [break]" in current_section
-    assert "Standup" not in current_section
+    assert "10:00-10:30 Standup [fixed]" in current_section
     assert "User: plan my day: gym" in prompt
     assert 'User just said: "move gym to the evening"' in prompt
 
@@ -316,8 +343,73 @@ def test_lock_in_creates_task_blocks_only(
     assert write.reminder_lead_minutes == 0
     assert write.reminder_phrase == "You said you'd write at 9 — starting?"
     assert result.scheduled == [] and result.skipped == 0
-    assert result.reply == "Locked in. 2 blocks on your schedule, starting with Write at 9 AM."
+    assert result.reply == (
+        f"Locked in. 2 blocks on your schedule, starting with Write {DAY:%A} at 9 AM."
+    )
+    assert [c.kind for c in result.created] == [CommitmentKind.FOCUS, CommitmentKind.TODO]
     assert sorted(c.text for c in service.list(UID)) == ["Gym", "Write"]
+
+
+def test_lock_in_saves_stated_fixed_blocks_but_not_calendar_or_commitment_ones(
+    planner: DayPlanService, service: CommitmentService
+) -> None:
+    """
+    Proposed then locked in: the shift the user stated is saved as an event
+    and the class as the meeting the planner called it; the calendar
+    standup and the dentist already on record are not saved again.
+    """
+    dentist = service.create(
+        UID, CommitmentCreate(text="Dentist", due_at=_at(15), duration_minutes=60)
+    )
+    output = _plan_json(
+        {"text": "Work shift", "start": "06:00", "end": "09:00", "kind": "fixed"},
+        {
+            "text": "Class",
+            "start": "12:00",
+            "end": "13:00",
+            "kind": "fixed",
+            "item_kind": "meeting",
+        },
+        _task("Gym", "18:00", 60),
+    )
+    _, blocks, _ = _propose(planner, output, now_local=_at(5))
+
+    result = planner.lock_in(UID, blocks, TZ)
+
+    created = [(c.text, c.kind, c.due_at, c.duration_minutes) for c in result.created]
+    assert created == [
+        ("Work shift", CommitmentKind.EVENT, _at(6), 180),
+        ("Class", CommitmentKind.MEETING, _at(12), 60),
+        ("Gym", CommitmentKind.TODO, _at(18), 60),
+    ]
+    assert result.scheduled == [] and result.skipped == 0
+    assert sorted(c.text for c in service.list(UID)) == ["Class", "Dentist", "Gym", "Work shift"]
+    assert service.get(UID, dentist.id).due_at == _at(15)
+
+
+def test_lock_in_never_saves_unstated_fixed_blocks(
+    planner: DayPlanService, service: CommitmentService
+) -> None:
+    """A calendar event (no id, not stated) and a commitment's block (has an id) stay unsaved."""
+    dentist = service.create(
+        UID, CommitmentCreate(text="Dentist", due_at=_at(15), duration_minutes=60)
+    )
+    blocks = [
+        PlanBlock(text="Standup", start=_at(10), duration_minutes=30, kind="fixed"),
+        PlanBlock(
+            text="Dentist",
+            start=_at(15),
+            duration_minutes=60,
+            kind="fixed",
+            commitment_id=dentist.id,
+            stated=True,
+        ),
+    ]
+
+    result = planner.lock_in(UID, blocks, TZ)
+
+    assert (result.created, result.scheduled, result.skipped) == ([], [], 0)
+    assert [c.id for c in service.list(UID)] == [dentist.id]
 
 
 def test_lock_in_skips_blocks_already_over_and_clips_a_running_one(
@@ -488,3 +580,40 @@ def test_spoken_time() -> None:
     assert spoken_time(_at(9), TZ) == "9 AM"
     assert spoken_time(_at(14, 30), TZ) == "2:30 PM"
     assert spoken_time(_at(14, 30), ZoneInfo("America/Toronto")) in ("9:30 AM", "10:30 AM")
+
+
+def test_a_stated_end_sets_the_length_and_reads_like_people_say_it(
+    planner: DayPlanService,
+) -> None:
+    """'6am to 1:40' ends at 13:40: an end at or before the start is 12 hours on."""
+    output = _plan_json(
+        {
+            "text": "Shift",
+            "start": "06:00",
+            "end": "1:40",
+            "duration_minutes": 100,
+            "kind": "fixed",
+        },
+        {"text": "Read", "start": "14:00", "end": "14:45", "kind": "task"},
+        {"text": "Bad end", "start": "15:00", "end": "late", "duration_minutes": 20},
+    )
+    _, blocks, _ = _propose(planner, output, now_local=_at(5))
+
+    lengths = {b.text: b.duration_minutes for b in blocks}
+    assert lengths["Shift"] == 460
+    assert lengths["Read"] == 45
+    assert lengths["Bad end"] == 20  # an unreadable end falls back to the length
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "minutes"),
+    [
+        ("06:00", "13:40", 460),
+        ("06:00", "1:40", 460),
+        ("23:00", "1:00", 120),
+        ("09:00", "9:00", 720),
+    ],
+)
+def test_minutes_until(start: str, end: str, minutes: int) -> None:
+    hour, minute = (int(p) for p in start.split(":"))
+    assert DayPlanService._minutes_until(_at(hour, minute), end) == minutes

@@ -22,7 +22,12 @@ from datetime import UTC, date, datetime
 from uuid import UUID, uuid4
 
 from app.database import Connection
-from app.models.commitment import CommitmentResponse, CommitmentStatus, Recurrence
+from app.models.commitment import (
+    CommitmentKind,
+    CommitmentResponse,
+    CommitmentStatus,
+    Recurrence,
+)
 
 
 class CommitmentRepository:
@@ -78,6 +83,7 @@ class CommitmentRepository:
         group_name: str = "",
         duration_minutes: int | None = None,
         focus: bool = False,
+        kind: str = "todo",
     ) -> CommitmentResponse:
         """
         Insert a new commitment owned by user_id.
@@ -93,6 +99,7 @@ class CommitmentRepository:
             group_name: Optional user-defined section label. '' = ungrouped.
             duration_minutes: Block length from due_at (None = no length).
             focus: Whether the block is guarded against distractions.
+            kind: What sort of item it is (ADR-0041), e.g. 'todo', 'meeting'.
 
         Returns:
             The newly created commitment.
@@ -105,9 +112,9 @@ class CommitmentRepository:
             """
             INSERT INTO commitments
                 (id, user_id, text, due_at, status, recurrence, reminder_lead_minutes,
-                 reminder_phrase, group_name, duration_minutes, focus,
+                 reminder_phrase, group_name, duration_minutes, focus, kind,
                  created_at, updated_at)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """,
             (
                 new_id,
@@ -121,6 +128,7 @@ class CommitmentRepository:
                 group_name,
                 duration_minutes,
                 focus,
+                kind,
                 now,
                 now,
             ),
@@ -179,6 +187,7 @@ class CommitmentRepository:
         group_name: str | None = None,
         duration_minutes: int | None = None,
         focus: bool | None = None,
+        kind: str | None = None,
     ) -> CommitmentResponse | None:
         """
         Partial update of a commitment, scoped to its owner.
@@ -212,6 +221,8 @@ class CommitmentRepository:
             updates["duration_minutes"] = duration_minutes
         if focus is not None:
             updates["focus"] = focus
+        if kind is not None:
+            updates["kind"] = kind
 
         if not updates:
             return existing
@@ -425,6 +436,7 @@ class CommitmentRepository:
             group_name=row["group_name"] or "",
             duration_minutes=row["duration_minutes"],
             focus=row["focus"],
+            kind=CommitmentKind(row["kind"] or "todo"),
             stale_check_sent_at=row["stale_check_sent_at"],
             created_at=row["created_at"],
             updated_at=row["updated_at"],

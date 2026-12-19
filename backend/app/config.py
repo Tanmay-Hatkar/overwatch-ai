@@ -179,6 +179,32 @@ class Settings(BaseSettings):
     day_plan_start_round_minutes: int = Field(
         default=5, description="Round the plan's earliest start up to this many minutes"
     )
+    # A plan can be for today or any day the user names, up to a year out;
+    # "plan my day" with no day named late in the evening means tomorrow.
+    day_plan_max_days_ahead: int = Field(
+        default=366, description="Furthest day ahead (in days) the planner will plan"
+    )
+    day_plan_evening_hour: int = Field(
+        default=20,
+        description="From this local hour on, a plan with no day named is for tomorrow",
+    )
+    day_plan_wake_hour: int = Field(
+        default=7,
+        description="Local hour a future day's plan starts at unless the user says otherwise",
+    )
+
+    # =========================================================================
+    # Commitment kinds (ADR-0041): default lengths when a timed item has none
+    # =========================================================================
+    kind_meeting_default_minutes: int = Field(
+        default=30, description="Length given to a timed meeting with no length stated"
+    )
+    kind_event_default_minutes: int = Field(
+        default=60, description="Length given to a timed event with no length stated"
+    )
+    kind_focus_default_minutes: int = Field(
+        default=60, description="Length given to a timed focus block with no length stated"
+    )
 
     # =========================================================================
     # Focus rules (ADR-0029)

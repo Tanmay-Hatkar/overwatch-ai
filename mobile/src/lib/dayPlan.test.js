@@ -2,7 +2,7 @@
  * dayPlan.test.js — which chat plan is still pending, and how a plan reads.
  */
 import { describe, it, expect } from '@jest/globals'
-import { pendingPlanOf, pendingPlanTurn, planRows, planUsage } from './dayPlan'
+import { pendingPlanOf, pendingPlanTurn, planDayLabel, planRows, planUsage } from './dayPlan'
 import { clockTime } from './today'
 
 const at = (h, m = 0) => new Date(2026, 9, 13, h, m)
@@ -56,5 +56,39 @@ describe('planUsage', () => {
     const usage = planUsage([block('Write', 9, 90), block('Break', 10, 15, 'break'), block('Gym', 18, 60)])
     expect(usage).toEqual({ blocks: 3, tasks: 2 })
     expect(planUsage(null)).toEqual({ blocks: 0, tasks: 0 })
+  })
+})
+
+describe('planDayLabel', () => {
+  const now = at(22, 35)
+  const on = (dayOffset, h, kind = 'task') => ({
+    text: 'x',
+    start: new Date(2026, 9, 13 + dayOffset, h).toISOString(),
+    duration_minutes: 30,
+    kind,
+  })
+
+  it('names today, tomorrow, a weekday this week, or a date further out', () => {
+    expect(planDayLabel([on(0, 23)], now)).toBe("Today's plan")
+    expect(planDayLabel([on(1, 9)], now)).toBe("Tomorrow's plan")
+    const in3 = new Date(2026, 9, 16)
+    expect(planDayLabel([on(3, 9)], now)).toBe(`${in3.toLocaleDateString([], { weekday: 'long' })}'s plan`)
+    const in10 = new Date(2026, 9, 23)
+    expect(planDayLabel([on(10, 9)], now)).toBe(
+      `Plan for ${in10.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}`,
+    )
+  })
+
+  it('goes by the first task, not a fixed block, and defaults to today', () => {
+    expect(planDayLabel([on(0, 23, 'fixed'), on(1, 9)], now)).toBe("Tomorrow's plan")
+    expect(planDayLabel([], now)).toBe("Today's plan")
+  })
+})
+
+describe('planRows item kinds', () => {
+  it("carries a task's kind label and icon, and null when there is none", () => {
+    const rows = planRows([block('Gym', 9, 60, 'task', { item_kind: 'routine' }), block('Break', 10, 15, 'break')])
+    expect(rows[0].itemKind).toMatchObject({ value: 'routine', label: 'Routine', icon: 'leaf-outline' })
+    expect(rows[1].itemKind).toBeNull()
   })
 })

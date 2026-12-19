@@ -2,7 +2,8 @@
  * chatReceipts.js — what a chat reply changed, as a small "receipt" under
  * the reply (ADR-0033, Stitch "receipts" chat): an added or updated todo,
  * a new weekly goal, progress logged on one, or a day plan locked in
- * (ADR-0040).
+ * (ADR-0040). An added or updated item's receipt names and shows its kind
+ * (ADR-0041): "Added a meeting: Sync with Sam".
  *
  * Undo is offered only where the app can take the change back exactly:
  * deleting a todo chat just added (by its id), and for a locked-in day plan,
@@ -14,6 +15,7 @@
  * those gets an Undo.
  */
 import { clockTime, isSameDay } from './today'
+import { kindMeta, kindNoun } from './kinds'
 
 /**
  * The receipt for a chat result, or null when nothing changed.
@@ -34,8 +36,8 @@ export function receiptFor(result, now = new Date()) {
   if (intent === 'add_commitment' && commitment) {
     return {
       kind: 'added',
-      icon: commitment.focus ? 'shield' : 'checkmark-circle',
-      title: `Added: ${commitment.text}`,
+      icon: commitment.focus ? 'shield' : kindMeta(commitment.kind).icon,
+      title: `Added ${kindNoun(commitment.kind)}: ${commitment.text}`,
       detail: commitmentDetail(commitment, now),
       undo: commitment.id ? { id: commitment.id } : null,
     }
@@ -43,7 +45,7 @@ export function receiptFor(result, now = new Date()) {
   if (intent === 'modify_commitment' && commitment) {
     return {
       kind: 'updated',
-      icon: 'create',
+      icon: kindMeta(commitment.kind).icon,
       title: `Updated: ${commitment.text}`,
       detail: commitmentDetail(commitment, now),
       undo: null,

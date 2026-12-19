@@ -45,7 +45,12 @@ Saturday", "plan Dec 24").
    Anything the user mentioned is a task, even a nap; breaks are only the
    ones the planner adds. Calendar events and timed commitments on the target day
    are still added by the server from real data; an LLM fixed block that
-   starts with one of those is dropped. Fixed blocks are still never saved.
+   starts with one of those is dropped. A stated fixed block is marked
+   `stated` and saved at lock-in as a commitment of the kind the planner
+   gave it (`event` when none), so the shift gets a reminder and shows on
+   Today; fixed blocks from the calendar or existing commitments are never
+   saved. "Add it to my calendar" means the app's own commitments: Google
+   Calendar stays read-only (ADR-0031).
 5. **No "past" rule for a later day.** Today, nothing may start before now
    (rounded up). On a later day the prompt starts the plan at a sensible
    wake time (`DAY_PLAN_WAKE_HOUR`, 07:00, earlier if the user says so) and
@@ -55,9 +60,15 @@ Saturday", "plan Dec 24").
    ("Here's tomorrow."); when it doesn't, the server prefixes "This is for
    tomorrow." The lock-in reply says the day too, and the plan card is
    headed "Tomorrow's plan" / "Saturday's plan".
-7. Lock-in is unchanged: the blocks carry full timestamps, so they are
-   saved on the target day with the same transaction, dedupe, receipt and
-   Undo.
+7. Lock-in keeps its transaction, dedupe, receipt and Undo: the blocks
+   carry full timestamps, so they are saved on the target day, and a saved
+   stated block counts as created, so Undo removes it.
+8. **A day the message names beats the LLM's date.** When the message
+   names a day ("tomorrow" in any spelling, "today"/"tonight", a weekday,
+   "Dec 24"), the server's reading of it wins over the intent call's
+   `plan_date`; a weekday is the first such day after today, a month and
+   day its next occurrence. The LLM's date is used only when the message
+   names no day, or names days that disagree.
 
 ## Alternatives considered
 

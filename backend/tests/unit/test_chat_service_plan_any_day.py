@@ -186,15 +186,32 @@ def test_production_conversation_replayed_from_the_start(
     assert locked.locked_in is not None
     saved = sorted(locked.locked_in.created, key=lambda c: c.due_at or datetime.max)
     assert [(c.text, c.kind) for c in saved] == [
+        ("Work shift", CommitmentKind.EVENT),
+        ("Commute home", CommitmentKind.EVENT),
         ("Nap", CommitmentKind.ROUTINE),
         ("Gym", CommitmentKind.ROUTINE),
         ("System design video 1", CommitmentKind.FOCUS),
         ("System design video 2", CommitmentKind.FOCUS),
     ]
     assert {c.due_at.astimezone(TORONTO).date() for c in saved if c.due_at} == {TOMORROW}
-    assert locked.reply.startswith("Locked in. 4 blocks on your schedule, starting with Nap")
-    assert "tomorrow at 2:30 PM" in locked.reply
-    assert len(service.list(UID)) == 4  # fixed blocks and breaks are never saved
+    shift = saved[0]
+    assert shift.due_at is not None
+    assert shift.due_at.astimezone(TORONTO).time() == time(6, 0)
+    assert shift.duration_minutes == 460  # 6 AM to 1:40 PM
+    assert locked.reply == (
+        "Locked in. 6 blocks on your schedule, starting with Work shift tomorrow at 6 AM."
+    )
+    assert len(service.list(UID)) == 6  # the dinner break is never saved
+
+
+def test_intent_call_giving_today_for_my_tomorrow_day_still_plans_tomorrow(
+    service, conversation
+) -> None:
+    """The LLM copies today's row into plan_date; the message's 'tomorrow' wins."""
+    line = _planned_day(
+        service, conversation, _clock_at(22, 35), BRAIN_DUMP, plan_date=TODAY.isoformat()
+    )
+    assert line == f"Planning for: tomorrow — {TOMORROW:%A}, {TOMORROW.isoformat()}"
 
 
 # ---------------------------------------------------------------------------

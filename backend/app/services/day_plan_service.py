@@ -9,10 +9,11 @@ Two jobs, both scoped to one user:
              timed commitments, and times the user says they're taken).
              Nothing is written: the plan is a proposal the client holds
              until the user locks it in or asks for changes.
-  lock_in()  turns the task blocks of a proposal into commitments through
-             CommitmentService — a new commitment per task, or a time for
-             an existing unscheduled one. Breaks and fixed items are never
-             saved.
+  lock_in()  turns the task blocks of a proposal, and the fixed times the
+             user stated, into commitments through CommitmentService — a
+             new commitment per block, or a time for an existing
+             unscheduled one. Breaks, calendar events and existing
+             commitments are never saved again.
 
 The server, not the LLM, decides what is on the calendar and what is in the
 past: fixed blocks from real data are built by the server, and a block the
@@ -331,7 +332,7 @@ class DayPlanService:
 
     def lock_in(self, user_id: UUID, blocks: list[PlanBlock], user_tz: ZoneInfo) -> PlanLockResult:
         """
-        Save a proposal's task blocks as commitments.
+        Save a proposal's task blocks and stated fixed blocks as commitments.
 
         All blocks are saved in one transaction: if any save fails, none
         is kept. A block already over is skipped; one already running is
@@ -361,7 +362,7 @@ class DayPlanService:
                 if c.due_at is not None
             ]
             for block in blocks:
-                if block.kind != "task" or not block.duration_minutes:
+                if not self._is_saved(block) or not block.duration_minutes:
                     continue
                 start, minutes = self._clip_to_now(block, now)
                 is_duplicate = block.commitment_id is None and self._already_saved(
@@ -381,6 +382,13 @@ class DayPlanService:
                     result.created.append(saved)
         result.reply = self._lock_reply(result, user_tz)
         return result
+
+    @staticmethod
+    def _is_saved(block: PlanBlock) -> bool:
+        """True for a task block, or a fixed block the user stated (not one already on record)."""
+        if block.kind == "fixed":
+            return block.stated and block.commitment_id is None
+        return block.kind == "task"
 
     @staticmethod
     def _already_saved(block: PlanBlock, saved_slots: list[tuple[str, datetime | None]]) -> bool:
@@ -415,7 +423,7 @@ class DayPlanService:
                     due_at=start,
                     duration_minutes=minutes,
                     focus=block.focus,
-                    kind=block.item_kind or self._task_kind(block.focus),
+                    kind=block.item_kind or self._default_kind(block),
                     reminder_lead_minutes=0,
                     reminder_phrase=(block.reminder_phrase or "").strip() or None,
                 ),
@@ -441,9 +449,11 @@ class DayPlanService:
         )
 
     @staticmethod
-    def _task_kind(focus: bool) -> CommitmentKind:
-        """A planned task with no kind: a focus block if guarded, else a todo."""
-        return CommitmentKind.FOCUS if focus else CommitmentKind.TODO
+    def _default_kind(block: PlanBlock) -> CommitmentKind:
+        """A block with no kind: an event if fixed, a focus block if guarded, else a todo."""
+        if block.kind == "fixed":
+            return CommitmentKind.EVENT
+        return CommitmentKind.FOCUS if block.focus else CommitmentKind.TODO
 
     @staticmethod
     def _lock_reply(result: PlanLockResult, user_tz: ZoneInfo) -> str:
@@ -543,6 +553,7 @@ class DayPlanService:
             commitment_id=self._allowed_id(draft.commitment_id, allowed_ids) if is_task else None,
             reminder_phrase=phrase or None,
             item_kind=parse_kind(draft.item_kind) if kind != "break" else None,
+            stated=kind == "fixed",
         )
 
     @staticmethod

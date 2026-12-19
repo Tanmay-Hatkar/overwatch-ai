@@ -271,8 +271,9 @@ it is ordinary commitments.
   brain-dump of a day's tasks, a confirmation like "yes, for tomorrow", or a
   change to the pending plan) with `plan_date`, and `confirm_plan` (accept
   it). `services/date_resolution.plan_target_date` settles the day in the
-  user's timezone: `plan_date` (a past-year date rolls forward), else
-  "tomorrow"/"today" in the message, else the pending plan's day, else today
+  user's timezone: a day the message names ("tomorrow"/"today", a weekday,
+  "Dec 24") wins even over a disagreeing `plan_date`, else `plan_date` (a
+  past-year date rolls forward), else the pending plan's day, else today
   — or tomorrow from `DAY_PLAN_EVENING_HOUR`. A past day or one beyond
   `DAY_PLAN_MAX_DAYS_AHEAD` gets a one-line "can't plan that day" reply.
   For `plan_day`, `DayPlanService.propose` makes
@@ -282,7 +283,7 @@ it is ordinary commitments.
   for tomorrow." when it doesn't).
 - `PlanBlock` (`models/day_plan.py`): `text, start (aware), duration_minutes,
   kind (task|break|fixed), focus, commitment_id, reminder_phrase,
-  item_kind` (ADR-0041). The server adds calendar events and open timed
+  item_kind` (ADR-0041), `stated`. The server adds calendar events and open timed
   commitments of the target day as `fixed` blocks (only if not over); the
   LLM may add `fixed` blocks only for times the user stated (a shift), and
   one starting with a server fixed block is dropped. A draft's `end`
@@ -296,7 +297,10 @@ it is ordinary commitments.
   `ChatResponse.locked_in` what a chat `confirm_plan` saved.
 - `DayPlanService.lock_in` saves each task block through `CommitmentService`
   (a new commitment, or a time for the existing unscheduled one-off todo
-  named by `commitment_id`); breaks and fixed blocks are never saved, a block
+  named by `commitment_id`) and each fixed block the user stated
+  (`PlanBlock.stated`, set only on the planner's own fixed blocks) as a new
+  commitment of its `item_kind` (`event` when none); breaks and fixed blocks
+  from the calendar or existing commitments are never saved, a block
   already over is skipped, one running is saved from now. The whole lock-in
   is one transaction (`CommitmentService.atomic()`), and a new task is skipped
   when an open commitment with the same text starts inside the block's

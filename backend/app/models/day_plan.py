@@ -24,8 +24,9 @@ from app.models.commitment import MAX_DURATION_MINUTES, CommitmentKind, Commitme
 # task  - something to do; becomes a commitment when the plan is locked in
 # break - a rest or meal; shown, never saved
 # fixed - already on the user's schedule (a calendar event or a timed
-#         commitment), or a time the user said they're already taken (a
-#         shift, a class); shown so the plan reads as the whole day, never saved
+#         commitment), shown so the plan reads as the whole day and never
+#         saved; or a time the user stated (a shift, a class), marked
+#         `stated` and saved at lock-in like a task
 PlanBlockKind = Literal["task", "break", "fixed"]
 
 
@@ -62,6 +63,13 @@ class PlanBlock(BaseModel):
             "is saved as, or the kind of the commitment a fixed block shows."
         ),
     )
+    stated: bool = Field(
+        default=False,
+        description=(
+            "A fixed block the user stated in chat (a shift), not one from "
+            "their calendar or commitments. Saved at lock-in."
+        ),
+    )
 
 
 class PlanLockRequest(BaseModel):
@@ -81,7 +89,8 @@ class PlanLockResult(BaseModel):
 
     reply: str = Field(..., description="Short spoken-friendly confirmation.")
     created: list[CommitmentResponse] = Field(
-        default_factory=list, description="New commitments, one per task block. Undo deletes them."
+        default_factory=list,
+        description="New commitments, one per task or stated fixed block. Undo deletes them.",
     )
     scheduled: list[CommitmentResponse] = Field(
         default_factory=list,
@@ -91,7 +100,7 @@ class PlanLockResult(BaseModel):
         ),
     )
     skipped: int = Field(
-        default=0, description="Task blocks not saved (already over, or no longer schedulable)."
+        default=0, description="Blocks not saved (already over, or no longer schedulable)."
     )
 
 

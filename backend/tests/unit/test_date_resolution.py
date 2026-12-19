@@ -14,6 +14,7 @@ from app.services.date_resolution import (
     day_label,
     mentions_today,
     mentions_tomorrow,
+    named_day,
     plan_target_date,
     roll_to_upcoming,
 )
@@ -55,9 +56,47 @@ def test_mentions_today_unless_tomorrow_is_named() -> None:
     assert not mentions_today("today was long, plan tomorrow")
 
 
-def test_plan_date_from_the_intent_call_wins() -> None:
+def test_day_named_in_the_message_beats_a_disagreeing_intent_date() -> None:
     saturday = TODAY + timedelta(days=7)
-    assert plan_target_date(saturday.isoformat(), "plan tomorrow", None, _at(10)) == saturday
+    assert plan_target_date(saturday.isoformat(), "plan tomorrow", None, _at(10)) == TOMORROW
+    assert plan_target_date(TODAY.isoformat(), "plan my tomorrow day", None, _at(22, 35)) == (
+        TOMORROW
+    )
+    assert plan_target_date(TOMORROW.isoformat(), "plan tonight", None, _at(18)) == TODAY
+
+
+def test_intent_date_is_used_when_the_message_names_no_day() -> None:
+    saturday = TODAY + timedelta(days=7)
+    assert plan_target_date(saturday.isoformat(), "yes, that day", None, _at(10)) == saturday
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        # 2026-12-19 is a Saturday: a weekday is the first such day after it.
+        ("plan sunday", date(2026, 12, 20)),
+        ("plan Monday for me", date(2026, 12, 21)),
+        ("what about friday's schedule", date(2026, 12, 25)),
+        ("plan saturday", date(2026, 12, 26)),
+        ("help me organize Dec 24", date(2026, 12, 24)),
+        ("plan December 24th", date(2026, 12, 24)),
+        ("plan the 24th of December", date(2026, 12, 24)),
+        ("plan dec 19", TODAY),
+        ("plan Jan 2", date(2027, 1, 2)),
+        ("tomorrow, Sunday", TOMORROW),
+        ("plan my day", None),
+        ("I ran a marathon 10 years ago", None),
+        ("tomorrow or Monday?", None),
+        ("plan Feb 30", None),
+    ],
+)
+def test_named_day(message: str, expected: date | None) -> None:
+    assert named_day(message, TODAY) == expected
+
+
+def test_unreadable_named_day_falls_back_to_the_intent_date() -> None:
+    target = TODAY + timedelta(days=3)
+    assert plan_target_date(target.isoformat(), "tomorrow or Monday?", None, _at(10)) == target
 
 
 def test_tomorrow_resolves_in_the_users_timezone_late_at_night() -> None:

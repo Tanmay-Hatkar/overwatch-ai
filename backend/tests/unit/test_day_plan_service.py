@@ -183,8 +183,8 @@ def test_stated_fixed_blocks_are_kept_as_fixed_only(planner: DayPlanService) -> 
     )
     _, blocks, _ = _propose(planner, output, now_local=_at(7, 30))
 
-    fixed = [(b.text, b.item_kind) for b in blocks if b.kind == "fixed"]
-    assert fixed == [("Work shift", CommitmentKind.EVENT), ("Standup", None)]
+    fixed = [(b.text, b.item_kind, b.stated) for b in blocks if b.kind == "fixed"]
+    assert fixed == [("Work shift", CommitmentKind.EVENT, True), ("Standup", None, False)]
     shift = blocks[0]
     assert shift.start == _at(6) and not shift.focus and shift.reminder_phrase is None
 
@@ -348,6 +348,68 @@ def test_lock_in_creates_task_blocks_only(
     )
     assert [c.kind for c in result.created] == [CommitmentKind.FOCUS, CommitmentKind.TODO]
     assert sorted(c.text for c in service.list(UID)) == ["Gym", "Write"]
+
+
+def test_lock_in_saves_stated_fixed_blocks_but_not_calendar_or_commitment_ones(
+    planner: DayPlanService, service: CommitmentService
+) -> None:
+    """
+    Proposed then locked in: the shift the user stated is saved as an event
+    and the class as the meeting the planner called it; the calendar
+    standup and the dentist already on record are not saved again.
+    """
+    dentist = service.create(
+        UID, CommitmentCreate(text="Dentist", due_at=_at(15), duration_minutes=60)
+    )
+    output = _plan_json(
+        {"text": "Work shift", "start": "06:00", "end": "09:00", "kind": "fixed"},
+        {
+            "text": "Class",
+            "start": "12:00",
+            "end": "13:00",
+            "kind": "fixed",
+            "item_kind": "meeting",
+        },
+        _task("Gym", "18:00", 60),
+    )
+    _, blocks, _ = _propose(planner, output, now_local=_at(5))
+
+    result = planner.lock_in(UID, blocks, TZ)
+
+    created = [(c.text, c.kind, c.due_at, c.duration_minutes) for c in result.created]
+    assert created == [
+        ("Work shift", CommitmentKind.EVENT, _at(6), 180),
+        ("Class", CommitmentKind.MEETING, _at(12), 60),
+        ("Gym", CommitmentKind.TODO, _at(18), 60),
+    ]
+    assert result.scheduled == [] and result.skipped == 0
+    assert sorted(c.text for c in service.list(UID)) == ["Class", "Dentist", "Gym", "Work shift"]
+    assert service.get(UID, dentist.id).due_at == _at(15)
+
+
+def test_lock_in_never_saves_unstated_fixed_blocks(
+    planner: DayPlanService, service: CommitmentService
+) -> None:
+    """A calendar event (no id, not stated) and a commitment's block (has an id) stay unsaved."""
+    dentist = service.create(
+        UID, CommitmentCreate(text="Dentist", due_at=_at(15), duration_minutes=60)
+    )
+    blocks = [
+        PlanBlock(text="Standup", start=_at(10), duration_minutes=30, kind="fixed"),
+        PlanBlock(
+            text="Dentist",
+            start=_at(15),
+            duration_minutes=60,
+            kind="fixed",
+            commitment_id=dentist.id,
+            stated=True,
+        ),
+    ]
+
+    result = planner.lock_in(UID, blocks, TZ)
+
+    assert (result.created, result.scheduled, result.skipped) == ([], [], 0)
+    assert [c.id for c in service.list(UID)] == [dentist.id]
 
 
 def test_lock_in_skips_blocks_already_over_and_clips_a_running_one(

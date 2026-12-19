@@ -13,7 +13,6 @@ from app.config import settings
 from app.services.date_resolution import (
     asked_day,
     day_label,
-    mentions_today,
     mentions_tomorrow,
     plan_target_date,
     roll_to_upcoming,
@@ -48,12 +47,6 @@ def test_mentions_tomorrow(message: str) -> None:
 @pytest.mark.parametrize("message", ["plan my day", "tomato soup", "the day after", ""])
 def test_does_not_mention_tomorrow(message: str) -> None:
     assert not mentions_tomorrow(message)
-
-
-def test_mentions_today_unless_tomorrow_is_named() -> None:
-    assert mentions_today("plan the rest of today")
-    assert mentions_today("what should I do tonight")
-    assert not mentions_today("today was long, plan tomorrow")
 
 
 def test_today_or_tomorrow_asked_for_beats_a_disagreeing_intent_date() -> None:

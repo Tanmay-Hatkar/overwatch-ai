@@ -72,19 +72,6 @@ def mentions_tomorrow(message: str) -> bool:
     return bool(_TOMORROW.search(message or ""))
 
 
-def mentions_today(message: str) -> bool:
-    """
-    Whether the message names today ('today', 'tonight', 'this afternoon').
-
-    Args:
-        message: What the user said.
-
-    Returns:
-        True if today is named and tomorrow is not.
-    """
-    return bool(_TODAY.search(message or "")) and not mentions_tomorrow(message)
-
-
 def asked_day(message: str, today: date, adjusting: bool) -> date | None:
     """
     Today or tomorrow, when a clause of the message asks to plan that day.

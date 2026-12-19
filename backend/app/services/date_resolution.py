@@ -26,10 +26,21 @@ _TOMORROW = re.compile(
     re.IGNORECASE,
 )
 _TODAY = re.compile(r"\b(?:today|tonight|this (?:morning|afternoon|evening))\b", re.IGNORECASE)
-_PLAN_WORD = re.compile(r"\bplan(?:s|ned|ning)?\b", re.IGNORECASE)
+# "plan" as a verb with something after it ("plan Saturday", "let's plan"),
+# not the noun ("update the plan") or "planned".
+_PLAN_VERB = r"(?<!\bthe )(?<!\ba )(?<!\bmy )(?<!\bthis )\bplan(?:ning)?\s+"
+_PLAN_VERB_RE = re.compile(_PLAN_VERB, re.IGNORECASE)
 _DAY_WORD = rf"(?:{_TOMORROW.pattern}|{_TODAY.pattern})"
+# "plan tomorrow", "plan my tomorrow", "plan the rest of today",
+# "plan my day ... tomorrow", "tomorrow's plan".
+_PLAN_DAY_PHRASE = re.compile(
+    rf"{_PLAN_VERB}(?:out\s+)?(?:for\s+)?(?:my\s+|the\s+rest\s+of\s+)?{_DAY_WORD}"
+    rf"|{_PLAN_VERB}(?:out\s+)?my\s+day\b.*?{_DAY_WORD}"
+    rf"|{_DAY_WORD}(?:'?s)?\s+plan\b",
+    re.IGNORECASE,
+)
 # "for tomorrow", "my tomorrow day": the day being planned, without the word plan.
-_PLAN_DAY_PHRASE = re.compile(rf"\b(?:for|my)\s+{_DAY_WORD}|{_DAY_WORD}\s+day\b", re.IGNORECASE)
+_LOOSE_DAY_PHRASE = re.compile(rf"\b(?:for|my)\s+{_DAY_WORD}|{_DAY_WORD}\s+day\b", re.IGNORECASE)
 _CLAUSE_BREAK = re.compile(r"[.!?;,\n]+")
 
 # A date more than this many days in the past is taken as an absolute date
@@ -67,31 +78,32 @@ def asked_day(message: str, today: date, adjusting: bool) -> date | None:
     """
     Today or tomorrow, when a clause of the message asks to plan that day.
 
-    A clause counts when it names today or tomorrow and says plan ("plan my
-    tomorrow", "tomorrow's plan"), or, with no plan pending, reads as the
-    day being planned ("for tomorrow", "my tomorrow day"). A day mentioned
-    in passing ("I have a call at 5 today") never counts.
+    A planning phrase names the day: "plan tomorrow", "plan my tomorrow",
+    "tomorrow's plan", "plan my day" with the day in the same clause, and,
+    with no plan pending, "for tomorrow" or "my tomorrow day". A day
+    mentioned in passing ("I have a call at 5 today", "I planned to study
+    today") never counts. Tomorrow named in any phrase wins over today
+    named in another ("Today's plan fell apart. Let's plan tomorrow").
 
     Args:
         message: What the user said.
         today: The user's current date.
-        adjusting: Whether a plan is pending, so only an explicit "plan"
-            may switch the day.
+        adjusting: Whether a plan is pending, so only a phrase that says
+            plan may switch the day.
 
     Returns:
-        Tomorrow or today (tomorrow first), or None.
+        Tomorrow, else today, or None when no phrase names either.
     """
-    for clause in _CLAUSE_BREAK.split(message or ""):
-        planning = bool(_PLAN_WORD.search(clause)) or (
-            not adjusting and bool(_PLAN_DAY_PHRASE.search(clause))
-        )
-        if not planning:
-            continue
-        if mentions_tomorrow(clause):
-            return today + timedelta(days=1)
-        if mentions_today(clause):
-            return today
-    return None
+    patterns = [_PLAN_DAY_PHRASE] if adjusting else [_PLAN_DAY_PHRASE, _LOOSE_DAY_PHRASE]
+    asked = [
+        match.group(0)
+        for clause in _CLAUSE_BREAK.split(message or "")
+        for pattern in patterns
+        for match in pattern.finditer(clause)
+    ]
+    if any(mentions_tomorrow(phrase) for phrase in asked):
+        return today + timedelta(days=1)
+    return today if asked else None
 
 
 def roll_to_upcoming(target: date, today: date) -> date:
@@ -142,9 +154,10 @@ def plan_target_date(
 
     In order: today or tomorrow when the message asks to plan it (see
     asked_day), even when the intent call's date disagrees; the day of the
-    plan being adjusted, unless the message asks to plan a day; the date
-    the intent call gave; and, with no day named, today — or tomorrow from
-    settings.day_plan_evening_hour on, when there's little of today left.
+    plan being adjusted, unless the message asks to plan a day ("plan
+    Saturday"); the date the intent call gave; and, with no day named,
+    today — or tomorrow from settings.day_plan_evening_hour on, when
+    there's little of today left.
 
     Args:
         raw: The intent call's plan_date ('YYYY-MM-DD'), or None.
@@ -159,7 +172,7 @@ def plan_target_date(
     today = now_local.date()
     pending = pending_day if pending_day is not None and pending_day >= today else None
     target = asked_day(message, today, adjusting=pending is not None)
-    if target is None and pending is not None and not _PLAN_WORD.search(message or ""):
+    if target is None and pending is not None and not _PLAN_VERB_RE.search(message or ""):
         return pending
     if target is None:
         parsed = _parse_iso_date(raw)

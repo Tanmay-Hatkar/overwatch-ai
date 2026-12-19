@@ -117,6 +117,27 @@ def test_asked_day(message: str, expected: date | None) -> None:
     assert asked_day(message, TODAY, adjusting=False) == expected
 
 
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Today's plan fell apart. Let's plan tomorrow",
+        "I planned to study today but didn't, plan my tomorrow",
+    ],
+)
+def test_tomorrow_asked_for_anywhere_beats_today_mentioned_earlier(message: str) -> None:
+    """A today in an earlier clause doesn't outrank 'plan tomorrow', even over the LLM's date."""
+    for llm_date in (None, TODAY.isoformat(), TOMORROW.isoformat()):
+        assert plan_target_date(llm_date, message, None, _at(22, 35)) == TOMORROW
+
+
+@pytest.mark.parametrize(
+    "message", ["put reading at 9 tonight in the plan", "update the plan, gym at 6"]
+)
+def test_the_noun_plan_keeps_a_pending_plan_on_its_day(message: str) -> None:
+    for llm_date in (None, TODAY.isoformat()):
+        assert plan_target_date(llm_date, message, TOMORROW, _at(18)) == TOMORROW
+
+
 def test_asked_day_needs_the_word_plan_while_adjusting() -> None:
     assert asked_day("Yes for tomorrow", TODAY, adjusting=True) is None
     assert asked_day("switch to tomorrow's plan", TODAY, adjusting=True) == TOMORROW

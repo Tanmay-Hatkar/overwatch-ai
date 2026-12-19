@@ -51,6 +51,19 @@ class Settings(BaseSettings):
         default=0.0, description="Temperature for structured output"
     )
     llm_max_tokens: int = Field(default=500, description="Maximum tokens per response")
+    # Rate limits (HTTP 429): Groq's free tier allows 8,000 tokens a minute,
+    # and one chat message can make several large calls back to back. A 429
+    # is retried after the wait the provider asks for, within a budget that
+    # keeps the whole call well inside the mobile request's patience.
+    llm_rate_limit_max_retries: int = Field(
+        default=3, description="Retries of one provider call after HTTP 429"
+    )
+    llm_rate_limit_max_wait_seconds: float = Field(
+        default=20.0, description="Total seconds one call may spend waiting out 429s"
+    )
+    llm_rate_limit_default_wait_seconds: float = Field(
+        default=2.0, description="Wait after a 429 that names no reset time"
+    )
 
     # =========================================================================
     # Stale-plan detection (ADR-0017)

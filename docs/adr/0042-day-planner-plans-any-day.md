@@ -66,10 +66,11 @@ Saturday", "plan Dec 24").
 8. **"Plan tomorrow" beats the LLM's date.** When a clause asks to plan
    today or tomorrow ("plan my tomorrow day", "tomorrow's plan", and with
    no plan pending "for tomorrow"), the server's reading wins over the
-   intent call's `plan_date`. A day mentioned in passing ("I have a call at
-   5 today") doesn't count. While a plan is pending, its day holds unless
-   the message says plan ("plan Saturday instead"), so an adjustment never
-   moves the plan by accident. Weekdays and dates ("Saturday", "Dec 24")
+   intent call's `plan_date`; a phrase that says plan outranks a loose
+   "for tomorrow". A day mentioned in passing ("I have a call at 5 today")
+   doesn't count. While a plan is pending, its day holds unless "plan" is
+   followed by a day ("plan Saturday instead", "plan for Dec 24"), so an
+   adjustment ("plan in a nap") never moves the plan by accident. Weekdays and dates ("Saturday", "Dec 24")
    are left to the LLM's `plan_date`; the reply names the day, so the user
    can correct it.
 

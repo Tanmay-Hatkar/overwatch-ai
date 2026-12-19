@@ -273,7 +273,7 @@ it is ordinary commitments.
   it). `services/date_resolution.plan_target_date` settles the day in the
   user's timezone: a clause asking to plan today or tomorrow ("plan my
   tomorrow day") wins even over a disagreeing `plan_date`; else a pending
-  plan's day, unless the message says plan; else `plan_date` (a past-year
+  plan's day, unless "plan" is followed by a day ("plan Saturday"); else `plan_date` (a past-year
   date rolls forward), else the pending plan's day, else today
   — or tomorrow from `DAY_PLAN_EVENING_HOUR`. A past day or one beyond
   `DAY_PLAN_MAX_DAYS_AHEAD` gets a one-line "can't plan that day" reply.

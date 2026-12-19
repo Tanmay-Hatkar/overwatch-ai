@@ -29,8 +29,19 @@ _TODAY = re.compile(r"\b(?:today|tonight|this (?:morning|afternoon|evening))\b",
 # "plan" as a verb with something after it ("plan Saturday", "let's plan"),
 # not the noun ("update the plan") or "planned".
 _PLAN_VERB = r"(?<!\bthe )(?<!\ba )(?<!\bmy )(?<!\bthis )\bplan(?:ning)?\s+"
-_PLAN_VERB_RE = re.compile(_PLAN_VERB, re.IGNORECASE)
 _DAY_WORD = rf"(?:{_TOMORROW.pattern}|{_TODAY.pattern})"
+_WEEKDAY = r"(?:mon|tues|wednes|thurs|fri|satur|sun)day"
+_MONTH = (
+    r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?"
+    r"|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
+)
+# "plan Saturday", "plan for Dec 24", "plan next Friday", "plan on the 24th":
+# a request to plan some named day, which the intent call's date resolves.
+_PLAN_A_DAY = re.compile(
+    rf"{_PLAN_VERB}(?:out\s+)?(?:(?:for|on)\s+(?:the\s+)?\d"
+    rf"|(?:(?:for|on)\s+)?(?:next|this|{_WEEKDAY}|{_MONTH}|{_DAY_WORD})\b)",
+    re.IGNORECASE,
+)
 # "plan tomorrow", "plan my tomorrow", "plan the rest of today",
 # "plan my day ... tomorrow", "tomorrow's plan".
 _PLAN_DAY_PHRASE = re.compile(
@@ -84,6 +95,8 @@ def asked_day(message: str, today: date, adjusting: bool) -> date | None:
     mentioned in passing ("I have a call at 5 today", "I planned to study
     today") never counts. Tomorrow named in any phrase wins over today
     named in another ("Today's plan fell apart. Let's plan tomorrow").
+    The loose phrases count only when no phrase that says plan names a
+    day, so "plan tonight. I have a call for tomorrow" plans today.
 
     Args:
         message: What the user said.
@@ -94,16 +107,15 @@ def asked_day(message: str, today: date, adjusting: bool) -> date | None:
     Returns:
         Tomorrow, else today, or None when no phrase names either.
     """
-    patterns = [_PLAN_DAY_PHRASE] if adjusting else [_PLAN_DAY_PHRASE, _LOOSE_DAY_PHRASE]
-    asked = [
-        match.group(0)
-        for clause in _CLAUSE_BREAK.split(message or "")
-        for pattern in patterns
-        for match in pattern.finditer(clause)
-    ]
-    if any(mentions_tomorrow(phrase) for phrase in asked):
-        return today + timedelta(days=1)
-    return today if asked else None
+    tiers = [_PLAN_DAY_PHRASE] if adjusting else [_PLAN_DAY_PHRASE, _LOOSE_DAY_PHRASE]
+    clauses = _CLAUSE_BREAK.split(message or "")
+    for pattern in tiers:
+        asked = [match.group(0) for clause in clauses for match in pattern.finditer(clause)]
+        if any(mentions_tomorrow(phrase) for phrase in asked):
+            return today + timedelta(days=1)
+        if asked:
+            return today
+    return None
 
 
 def roll_to_upcoming(target: date, today: date) -> date:
@@ -172,7 +184,7 @@ def plan_target_date(
     today = now_local.date()
     pending = pending_day if pending_day is not None and pending_day >= today else None
     target = asked_day(message, today, adjusting=pending is not None)
-    if target is None and pending is not None and not _PLAN_VERB_RE.search(message or ""):
+    if target is None and pending is not None and not _PLAN_A_DAY.search(message or ""):
         return pending
     if target is None:
         parsed = _parse_iso_date(raw)

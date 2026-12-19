@@ -138,6 +138,34 @@ def test_the_noun_plan_keeps_a_pending_plan_on_its_day(message: str) -> None:
         assert plan_target_date(llm_date, message, TOMORROW, _at(18)) == TOMORROW
 
 
+@pytest.mark.parametrize(
+    "message",
+    [
+        "plan tonight. I have a call for tomorrow at 9",
+        "plan the rest of today, I need to prep for tomorrow's exam",
+    ],
+)
+def test_asking_to_plan_today_beats_tomorrow_in_passing(message: str) -> None:
+    for llm_date in (None, TODAY.isoformat()):
+        assert plan_target_date(llm_date, message, None, _at(22, 35)) == TODAY
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["can you plan around my call at 5", "please plan gym before lunch", "plan in a nap"],
+)
+def test_plan_without_a_day_keeps_a_pending_plan_on_its_day(message: str) -> None:
+    assert plan_target_date(TODAY.isoformat(), message, TOMORROW, _at(18)) == TOMORROW
+
+
+@pytest.mark.parametrize(
+    "message", ["plan Saturday", "plan for Dec 24", "plan next Friday", "plan on the 24th"]
+)
+def test_plan_with_a_named_day_takes_the_intent_date_over_a_pending_plan(message: str) -> None:
+    target = TODAY + timedelta(days=5)
+    assert plan_target_date(target.isoformat(), message, TOMORROW, _at(10)) == target
+
+
 def test_asked_day_needs_the_word_plan_while_adjusting() -> None:
     assert asked_day("Yes for tomorrow", TODAY, adjusting=True) is None
     assert asked_day("switch to tomorrow's plan", TODAY, adjusting=True) == TOMORROW

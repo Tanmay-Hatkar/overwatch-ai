@@ -49,6 +49,7 @@ import json
 import logging
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
+from typing import Any, get_args
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -905,12 +906,12 @@ class ChatService:
             Each commitment that was closed, as it was before the change,
             or None when nothing was closed.
         """
+        result.close_action = action = self._close_action(result.close_action)
         targets = self._close_targets(user_id, result)
-        if self._is_plan_adjustment(request.pending_plan, result.close_action, targets):
+        if self._is_plan_adjustment(request.pending_plan, action, targets):
             logger.info("close_commitment while a plan is pending; adjusting the plan instead")
             result.intent, result.plan_date = "plan_day", None
             return None
-        action = result.close_action
         if action is None:
             logger.warning("close_commitment intent had no close_action; skipping")
         closed = [c for c in targets if action and self._apply_close(user_id, c.id, action)]
@@ -969,6 +970,23 @@ class ChatService:
         return not targets or any(c.id in planned for c in targets)
 
     @staticmethod
+    def _close_action(raw: Any) -> CloseAction | None:
+        """
+        The LLM's close_action if it is a known one.
+
+        Args:
+            raw: The raw close_action value from the LLM.
+
+        Returns:
+            'done', 'abandoned', or 'deleted'; None for anything else.
+        """
+        if raw in get_args(CloseAction):
+            return raw
+        if raw is not None:
+            logger.warning("close_commitment returned an unknown close_action: %r", raw)
+        return None
+
+    @staticmethod
     def _close_target_ids(result: _ChatIntentResult) -> list[UUID]:
         """
         The LLM's target id(s) as distinct UUIDs, garbled ones dropped.
@@ -982,7 +1000,10 @@ class ChatService:
         Returns:
             Up to chat_max_close_targets distinct ids, in the order named.
         """
-        raw_ids = list(result.target_commitment_ids or [])
+        raw = result.target_commitment_ids
+        if isinstance(raw, str):
+            raw = [raw]
+        raw_ids = list(raw) if isinstance(raw, list) else []
         if result.target_commitment_id:
             raw_ids.append(result.target_commitment_id)
         ids: list[UUID] = []

@@ -260,6 +260,44 @@ def test_close_without_action_changes_nothing(
     assert service.get(UID, c.id).status == CommitmentStatus.OPEN
 
 
+@pytest.mark.parametrize("action", ["delete", "complete", 3, ["deleted"]])
+def test_close_with_unknown_action_falls_back_without_closing(
+    chat: ChatService, service: CommitmentService, action: object
+) -> None:
+    """A drifted close_action is a no-op turn with the honest reply, not an error."""
+    c = _make(service, "Call mom")
+    with patch(
+        LLM_PATCH, return_value=_llm(target_commitment_ids=[str(c.id)], close_action=action)
+    ):
+        response = _say(chat, "delete call mom")
+
+    assert response.intent == "close_commitment"
+    assert response.closed is None
+    assert response.close_action is None
+    assert response.reply == ChatService._close_fallback_reply()
+    assert service.get(UID, c.id).status == CommitmentStatus.OPEN
+
+
+def test_close_accepts_a_bare_string_id(chat: ChatService, service: CommitmentService) -> None:
+    c = _make(service, "Call mom")
+    fake = _llm(target_commitment_ids=str(c.id), close_action="deleted")
+    with patch(LLM_PATCH, return_value=fake):
+        response = _say(chat, "delete call mom")
+
+    assert [x.id for x in response.closed or []] == [c.id]
+    assert service.get(UID, c.id) is None
+
+
+def test_close_skips_non_string_ids(chat: ChatService, service: CommitmentService) -> None:
+    c = _make(service, "Call mom")
+    ids = [42, {"id": str(c.id)}, None, str(c.id)]
+    with patch(LLM_PATCH, return_value=_llm(target_commitment_ids=ids, close_action="done")):
+        response = _say(chat, "done with call mom")
+
+    assert [x.id for x in response.closed or []] == [c.id]
+    assert service.get(UID, c.id).status == CommitmentStatus.DONE
+
+
 def test_close_is_capped_per_message(
     chat: ChatService, service: CommitmentService, monkeypatch: pytest.MonkeyPatch
 ) -> None:

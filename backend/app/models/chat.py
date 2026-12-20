@@ -215,9 +215,9 @@ class _ChatIntentResult(BaseModel):
     # block) this message edits.
     target_commitment_id: str | None = None
     # close_commitment (ADR-0043): one or more ids from the same block, and
-    # what to do with them.
-    target_commitment_ids: list[str] | None = None
-    close_action: CloseAction | None = None
+    # what to do with them. Raw LLM values (Any), normalized by ChatService.
+    target_commitment_ids: Any = None
+    close_action: Any = None
     # add_goal / log_goal (ADR-0026). target_goal_id comes from the "Weekly
     # goals" context block: for log_goal it names the goal being counted;
     # for add_goal it's set only when re-targeting an existing goal.

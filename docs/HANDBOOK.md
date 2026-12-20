@@ -119,7 +119,7 @@ A walk-through of what happens when you type **"remind me to call mom at 7"** in
 ### Step 4 — LLM
 The service calls `agents/orchestrator.call_llm()`. This is the **only** place in the codebase that touches an LLM. It tries:
 
-1. **OpenAI** (gpt-4o-mini) — paid, best quality
+1. **OpenAI** (gpt-4.1-mini) — paid, best quality
 2. **Groq** (openai/gpt-oss-120b) — free tier, fast
 3. **Ollama** (llama3.2) — local, free, no network
 

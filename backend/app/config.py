@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     # LLM providers — fallback chain: OpenAI -> Groq -> Ollama
     # =========================================================================
     openai_api_key: str = Field(default="", description="OpenAI API key (empty disables provider)")
-    openai_model: str = Field(default="gpt-4o-mini", description="OpenAI model identifier")
+    openai_model: str = Field(default="gpt-4.1-mini", description="OpenAI model identifier")
 
     groq_api_key: str = Field(default="", description="Groq API key (empty disables provider)")
     groq_model: str = Field(default="openai/gpt-oss-120b", description="Groq model identifier")

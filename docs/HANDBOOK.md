@@ -119,8 +119,8 @@ A walk-through of what happens when you type **"remind me to call mom at 7"** in
 ### Step 4 — LLM
 The service calls `agents/orchestrator.call_llm()`. This is the **only** place in the codebase that touches an LLM. It tries:
 
-1. **OpenAI** (gpt-4o-mini) — paid, best quality
-2. **Groq** (llama-3.1-8b-instant) — free tier, fast
+1. **OpenAI** (gpt-4.1-mini) — paid, best quality
+2. **Groq** (openai/gpt-oss-120b) — free tier, fast
 3. **Ollama** (llama3.2) — local, free, no network
 
 If one returns an HTTP error or rate limit, it transparently retries with the next. Groq first waits out an HTTP 429 for as long as the reset headers say, within a per-call budget (`LLM_RATE_LIMIT_*` in `config.py`), before falling through. ADR-0002 covers why.

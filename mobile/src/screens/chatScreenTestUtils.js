@@ -20,10 +20,35 @@ export async function sendViaInput(screen, text) {
   // before it reliably picks up a subsequent press in this renderer;
   // without this, fireEvent.press silently no-ops.
   await act(async () => {
-    fireEvent.changeText(screen.getByPlaceholderText('Talk to Overwatch…'), text)
+    fireEvent.changeText(screen.getByPlaceholderText('Talk to Hyperfocus…'), text)
   })
   await act(async () => {})
   await act(async () => {
     fireEvent.press(screen.getByTestId('chat-send-button'))
   })
+}
+
+/** Tap the composer's mic, letting the permission check settle. */
+export async function pressMic(screen) {
+  await act(async () => {})
+  await act(async () => {
+    fireEvent.press(screen.getByTestId('chat-mic-button'))
+  })
+  await act(async () => {})
+}
+
+/**
+ * Play the phone's speech recognizer: emit one of its events (start,
+ * result, error, end) to the screen, as the native module would.
+ */
+export async function emitSpeech(name, event) {
+  const { ExpoSpeechRecognitionModule } = require('expo-speech-recognition')
+  await act(async () => {
+    ExpoSpeechRecognitionModule.__emit(name, event)
+  })
+}
+
+/** A recognizer result event carrying one transcript. */
+export function speechResult(transcript, isFinal) {
+  return { isFinal, results: [{ transcript, confidence: isFinal ? 0.9 : 0, segments: [] }] }
 }

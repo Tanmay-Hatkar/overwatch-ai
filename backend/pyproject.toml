@@ -1,7 +1,7 @@
 [project]
 name = "overwatch-backend"
 version = "0.1.0"
-description = "Backend for Overwatch — a conversational AI productivity assistant"
+description = "Backend for Hyperfocus — a conversational AI productivity assistant"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.136",
@@ -15,6 +15,8 @@ dependencies = [
     "google-auth-oauthlib>=1.0",
     "pyjwt>=2.9",
     "tzdata>=2024.1",
+    "psycopg[binary]>=3.2",
+    "psycopg-pool>=3.2",
 ]
 
 [project.optional-dependencies]
@@ -39,4 +41,27 @@ python_files = "test_*.py"
 addopts = "-m 'not eval'"
 markers = [
     "eval: makes real LLM calls against a configured provider (costs API usage, not fully deterministic across provider updates) -- excluded from the default run, invoke explicitly with `pytest -m eval`",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B"]
+# Line length is enforced by `ruff format`; long strings/comments it cannot wrap are allowed.
+ignore = ["E501"]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI dependency markers are evaluated once by design.
+extend-immutable-calls = [
+    "fastapi.Depends",
+    "fastapi.Query",
+    "fastapi.Path",
+    "fastapi.Body",
+    "fastapi.Header",
+    "fastapi.Cookie",
+    "fastapi.Form",
+    "fastapi.File",
+    "fastapi.Security",
 ]

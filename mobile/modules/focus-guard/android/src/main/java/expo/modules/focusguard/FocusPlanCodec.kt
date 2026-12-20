@@ -1,0 +1,78 @@
+package expo.modules.focusguard
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * JSON <-> [FocusPlan], for the plan JS hands over (`setPlan`) and the copy
+ * persisted for the accessibility service.
+ *
+ * The shape is the one focusGuard.js builds from GET /focus/today:
+ * `{"blocks":[{"id","text","reminderPhrase","startMillis","endMillis"}],
+ *   "packages":["com.instagram.android", ...]}`.
+ * Malformed entries are skipped rather than failing the whole plan, and an
+ * unreadable document decodes to [FocusPlan.EMPTY] — the guard then simply
+ * flags nothing, which is the safe direction.
+ */
+object FocusPlanCodec {
+
+    /** Parse a plan; never throws. */
+    fun decode(json: String?): FocusPlan {
+        if (json.isNullOrBlank()) return FocusPlan.EMPTY
+        return try {
+            val root = JSONObject(json)
+            FocusPlan(
+                blocks = decodeBlocks(root.optJSONArray("blocks")),
+                packages = decodePackages(root.optJSONArray("packages")),
+            )
+        } catch (e: Exception) {
+            FocusPlan.EMPTY
+        }
+    }
+
+    /** Serialize a plan to the same shape [decode] reads. */
+    fun encode(plan: FocusPlan): String {
+        val blocks = JSONArray()
+        plan.blocks.forEach { b ->
+            blocks.put(
+                JSONObject()
+                    .put("id", b.id)
+                    .put("text", b.text)
+                    .put("reminderPhrase", b.reminderPhrase ?: JSONObject.NULL)
+                    .put("startMillis", b.startMillis)
+                    .put("endMillis", b.endMillis),
+            )
+        }
+        val packages = JSONArray()
+        plan.packages.sorted().forEach { packages.put(it) }
+        return JSONObject().put("blocks", blocks).put("packages", packages).toString()
+    }
+
+    private fun decodeBlocks(array: JSONArray?): List<GuardedBlock> {
+        if (array == null) return emptyList()
+        return (0 until array.length()).mapNotNull { i -> decodeBlock(array.optJSONObject(i)) }
+    }
+
+    private fun decodeBlock(obj: JSONObject?): GuardedBlock? {
+        if (obj == null) return null
+        val id = obj.optString("id", "")
+        val start = obj.optLong("startMillis", -1L)
+        val end = obj.optLong("endMillis", -1L)
+        if (id.isEmpty() || start < 0 || end <= start) return null
+        val phrase = if (obj.isNull("reminderPhrase")) null else obj.optString("reminderPhrase", "")
+        return GuardedBlock(
+            id = id,
+            text = obj.optString("text", ""),
+            reminderPhrase = phrase?.takeIf { it.isNotBlank() },
+            startMillis = start,
+            endMillis = end,
+        )
+    }
+
+    private fun decodePackages(array: JSONArray?): Set<String> {
+        if (array == null) return emptySet()
+        return (0 until array.length())
+            .mapNotNull { i -> array.optString(i, "").trim().takeIf { it.isNotEmpty() } }
+            .toSet()
+    }
+}

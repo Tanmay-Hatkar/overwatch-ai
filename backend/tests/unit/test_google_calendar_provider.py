@@ -12,7 +12,6 @@ import pytest
 
 from app.providers.google_calendar_provider import GoogleCalendarProvider
 
-
 # Patch targets — where the provider imports each name
 CREDS_TARGET = "app.providers.google_calendar_provider.Credentials"
 BUILD_TARGET = "app.providers.google_calendar_provider.build"
@@ -93,9 +92,7 @@ def _run_list_events(configured_provider, items):
 
     with patch(CREDS_TARGET) as MockCreds, patch(BUILD_TARGET, return_value=fake_service):
         MockCreds.from_authorized_user_file.return_value = fake_creds
-        return configured_provider.list_events_for_range(
-            date(2026, 6, 2), date(2026, 6, 2)
-        )
+        return configured_provider.list_events_for_range(date(2026, 6, 2), date(2026, 6, 2))
 
 
 def test_maps_timed_event_to_calendar_event(configured_provider) -> None:
@@ -115,7 +112,6 @@ def test_maps_timed_event_to_calendar_event(configured_provider) -> None:
 
 def test_uses_no_title_when_summary_missing(configured_provider) -> None:
     """An event without a summary gets a sentinel title."""
-    items = [_make_timed_event(summary=None)]
     # Need to remove summary from the dict (the helper set it to None which
     # is truthy as a key). Construct directly:
     raw = {
@@ -179,9 +175,7 @@ def test_extracts_conference_data_video_url(configured_provider) -> None:
 def test_extracts_zoom_url_from_description(configured_provider) -> None:
     """Falls back to regex-scanning the description text."""
     items = [
-        _make_timed_event(
-            description="Join us at https://us02web.zoom.us/j/12345 for the meeting"
-        )
+        _make_timed_event(description="Join us at https://us02web.zoom.us/j/12345 for the meeting")
     ]
     events = _run_list_events(configured_provider, items)
     assert events[0].meeting_url == "https://us02web.zoom.us/j/12345"
@@ -189,11 +183,7 @@ def test_extracts_zoom_url_from_description(configured_provider) -> None:
 
 def test_extracts_teams_url(configured_provider) -> None:
     """Microsoft Teams URLs are recognized too."""
-    items = [
-        _make_timed_event(
-            location="https://teams.microsoft.com/l/meetup-join/abc"
-        )
-    ]
+    items = [_make_timed_event(location="https://teams.microsoft.com/l/meetup-join/abc")]
     events = _run_list_events(configured_provider, items)
     assert events[0].meeting_url.startswith("https://teams.microsoft.com/")
 
@@ -220,9 +210,7 @@ def test_api_exception_returns_empty(configured_provider) -> None:
 
     with patch(CREDS_TARGET) as MockCreds, patch(BUILD_TARGET, return_value=fake_service):
         MockCreds.from_authorized_user_file.return_value = fake_creds
-        result = configured_provider.list_events_for_range(
-            date(2026, 6, 2), date(2026, 6, 2)
-        )
+        result = configured_provider.list_events_for_range(date(2026, 6, 2), date(2026, 6, 2))
     assert result == []
 
 
@@ -230,9 +218,7 @@ def test_credentials_failure_returns_empty(configured_provider) -> None:
     """If loading credentials raises, return [] rather than propagating."""
     with patch(CREDS_TARGET) as MockCreds:
         MockCreds.from_authorized_user_file.side_effect = RuntimeError("Bad token")
-        result = configured_provider.list_events_for_range(
-            date(2026, 6, 2), date(2026, 6, 2)
-        )
+        result = configured_provider.list_events_for_range(date(2026, 6, 2), date(2026, 6, 2))
     assert result == []
 
 
@@ -248,9 +234,7 @@ def test_expired_credentials_trigger_refresh(configured_provider, tmp_path) -> N
 
     with patch(CREDS_TARGET) as MockCreds, patch(BUILD_TARGET, return_value=fake_service):
         MockCreds.from_authorized_user_file.return_value = fake_creds
-        configured_provider.list_events_for_range(
-            date(2026, 6, 2), date(2026, 6, 2)
-        )
+        configured_provider.list_events_for_range(date(2026, 6, 2), date(2026, 6, 2))
 
     # refresh() should have been called
     fake_creds.refresh.assert_called_once()

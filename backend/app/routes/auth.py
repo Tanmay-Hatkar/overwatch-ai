@@ -4,7 +4,7 @@ auth.py — Authentication routes (Google OAuth + bearer-token sessions).
 Endpoints:
   GET  /auth/google/login      Redirect to Google's consent screen
   GET  /auth/google/callback   Receive code from Google, deep-link a session
-                               token into the mobile app (overwatch://auth)
+                               token into the mobile app (hyperfocus://auth)
   GET  /auth/me                Return the current user. 401 if not signed in.
   POST /auth/logout            No-op acknowledgement (sessions are stateless
                                bearer JWTs; the app discards its own token).
@@ -19,14 +19,13 @@ and is imported by other routes for auth-gating.
 """
 
 import logging
-import sqlite3
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from fastapi.responses import RedirectResponse
 
 from app.config import is_email_allowed, settings
-from app.database import get_db
+from app.database import Connection, get_db
 from app.models.user import UserResponse
 from app.repositories.user_repository import UserRepository
 from app.services import google_oauth_service
@@ -43,15 +42,15 @@ _STATE_COOKIE_MAX_AGE_SECONDS = 600  # 10 minutes
 
 # Custom URL scheme the mobile app registers (mobile/app.json `scheme`).
 # The callback deep-links here with the session token so the app can store it.
-_NATIVE_REDIRECT_SCHEME = "overwatch"
+_NATIVE_REDIRECT_SCHEME = "hyperfocus"
 
 
-def _build_repo(conn: sqlite3.Connection = Depends(get_db)) -> UserRepository:
+def _build_repo(conn: Connection = Depends(get_db)) -> UserRepository:
     """FastAPI dependency that wires a UserRepository to the request's DB connection."""
     return UserRepository(conn)
 
 
-def _bearer_token(authorization: str | None) -> str | None:
+def bearer_token(authorization: str | None) -> str | None:
     """
     Extract the session token from an `Authorization: Bearer <token>` header.
 
@@ -146,7 +145,7 @@ def google_callback(
         error: If present, the user denied consent or Google reported an error.
 
     Returns:
-        302 redirect to overwatch://auth with ?token=<jwt> on success or
+        302 redirect to hyperfocus://auth with ?token=<jwt> on success or
         ?auth_error=<code> on failure.
     """
     if error:
@@ -209,7 +208,7 @@ def get_current_user_endpoint(
     Raises:
         401 if the token is missing, expired, or invalid.
     """
-    user = _user_from_token(_bearer_token(authorization), repo)
+    user = _user_from_token(bearer_token(authorization), repo)
     repo.update_last_login(user.id)
     return user
 
@@ -250,7 +249,7 @@ def current_user(
     Raises:
         401 if the token is missing, invalid, or the user no longer exists.
     """
-    return _user_from_token(_bearer_token(authorization), repo)
+    return _user_from_token(bearer_token(authorization), repo)
 
 
 # ---------------------------------------------------------------------------
@@ -285,9 +284,9 @@ def _finish_auth(token: str | None = None, error: str | None = None) -> Redirect
     """
     Finalize the OAuth callback: deep-link the result into the mobile app.
 
-    On success: overwatch://auth?token=<jwt> — the app captures the token
+    On success: hyperfocus://auth?token=<jwt> — the app captures the token
     from the auth session result and stores it in secure storage.
-    On failure: overwatch://auth?auth_error=<code>.
+    On failure: hyperfocus://auth?auth_error=<code>.
     The OAuth state cookie is cleared either way.
 
     Args:

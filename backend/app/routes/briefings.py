@@ -9,11 +9,9 @@ briefings.py — FastAPI routes for morning briefings.
     Skips the cache and always regenerates. Used by the UI's refresh button.
 """
 
-import sqlite3
-
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.database import get_db
+from app.database import Connection, get_db
 from app.models.briefing import BriefingResponse
 from app.models.user import UserResponse
 from app.repositories.briefing_repository import BriefingRepository
@@ -29,7 +27,7 @@ router = APIRouter(prefix="/briefings", tags=["briefings"])
 
 
 def _build_briefing_service(
-    conn: sqlite3.Connection = Depends(get_db),
+    conn: Connection = Depends(get_db),
     calendar_service: CalendarService = Depends(get_calendar_service),
 ) -> BriefingService:
     """
@@ -81,4 +79,4 @@ def get_today_briefing(
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=f"Could not generate briefing: {e}",
-        )
+        ) from e

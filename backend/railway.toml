@@ -1,4 +1,4 @@
-# railway.toml — Railway deployment configuration for the Overwatch backend.
+# railway.toml — Railway deployment configuration for the Hyperfocus backend.
 #
 # Railway uses Nixpacks to build the container from the Python project
 # (detected via pyproject.toml). The start command below is what Railway

@@ -1,5 +1,5 @@
 """
-main.py — FastAPI application entry point for Overwatch backend.
+main.py — FastAPI application entry point for Hyperfocus backend.
 
 Run with:
     uvicorn app.main:app --reload
@@ -22,8 +22,18 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import cors_origin_list, settings
-from app.database import init_db
-from app.routes import auth, briefings, calendar, chat, commitments, goals, reflections
+from app.database import close_pool, init_db
+from app.routes import (
+    auth,
+    briefings,
+    calendar,
+    chat,
+    commitments,
+    focus,
+    goals,
+    reflections,
+    usage,
+)
 from app.services.stale_check_scheduler import StaleCheckScheduler
 
 
@@ -56,7 +66,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     Lifespan context — startup before yield, shutdown after.
 
     Responsibilities:
-      1. Initialize the SQLite schema (idempotent — runs all migrations).
+      1. Open the database pool and apply pending migrations (idempotent).
       2. Start the StaleCheckScheduler background task, which asks (once,
          ever) about open commitments that have gone quiet.
 
@@ -66,11 +76,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """
     global _stale_scheduler
 
-    logger.info(
-        "Starting Overwatch backend (environment=%s, db=%s)",
-        settings.environment,
-        settings.database_path or "<default>",
-    )
+    logger.info("Starting Hyperfocus backend (environment=%s)", settings.environment)
     init_db()
 
     _stale_scheduler = StaleCheckScheduler()
@@ -80,10 +86,11 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
     if _stale_scheduler is not None:
         await _stale_scheduler.stop()
+    close_pool()
 
 
 app = FastAPI(
-    title="Overwatch",
+    title="Hyperfocus",
     description="A conversational AI that captures the commitments you make to yourself.",
     version="0.1.0",
     lifespan=lifespan,
@@ -106,14 +113,20 @@ app.include_router(commitments.router)
 # Goals — weekly rate goals ("10 applications a week"), ADR-0026
 app.include_router(goals.router)
 
+# Focus rules — distraction targets, today's guarded blocks, outcomes (ADR-0029)
+app.include_router(focus.router)
+
+# Usage log — the app's private usage events and daily summary (ADR-0036)
+app.include_router(usage.router)
+
 # Briefings — daily LLM-generated summary with cache
 app.include_router(briefings.router)
 
 # Reflections — evening LLM-generated look-back with cache
 app.include_router(reflections.router)
 
-# Calendar — events from the configured CalendarProvider
-# (auto-detected: token.json present → Google, else Mock)
+# Calendar — today's events per user + Google Calendar connect from the
+# mobile app (signed OAuth state, deep-link back; ADR-0031)
 app.include_router(calendar.router)
 
 # Chat — conversational entry point. POST /chat handles message + history.

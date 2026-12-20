@@ -13,6 +13,12 @@ today's events as context. It answers from that data, never inventing.
 
 For general, the LLM just chats. No DB writes.
 
+For plan_day (ADR-0040, ADR-0042), DayPlanService makes a second, dedicated
+LLM call that lays out one day (the rest of today, or the day the user
+named; see date_resolution); the plan goes back to the client unsaved.
+confirm_plan (or POST /chat/plan/lock) saves the plan the client sent back
+as pending_plan, through DayPlanService.lock_in.
+
 For add_goal / log_goal (ADR-0026), the LLM works from a "Weekly goals"
 context block and the service creates/re-targets a goal or logs progress
 through GoalService. When the action can't be applied (no goal service,
@@ -33,7 +39,8 @@ reschedule — returns immediately without running the normal pipeline. Only
 
 import json
 import logging
-from datetime import UTC, datetime, timedelta
+from collections.abc import Callable
+from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -43,6 +50,7 @@ from app.models.chat import (
     ChatRequest,
     ChatResponse,
     ChatTurn,
+    CommitmentDraft,
     _ChatIntentResult,
 )
 from app.models.commitment import (
@@ -52,24 +60,51 @@ from app.models.commitment import (
     CommitmentUpdate,
     Recurrence,
 )
+from app.models.day_plan import PlanBlock, PlanLockRequest, PlanLockResult
 from app.models.goal import GoalCreate, GoalResponse, GoalUpdate
 from app.models.stale_check import _StaleCheckReplyResult
 from app.prompts.chat import SYSTEM_PROMPT, USER_TEMPLATE
 from app.prompts.stale_check_reply import (
     SYSTEM_PROMPT as STALE_CHECK_SYSTEM_PROMPT,
+)
+from app.prompts.stale_check_reply import (
     USER_TEMPLATE as STALE_CHECK_USER_TEMPLATE,
 )
 from app.repositories.conversation_repository import ConversationRepository
 from app.services.calendar_service import CalendarService
+from app.services.commitment_kinds import parse_kind
 from app.services.commitment_service import CommitmentService
+from app.services.date_resolution import plan_target_date, roll_to_upcoming
+from app.services.day_plan_service import DayPlanError, DayPlanService
 from app.services.goal_service import GoalService
+from app.services.timed_block_fields import parse_duration_minutes, parse_focus
 from app.services.timezone_utils import resolve_timezone, to_user_date
 
 logger = logging.getLogger(__name__)
 
+# The user turn recorded when the plan card's button locks a plan in, so the
+# conversation reads the same as saying it.
+LOCK_IN_MESSAGE = "Lock it in"
+NO_PENDING_PLAN_REPLY = "There's no plan waiting to lock in. Want me to plan your day?"
+NO_PLANNER_REPLY = "I can't plan your day right now. Try again in a moment."
+PLAN_DAY_OUT_OF_RANGE_REPLY = (
+    "I can only plan a day from today on, up to a year ahead. Tell me which day and I'll plan it."
+)
+
+
+def _utc_now() -> datetime:
+    """The current moment, tz-aware in UTC."""
+    return datetime.now(UTC)
+
+
 _DAY_NAMES = [
-    "Monday", "Tuesday", "Wednesday", "Thursday",
-    "Friday", "Saturday", "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
 ]
 
 
@@ -91,6 +126,9 @@ class ChatService:
         calendar_service: CalendarService | None = None,
         conversation_repo: ConversationRepository | None = None,
         goal_service: GoalService | None = None,
+        day_plan_service: DayPlanService | None = None,
+        *,
+        clock: Callable[[], datetime] = _utc_now,
     ) -> None:
         self._service = commitment_service
         self._calendar = calendar_service
@@ -102,11 +140,17 @@ class ChatService:
         # and actions only when wired; without it goal intents degrade to
         # an honest "couldn't do that" reply.
         self._goals = goal_service
+        # Optional like the others: without it plan intents get an honest
+        # "can't plan right now" reply (ADR-0040).
+        self._planner = day_plan_service
+        # The current moment (tz-aware); injectable so tests can chat at a
+        # chosen local time, e.g. late evening.
+        self._clock = clock
 
     def handle(self, user_id: UUID, request: ChatRequest) -> ChatResponse:
         """Process one chat message end-to-end, scoped to user_id."""
         user_tz = resolve_timezone(request.timezone)
-        now_local = datetime.now(user_tz)
+        now_local = self._clock().astimezone(user_tz)
 
         # Stale-plan check-in interception (ADR-0017): if the user has any
         # pending "still the plan?" check-ins, the very next message is
@@ -114,7 +158,9 @@ class ChatService:
         # the rest of handle(); 'unrelated' falls through below.
         pending = self._service.list_pending_stale_checks(user_id)
         if pending:
-            intercepted = self._handle_stale_check_reply(user_id, request, now_local, user_tz, pending)
+            intercepted = self._handle_stale_check_reply(
+                user_id, request, now_local, user_tz, pending
+            )
             if intercepted is not None:
                 return intercepted
 
@@ -153,6 +199,8 @@ class ChatService:
             if goal is None:
                 result.reply = self._goal_fallback_reply(result.intent)
 
+        plan, locked_in = self._apply_plan_intent(user_id, request, result, history, now_local)
+
         # Persist this exchange so it's part of future context.
         if self._conversation is not None:
             self._conversation.append(user_id, "user", request.message)
@@ -163,13 +211,133 @@ class ChatService:
             intent=result.intent,
             commitment=commitment,
             goal=goal,
+            plan=plan,
+            locked_in=locked_in,
             clarify_kind=result.clarify_kind if result.intent == "clarify" else None,
             clarify_options=result.clarify_options if result.intent == "clarify" else None,
         )
 
+    def lock_plan(self, user_id: UUID, request: PlanLockRequest) -> PlanLockResult:
+        """
+        Lock in a proposed day plan from the plan card's button (ADR-0040).
+
+        Saves the task blocks through DayPlanService and records the
+        exchange in the conversation, as if the user had said "Lock it in".
+
+        Args:
+            user_id: The signed-in user.
+            request: The proposal as the client holds it, and its timezone.
+
+        Returns:
+            What was saved, with a spoken-friendly reply.
+
+        Raises:
+            ChatError: If no planner is wired.
+        """
+        if self._planner is None:
+            raise ChatError("day planner not configured")
+        result = self._planner.lock_in(user_id, request.blocks, resolve_timezone(request.timezone))
+        if self._conversation is not None:
+            self._conversation.append(user_id, "user", LOCK_IN_MESSAGE)
+            self._conversation.append(user_id, "assistant", result.reply)
+        return result
+
     # ------------------------------------------------------------------
     # Internal helpers
     # ------------------------------------------------------------------
+
+    def _apply_plan_intent(
+        self,
+        user_id: UUID,
+        request: ChatRequest,
+        result: _ChatIntentResult,
+        history: list[ChatTurn],
+        now_local: datetime,
+    ) -> tuple[list[PlanBlock] | None, PlanLockResult | None]:
+        """
+        Propose or lock in a day plan for a plan_day / confirm_plan turn.
+
+        Replaces result.reply with the planner's (or an honest fallback),
+        and downgrades the intent to 'general' when nothing could be done.
+
+        Returns:
+            (plan, locked_in): the proposal for plan_day (None when the
+            planner proposed nothing), and what was saved for confirm_plan.
+
+        Raises:
+            ChatError: If the planning LLM call fails.
+        """
+        if result.intent not in ("plan_day", "confirm_plan"):
+            return None, None
+        if self._planner is None:
+            logger.warning("%s intent but no DayPlanService wired", result.intent)
+            result.intent, result.reply = "general", NO_PLANNER_REPLY
+            return None, None
+        if result.intent == "confirm_plan":
+            if not request.pending_plan:
+                result.intent, result.reply = "general", NO_PENDING_PLAN_REPLY
+                return None, None
+            user_tz = now_local.tzinfo
+            assert isinstance(user_tz, ZoneInfo)
+            locked = self._planner.lock_in(user_id, request.pending_plan, user_tz)
+            result.reply = locked.reply
+            return None, locked
+        target = self._plan_date(request, result, now_local)
+        if target is None:
+            result.intent, result.reply = "general", PLAN_DAY_OUT_OF_RANGE_REPLY
+            return None, None
+        try:
+            reply, blocks = self._planner.propose(
+                user_id, request.message, history, request.pending_plan, now_local, target
+            )
+        except DayPlanError as e:
+            raise ChatError(str(e)) from e
+        result.reply = reply or result.reply
+        proposed = any(b.kind != "fixed" for b in blocks)
+        return (blocks if proposed else None), None
+
+    @staticmethod
+    def _plan_date(
+        request: ChatRequest, result: _ChatIntentResult, now_local: datetime
+    ) -> date | None:
+        """
+        The day a plan_day turn plans (see date_resolution.plan_target_date).
+
+        Args:
+            request: The chat request (message and any pending plan).
+            result: The intent call's result, with its plan_date.
+            now_local: The current moment in the user's timezone.
+
+        Returns:
+            The user's local date to plan, or None if it can't be planned.
+        """
+        user_tz = now_local.tzinfo
+        assert isinstance(user_tz, ZoneInfo)
+        pending_day = ChatService._pending_plan_day(request.pending_plan, user_tz)
+        return plan_target_date(result.plan_date, request.message, pending_day, now_local)
+
+    @staticmethod
+    def _pending_plan_day(plan: list[PlanBlock] | None, user_tz: ZoneInfo) -> date | None:
+        """The local day of the plan awaiting confirmation (its first task or break)."""
+        proposed = [b for b in plan or [] if b.kind != "fixed"] or list(plan or [])
+        if not proposed:
+            return None
+        return to_user_date(min(b.start for b in proposed), user_tz)
+
+    @staticmethod
+    def _format_pending_plan(plan: list[PlanBlock] | None, user_tz: ZoneInfo) -> str:
+        """The plan awaiting confirmation, for the intent call's context."""
+        proposed = sorted((b for b in plan or [] if b.kind != "fixed"), key=lambda b: b.start)
+        if not proposed:
+            return "  (none)"
+        day = proposed[0].start.astimezone(user_tz)
+        lines = [f"  (for {day.strftime('%A')}, {day.date().isoformat()})"]
+        lines += [
+            f"  - {b.start.astimezone(user_tz).strftime('%H:%M')} {b.text}"
+            + (" (break)" if b.kind == "break" else "")
+            for b in proposed
+        ]
+        return "\n".join(lines)
 
     def _build_user_prompt(
         self,
@@ -200,8 +368,12 @@ class ChatService:
         # due_at is stored UTC-aware; bucket and display it in the user's
         # timezone (to_user_date), not the server's/UTC — same reasoning as
         # BriefingService._bucket_commitments (ADR-0023 follow-up).
-        today_open = [c for c in open_items if c.due_at and to_user_date(c.due_at, user_tz) == today_date]
-        overdue = [c for c in open_items if c.due_at and to_user_date(c.due_at, user_tz) < today_date]
+        today_open = [
+            c for c in open_items if c.due_at and to_user_date(c.due_at, user_tz) == today_date
+        ]
+        overdue = [
+            c for c in open_items if c.due_at and to_user_date(c.due_at, user_tz) < today_date
+        ]
 
         open_list = self._format_commitment_list(today_open, user_tz) if today_open else "  (none)"
         overdue_list = self._format_commitment_list(overdue, user_tz) if overdue else "  (none)"
@@ -245,6 +417,7 @@ class ChatService:
             overdue_list=overdue_list,
             editable_list=editable_list,
             goals_list=self._format_goals(user_id, user_tz),
+            pending_plan=self._format_pending_plan(request.pending_plan, user_tz),
             events_count=events_count,
             events_list=events_list,
             conversation=conversation,
@@ -257,10 +430,23 @@ class ChatService:
         for c in commitments:
             if c.due_at:
                 time_str = c.due_at.astimezone(user_tz).strftime("%I:%M %p").lstrip("0")
-                lines.append(f"  - {c.text} (due {time_str})")
+                lines.append(f"  - {c.text} (due {time_str}{ChatService._block_suffix(c)})")
             else:
                 lines.append(f"  - {c.text}")
         return "\n".join(lines)
+
+    @staticmethod
+    def _block_suffix(commitment: CommitmentResponse) -> str:
+        """
+        ", 90 min, focus"-style suffix describing a commitment's timed block
+        (ADR-0027) for the prompt context; '' when it has neither field.
+        """
+        parts = []
+        if commitment.duration_minutes is not None:
+            parts.append(f"{commitment.duration_minutes} min")
+        if commitment.focus:
+            parts.append("focus")
+        return "".join(f", {p}" for p in parts)
 
     @staticmethod
     def _format_editable_list(commitments: list[CommitmentResponse], user_tz: ZoneInfo) -> str:
@@ -272,7 +458,9 @@ class ChatService:
             if c.due_at:
                 dt_str = c.due_at.astimezone(user_tz).strftime("%Y-%m-%dT%H:%M:%S")
                 rec = f", recurrence={c.recurrence.value}" if c.recurrence.value != "none" else ""
-                lines.append(f'  - id={c.id} "{c.text}" due {dt_str}{rec}')
+                lines.append(
+                    f'  - id={c.id} "{c.text}" due {dt_str}{ChatService._block_suffix(c)}{rec}'
+                )
             else:
                 rec = f", recurrence={c.recurrence.value}" if c.recurrence.value != "none" else ""
                 lines.append(f'  - id={c.id} "{c.text}" (no due date){rec}')
@@ -534,20 +722,20 @@ class ChatService:
 
         Returns the created records (may be empty if nothing was usable).
         """
-        # Normalize to a list of (text, due_str, recurrence, lead, phrase) drafts.
+        # Normalize the single-add shape into the same draft shape as items.
         if result.items:
-            drafts = [
-                (d.text, d.due_at, d.recurrence, d.reminder_lead_minutes, d.reminder_phrase)
-                for d in result.items
-            ]
+            drafts = result.items
         elif result.text:
             drafts = [
-                (
-                    result.text,
-                    result.due_at,
-                    result.recurrence,
-                    result.reminder_lead_minutes,
-                    result.reminder_phrase,
+                CommitmentDraft(
+                    text=result.text,
+                    due_at=result.due_at,
+                    recurrence=result.recurrence,
+                    reminder_lead_minutes=result.reminder_lead_minutes or 0,
+                    reminder_phrase=result.reminder_phrase,
+                    duration_minutes=result.duration_minutes,
+                    focus=result.focus,
+                    kind=result.kind,
                 )
             ]
         else:
@@ -555,23 +743,41 @@ class ChatService:
             return []
 
         created: list[CommitmentResponse] = []
-        for text_raw, due_raw, rec_raw, lead_raw, phrase_raw in drafts:
-            text = (text_raw or "").strip()
-            if not text:
-                continue
-            due_at = self._parse_due_at(due_raw, user_tz)
-            # A lead time only makes sense with a due time; clamp to 0..1440.
-            lead = max(0, min(1440, int(lead_raw or 0))) if due_at is not None else 0
-            phrase = (phrase_raw or "").strip() or None
-            payload = CommitmentCreate(
-                text=text,
-                due_at=due_at,
-                recurrence=self._parse_recurrence(rec_raw),
-                reminder_lead_minutes=lead,
-                reminder_phrase=phrase,
-            )
-            created.append(self._service.create(user_id, payload))
+        for draft in drafts:
+            payload = self._draft_to_create(draft, user_tz)
+            if payload is not None:
+                created.append(self._service.create(user_id, payload))
         return created
+
+    def _draft_to_create(
+        self, draft: CommitmentDraft, user_tz: ZoneInfo
+    ) -> CommitmentCreate | None:
+        """
+        Validate one LLM draft into a CommitmentCreate, or None if unusable.
+
+        Args:
+            draft: One extracted commitment (single add or an `items` entry).
+            user_tz: The user's timezone, for resolving the naive due_at.
+
+        Returns:
+            The create payload, or None when the draft has no text.
+        """
+        text = (draft.text or "").strip()
+        if not text:
+            return None
+        due_at = self._parse_due_at(draft.due_at, user_tz)
+        # A lead time only makes sense with a due time; clamp to 0..1440.
+        lead = max(0, min(1440, int(draft.reminder_lead_minutes or 0))) if due_at else 0
+        return CommitmentCreate(
+            text=text,
+            due_at=due_at,
+            recurrence=self._parse_recurrence(draft.recurrence),
+            reminder_lead_minutes=lead,
+            reminder_phrase=(draft.reminder_phrase or "").strip() or None,
+            duration_minutes=parse_duration_minutes(draft.duration_minutes, due_at),
+            focus=parse_focus(draft.focus),
+            kind=parse_kind(draft.kind),
+        )
 
     def _modify_commitment(
         self, user_id: UUID, result: _ChatIntentResult, user_tz: ZoneInfo
@@ -591,7 +797,9 @@ class ChatService:
         try:
             target_id = UUID(result.target_commitment_id)
         except ValueError:
-            logger.warning(f"modify_commitment returned a non-UUID id: {result.target_commitment_id!r}")
+            logger.warning(
+                f"modify_commitment returned a non-UUID id: {result.target_commitment_id!r}"
+            )
             return None
 
         existing = self._service.get(user_id, target_id)
@@ -602,20 +810,70 @@ class ChatService:
         changes: dict = {}
         if result.text:
             changes["text"] = result.text.strip()
-        if result.due_at:
-            changes["due_at"] = self._parse_due_at(result.due_at, user_tz)
+        new_due = self._parse_due_at(result.due_at, user_tz)
+        if new_due is not None:
+            changes["due_at"] = new_due
         if result.recurrence:
             changes["recurrence"] = self._parse_recurrence(result.recurrence)
         if result.reminder_lead_minutes is not None and (result.due_at or existing.due_at):
             changes["reminder_lead_minutes"] = max(0, min(1440, int(result.reminder_lead_minutes)))
         if result.reminder_phrase:
             changes["reminder_phrase"] = result.reminder_phrase.strip()
+        changes.update(self._block_changes(result, existing, changes.get("due_at")))
 
         if not changes:
             logger.warning(f"modify_commitment for {target_id} had no fields to change; skipping")
             return existing
 
         return self._service.update(user_id, target_id, CommitmentUpdate(**changes))
+
+    @staticmethod
+    def _block_changes(
+        result: _ChatIntentResult,
+        existing: CommitmentResponse,
+        new_due_at: datetime | None,
+    ) -> dict:
+        """
+        The timed-block field changes (ADR-0027) a modify_commitment asks for.
+
+        A null duration_minutes/focus means "leave unchanged", so only the
+        fields the LLM actually set are returned. A new duration is checked
+        against the start the commitment will have after this edit.
+
+        Args:
+            result: The parsed LLM result.
+            existing: The commitment before the edit.
+            new_due_at: The due_at this same edit sets, if any.
+
+        Returns:
+            A dict of CommitmentUpdate fields to apply (possibly empty).
+        """
+        changes: dict = {}
+        duration = parse_duration_minutes(result.duration_minutes, new_due_at or existing.due_at)
+        if duration is not None:
+            changes["duration_minutes"] = duration
+        if result.focus is not None:
+            changes["focus"] = parse_focus(result.focus)
+        kind = parse_kind(result.kind)
+        if kind is not None and kind != existing.kind:
+            changes["kind"] = kind
+        return changes
+
+    @staticmethod
+    def _roll_past_year(resolved: datetime, now: datetime, user_tz: ZoneInfo) -> datetime:
+        """
+        An absolute date the LLM put in a year already gone by ("Jan 15"
+        said in December, written as this January), moved to its next
+        occurrence at the same local time. A date only days back is left
+        for the clamp-to-now rule in _parse_due_at.
+        """
+        local = resolved.astimezone(user_tz)
+        upcoming = roll_to_upcoming(local.date(), now.astimezone(user_tz).date())
+        if upcoming == local.date():
+            return resolved
+        rolled = datetime.combine(upcoming, local.time().replace(tzinfo=None), tzinfo=user_tz)
+        logger.warning("chat: due_at %s was a past year; moved to %s", local, rolled)
+        return rolled.astimezone(UTC)
 
     @staticmethod
     def _parse_recurrence(value: str | None) -> Recurrence:
@@ -655,6 +913,7 @@ class ChatService:
             return None
 
         now = datetime.now(UTC)
+        resolved = ChatService._roll_past_year(resolved, now, user_tz)
         if resolved < now:
             logger.warning(
                 f"chat: due_at {due_str!r} resolved to the past ({resolved.isoformat()}); "

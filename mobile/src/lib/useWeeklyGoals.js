@@ -12,12 +12,12 @@ import {
 import { withOptimisticLog } from './goals'
 
 /**
- * State + actions for weekly goals on the home screen (ADR-0026), kept out
- * of TodoListScreen so the screen only renders. Every mutation replaces
+ * State + actions for weekly goals (ADR-0026), kept out of GoalsScreen so
+ * the screen only renders. Every mutation replaces
  * the goal with the server's answer, since the server owns the week state.
  *
- * Goals failing to load never blocks the todo list: the section just stays
- * empty until the next refresh.
+ * Goals failing to load never blocks the screen: the list just stays empty
+ * until the next refresh.
  */
 export function useWeeklyGoals() {
   const [goals, setGoals] = useState([])

@@ -51,9 +51,7 @@ def issue_session_token(user_id: UUID, max_age_days: int | None = None) -> str:
         ValueError: If session_secret is unset (misconfiguration).
     """
     if not settings.session_secret:
-        raise ValueError(
-            "SESSION_SECRET is not configured. Set it in .env before issuing tokens."
-        )
+        raise ValueError("SESSION_SECRET is not configured. Set it in .env before issuing tokens.")
 
     now = datetime.now(UTC)
     days = max_age_days if max_age_days is not None else settings.session_max_age_days

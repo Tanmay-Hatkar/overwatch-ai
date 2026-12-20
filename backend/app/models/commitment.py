@@ -1,13 +1,14 @@
 """
 commitment.py — Pydantic schemas for the Commitment domain entity.
 
-A Commitment is the core primitive of Overwatch:
+A Commitment is the core primitive of Hyperfocus:
   "Something the user said they'd do, by some time."
 
 Multiple schemas exist because the API exposes different shapes for
 different operations:
 
-  CommitmentBase     - shared fields (text, due_at)
+  CommitmentKind     - what sort of item it is: todo, meeting, event, ... (ADR-0041)
+  CommitmentBase     - shared fields (text, due_at, duration_minutes, focus, kind, ...)
   CommitmentCreate   - what POST /commitments accepts
   CommitmentUpdate   - what PATCH /commitments/{id} accepts (all fields optional)
   CommitmentResponse - what the API returns (adds id, status, timestamps)
@@ -22,6 +23,10 @@ from enum import Enum
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
+
+# Upper bound on a single block's length: one day. Longer plans are not a
+# block the app can meaningfully guard.
+MAX_DURATION_MINUTES = 1440
 
 
 class CommitmentStatus(str, Enum):
@@ -38,6 +43,20 @@ class Recurrence(str, Enum):
     NONE = "none"
     DAILY = "daily"
     WEEKLY = "weekly"
+
+
+class CommitmentKind(str, Enum):
+    """
+    What sort of item a commitment is (ADR-0041). Drives defaults and the
+    icon the app shows; reminders and the Today timeline treat every kind alike.
+    """
+
+    TODO = "todo"  # something to get done; may have no time, or a due-by
+    MEETING = "meeting"  # with other people, at a fixed time
+    EVENT = "event"  # an appointment or social plan, at a fixed time
+    REMINDER = "reminder"  # a nudge at a moment, no length
+    FOCUS = "focus"  # a guarded deep-work block
+    ROUTINE = "routine"  # a recurring personal habit: gym, nap, meals
 
 
 class CommitmentBase(BaseModel):
@@ -84,6 +103,30 @@ class CommitmentBase(BaseModel):
             "to a templated string in that case."
         ),
     )
+    duration_minutes: int | None = Field(
+        default=None,
+        ge=1,
+        le=MAX_DURATION_MINUTES,
+        description=(
+            "How long the block runs, starting at due_at (ADR-0027). None = "
+            "no length known (a plain reminder or todo), never zero."
+        ),
+    )
+    focus: bool = Field(
+        default=False,
+        description=(
+            "Whether this block is guarded against distractions while it "
+            "runs (ADR-0027). Off unless the user asked for it."
+        ),
+    )
+    kind: CommitmentKind | None = Field(
+        default=None,
+        description=(
+            "What sort of item this is (ADR-0041). On create, None means "
+            "inferred from the other fields: focus, else event when it has a "
+            "length, else todo. Always set on a response."
+        ),
+    )
     group_name: str = Field(
         default="",
         max_length=100,
@@ -128,6 +171,12 @@ class CommitmentUpdate(BaseModel):
     reminder_lead_minutes: int | None = Field(default=None, ge=0, le=1440)
     reminder_phrase: str | None = Field(default=None, max_length=200)
     group_name: str | None = Field(default=None, max_length=100)
+    # An explicit `"duration_minutes": null` CLEARS the length (unlike the
+    # other fields, where None means "leave unchanged") — the service tells
+    # the two apart via model_fields_set.
+    duration_minutes: int | None = Field(default=None, ge=1, le=MAX_DURATION_MINUTES)
+    focus: bool | None = None
+    kind: CommitmentKind | None = None
 
 
 class CommitmentResponse(CommitmentBase):
@@ -139,6 +188,7 @@ class CommitmentResponse(CommitmentBase):
 
     id: UUID
     status: CommitmentStatus
+    kind: CommitmentKind = CommitmentKind.TODO
     created_at: datetime
     updated_at: datetime
     stale_check_sent_at: datetime | None = Field(

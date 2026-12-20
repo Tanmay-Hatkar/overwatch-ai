@@ -1,12 +1,12 @@
-# Overwatch — Handbook
+# Hyperfocus — Handbook
 
-**Read this first.** This is the one-page map of the project: what Overwatch is, how it's built, and where to look for anything.
+**Read this first.** This is the one-page map of the project: what Hyperfocus is, how it's built, and where to look for anything.
 
 If you've never opened this repo before, spend 5 minutes here, then follow the reading order in §2.
 
 ---
 
-## 1. What Overwatch is, in one paragraph
+## 1. What Hyperfocus is, in one paragraph
 
 A conversational AI that captures the commitments you make to yourself in natural language and surgically reminds you of them — so your plans don't die from neglect. It's not a to-do app. It's not a calendar. It's a **memory layer over your stated commitments.** You say "I'll start prep at 2:30." It writes that down, remembers, and tells you at 2:30. That's the novel mechanic.
 
@@ -46,15 +46,22 @@ After that, you're not just "familiar" — you can confidently add a feature.
        ┌───────────────────────────────────▼────────────────────────────────────┐
        │                 Mobile app (React Native + Expo, mobile/)              │
        │                                                                        │
-       │   App.js ─┬─ TodoListScreen   (the Todos — sections derived from due   │
-       │           │                    date + optional section tag)            │
-       │           ├─ ChatScreen       (the conversational surface: capture,    │
-       │           │                    edit, clarify chips, stale check-ins)   │
-       │           ├─ BriefingScreen   ReflectionScreen                         │
+       │   App.js ─┬─ AppTabs (bottom tab bar, ADR-0033):                       │
+       │           │   ├─ TodayScreen   (Now/Next card, today's timeline of     │
+       │           │   │                 timed blocks + calendar events,        │
+       │           │   │                 untimed todos; ADR-0028, ADR-0031)     │
+       │           │   ├─ ChatScreen    (the conversational surface: capture,   │
+       │           │   │                 edit, clarify chips, stale check-ins)  │
+       │           │   ├─ GoalsScreen   (weekly rate goals)                     │
+       │           │   ├─ ReflectScreen (BriefingScreen / ReflectionScreen)     │
+       │           │   └─ SettingsScreen (hidden route from Today: Google       │
+       │           │                      Calendar connect, sign out; ADR-0031) │
        │           └─ LoginScreen      (Google sign-in via system browser)      │
        │                                                                        │
        │   On-device: expo-notifications (reminders + stale check-in),          │
-       │   modules/ring-alarm (full-screen escalation), modules/widget          │
+       │   modules/ring-alarm (full-screen escalation), modules/widget,         │
+       │   modules/focus-guard (distraction nudge during focus blocks;          │
+       │                        FocusDisclosure + FocusGuard screens; ADR-0034) │
        └───────────────────────────────────┬────────────────────────────────────┘
                                            │
                      HTTPS/JSON  (REST, Authorization: Bearer <jwt>)
@@ -80,8 +87,8 @@ After that, you're not just "familiar" — you can confidently add a feature.
        │   (app/agents/)                                                        │
        └────────┬──────────────────────┬───────────────────────┬────────────────┘
                 │                      │                       │
-        SQLite (data/overwatch.db)  Ollama/Groq/OpenAI    Google Calendar API
-                                    (LLM fallback chain)   (read-only, dormant)
+        Postgres (Supabase)         Ollama/Groq/OpenAI    Google Calendar API
+                                    (LLM fallback chain)   (read-only, ADR-0031)
 ```
 
 The web SPA and its Capacitor wrapper were removed in ADR-0024 (tag
@@ -116,7 +123,7 @@ The service calls `agents/orchestrator.call_llm()`. This is the **only** place i
 2. **Groq** (openai/gpt-oss-120b) — free tier, fast
 3. **Ollama** (llama3.2) — local, free, no network
 
-If 1 returns an HTTP error or rate limit, it transparently retries with 2. ADR-0002 covers why.
+If one returns an HTTP error or rate limit, it transparently retries with the next. Groq first waits out an HTTP 429 for as long as the reset headers say, within a per-call budget (`LLM_RATE_LIMIT_*` in `config.py`), before falling through. ADR-0002 covers why.
 
 The LLM returns a single JSON object:
 
@@ -137,7 +144,7 @@ Because `intent === "add_commitment"`, the service calls `CommitmentService.crea
 - Calls `CommitmentRepository.insert(...)`
 
 ### Step 6 — Database
-[`repositories/commitment_repository.py`](../backend/app/repositories/commitment_repository.py) executes a parameterized `INSERT` into the `commitments` table in SQLite.
+[`repositories/commitment_repository.py`](../backend/app/repositories/commitment_repository.py) executes a parameterized `INSERT` into the `commitments` table in Postgres.
 
 ### Step 7 — Response
 The service returns a `ChatResponse(reply, intent, commitment)` to the route. FastAPI serializes it to JSON. The app receives:
@@ -180,7 +187,7 @@ Every slice is one vertical feature, end to end (UI + API + DB + tests). Every s
 | 9 | Calendar grid UI | ❌ Built, then removed | demoted to Settings-only connect (no UI) | 0022 |
 | 10 | Conversational chat (single LLM intent + reply) | ✅ Shipped | `chat_service.py`, `prompts/chat.py`, `ChatScreen.js` | 0008 |
 | 11 | Production-readiness + deploy | ✅ Shipped | Railway (backend) | — |
-| 12 | Voice input/output (web + native Android) | ⚠️ Removed with the web client; not yet in `mobile/` | was `speech.js`, `nativeTts.js` | 0012, 0016, 0024 |
+| 12 | Voice input/output (web + native Android) | ✅ Rebuilt in `mobile/` Chat with the phone's speech services (removed with the web client first) | `lib/useVoiceInput.js`, `lib/speech.js`, `ChatScreen.js` | 0012, 0016, 0024, 0039 |
 | 13 | Multi-tenancy / auth | ✅ Shipped, dormant for now | `auth.py`, per-user scoping | 0009, 0013 |
 | 14 | Recurring commitments, stale-plan check-in, evening reflection, ring-alarm escalation, home-screen widget | ✅ Shipped | see ADR list | 0015, 0017–0020 |
 | 15 | v1 refocus — mobile-first, cut groups/reschedule/stats/dormant forms | ✅ Shipped | this slice | 0022, 0023 |
@@ -208,7 +215,15 @@ cp .env.example .env                                    # then fill in keys
 python -m uvicorn app.main:app --reload --port 8000
 ```
 
-Hit `http://localhost:8000/health` — should return `{"status":"ok"}`.
+The backend needs a Postgres (ADR-0038). Point `DATABASE_URL` in `.env` at any
+Postgres 15+; with Docker:
+
+```bash
+docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=hyperfocus postgres:17
+# DATABASE_URL=postgresql://postgres:postgres@localhost:5432/hyperfocus
+```
+
+Migrations run on startup. Hit `http://localhost:8000/health` — should return `{"status":"ok"}`.
 
 ### Mobile
 
@@ -216,7 +231,8 @@ Hit `http://localhost:8000/health` — should return `{"status":"ok"}`.
 cd mobile
 npm ci
 npx expo run:android      # dev build on a device/emulator (needs the Android SDK)
-npx expo start --web      # quick browser preview; native modules are stubbed
+npx expo start --web      # browser preview; native modules are stubbed
+npm run build:web         # static web export to dist/ (what Vercel deploys, ADR-0030)
 ```
 
 The app talks to `expo.extra.apiBaseUrl` in `mobile/app.json` (production
@@ -226,11 +242,18 @@ backend.
 ### Tests
 
 ```bash
-# Backend
+# Backend: needs a throwaway database whose name contains "test" (the suite
+# drops and rebuilds its schema), e.g. next to the dev one above:
+#   psql postgresql://postgres:postgres@localhost:5432/hyperfocus -c 'CREATE DATABASE hyperfocus_test'
+# Default TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/hyperfocus_test
 cd backend && pytest
 
 # Mobile (Jest + ESLint, same as CI)
 cd mobile && npm test && npm run lint
+
+# Focus guard Kotlin rules on a plain JVM (needs kotlinc + java on PATH and a
+# dir with junit.jar, hamcrest.jar, json.jar; see the CI job for versions)
+mobile/modules/focus-guard/scripts/test-jvm.sh <libs-dir>
 ```
 
 ---
@@ -258,7 +281,7 @@ Follow the vertical-slice playbook (ADR-0001 is the canonical version):
 | Change how a commitment is stored | [`models/commitment.py`](../backend/app/models/commitment.py) + `commitment_repository.py` + migration in `init_db()` |
 | Add a new chat intent | [`prompts/chat.py`](../backend/app/prompts/chat.py) + intent handler in `chat_service.py` |
 | Send a different kind of notification | [`mobile/src/lib/notifications.js`](../mobile/src/lib/notifications.js) — on-device, reconciled against the commitment list |
-| Add a new screen | New file in `mobile/src/screens/`, register it in the stack in `mobile/App.js` |
+| Add a new screen | New file in `mobile/src/screens/`, add it to the tab bar in `mobile/src/navigation/AppTabs.js`; style it with `makeStyles()` and `useTheme()` from `mobile/src/theme.js`, so it works in light and dark mode, and set text weights with `...weight('600')`, not `fontWeight` (ADR-0033) |
 
 ---
 
@@ -268,7 +291,7 @@ From [`CLAUDE.md`](../CLAUDE.md), enforced on every commit:
 
 1. **Type hints** on every function param and return.
 2. **Docstring** on every function (Args/Returns/Raises).
-3. **try/except** on all external calls (Google, Ollama, SQLite, file I/O).
+3. **try/except** on all external calls (Google, Ollama, the database, file I/O).
 4. **logging** only — never `print()`.
 5. **Unit test** for every function; mock all external APIs.
 6. **Single responsibility** — one function = one thing; >20 lines = split.
@@ -295,6 +318,6 @@ If you're tempted to skip one, write an ADR explaining why instead.
 
 If you remember one thing from this handbook:
 
-> **Overwatch is a layered Python backend + React Native mobile app, where every external dependency (LLM, calendar) lives behind a provider, every feature is shipped as a vertical slice, and every non-obvious decision has an ADR explaining the alternatives we rejected.**
+> **Hyperfocus is a layered Python backend + React Native mobile app, where every external dependency (LLM, calendar) lives behind a provider, every feature is shipped as a vertical slice, and every non-obvious decision has an ADR explaining the alternatives we rejected.**
 
 That's the whole shape.

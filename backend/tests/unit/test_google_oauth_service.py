@@ -40,9 +40,7 @@ def test_is_configured_true_when_credentials_present() -> None:
 
 
 def test_is_configured_false_when_client_id_missing(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
-        "app.services.google_oauth_service.settings.google_client_id", ""
-    )
+    monkeypatch.setattr("app.services.google_oauth_service.settings.google_client_id", "")
     assert google_oauth_service.is_configured() is False
 
 
@@ -69,9 +67,7 @@ def test_build_authorization_url_includes_required_params() -> None:
 def test_build_authorization_url_raises_when_unconfigured(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(
-        "app.services.google_oauth_service.settings.google_client_id", ""
-    )
+    monkeypatch.setattr("app.services.google_oauth_service.settings.google_client_id", "")
     with pytest.raises(OAuthError):
         google_oauth_service.build_authorization_url("any-state")
 

@@ -7,11 +7,13 @@ look up today's plan), and returns a natural-language reply plus optional
 structured action metadata so the UI can update.
 """
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.config import settings
 from app.models.commitment import CommitmentResponse
+from app.models.day_plan import PlanBlock, PlanLockResult
 from app.models.goal import GoalResponse
 
 # Intents the chat router can classify a message into.
@@ -19,10 +21,12 @@ ChatIntent = Literal[
     "add_commitment",
     "query",
     "modify_commitment",  # edits an EXISTING open commitment (reschedule, retitle, recurrence)
-    "clarify",   # needs more info before it can act — asks a question, creates nothing
+    "clarify",  # needs more info before it can act — asks a question, creates nothing
     "general",
     "add_goal",  # a count-per-week target: "10 applications this week" (ADR-0026)
     "log_goal",  # progress toward an existing goal: "applied to 2 more"
+    "plan_day",  # propose (or re-propose) a time-blocked plan for a day (ADR-0040)
+    "confirm_plan",  # lock in the plan awaiting confirmation
 ]
 
 
@@ -58,6 +62,15 @@ class ChatRequest(BaseModel):
             "the browser. Used so the assistant computes 'today', 'tonight', "
             "and relative times against the user's local clock — not the "
             "server's. When absent or invalid, the server falls back to UTC."
+        ),
+    )
+    pending_plan: list[PlanBlock] | None = Field(
+        default=None,
+        max_length=settings.day_plan_max_blocks,
+        description=(
+            "The day plan the client is showing and the user hasn't locked "
+            "in yet (ADR-0040), so 'move gym to the evening' re-plans from "
+            "it and 'lock it in' saves it. Omit when there is none."
         ),
     )
 
@@ -102,6 +115,19 @@ class ChatResponse(BaseModel):
             "or via a chip) is the only input path today."
         ),
     )
+    plan: list[PlanBlock] | None = Field(
+        default=None,
+        description=(
+            "If intent='plan_day', the proposed plan for the day it plans (the "
+            "rest of today, or a day ahead), "
+            "sorted by start: fixed items, tasks and breaks. Nothing is saved "
+            "until it is locked in."
+        ),
+    )
+    locked_in: PlanLockResult | None = Field(
+        default=None,
+        description="If intent='confirm_plan', what locking in the pending plan saved.",
+    )
     clarify_options: list[str] | None = Field(
         default=None,
         max_length=4,
@@ -129,6 +155,14 @@ class CommitmentDraft(BaseModel):
     reminder_lead_minutes: int = 0
     # Natural-recall check-in line (ADR-0021), generated in the same call.
     reminder_phrase: str | None = None
+    # Timed-block fields (ADR-0027). Typed Any on purpose: these are raw LLM
+    # values, validated leniently by timed_block_fields so one malformed
+    # length can't fail the whole turn.
+    duration_minutes: Any = None
+    focus: Any = None
+    # What sort of item it is (ADR-0041): 'todo' | 'meeting' | 'event' |
+    # 'reminder' | 'focus' | 'routine'. Raw, parsed by commitment_kinds.
+    kind: Any = None
 
 
 # Internal-only schema for what the LLM returns when classifying
@@ -147,6 +181,14 @@ class _ChatIntentResult(BaseModel):
     # set. For modify_commitment, only set (regenerated) when text/due_at
     # changed — see chat.py's prompt rules.
     reminder_phrase: str | None = None
+    # Timed-block fields (ADR-0027): block length from due_at and whether it
+    # is guarded. Raw LLM values (Any), parsed by timed_block_fields. For
+    # modify_commitment, None means "leave unchanged".
+    duration_minutes: Any = None
+    focus: Any = None
+    # Kind of the item added or changed (ADR-0041); raw, parsed leniently.
+    # For modify_commitment, None means "leave unchanged".
+    kind: Any = None
     # For MULTIPLE commitments in one message, the LLM fills items instead.
     # When present (non-empty), it takes precedence over text/due_at.
     items: list[CommitmentDraft] | None = None
@@ -161,6 +203,9 @@ class _ChatIntentResult(BaseModel):
     target_count: int | None = None
     target_goal_id: str | None = None
     amount: int | None = None
+    # plan_day only (ADR-0040): the day to plan, 'YYYY-MM-DD' copied from
+    # the date table; None when the user named no day.
+    plan_date: str | None = None
     reply: str  # Always; the natural-language acknowledgment / answer / chat
     # Only meaningful when intent='clarify' — see ClarifyKind/ChatResponse.
     clarify_kind: ClarifyKind | None = None

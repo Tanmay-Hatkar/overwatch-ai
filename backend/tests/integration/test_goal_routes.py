@@ -2,7 +2,7 @@
 test_goal_routes.py — Integration tests for the /goals endpoints (ADR-0026).
 
 Full stack through TestClient -> route -> GoalService -> GoalRepository ->
-in-memory DB. Week arithmetic is covered in test_goal_service.py with a
+test Postgres DB. Week arithmetic is covered in test_goal_service.py with a
 pinned clock; these tests check wiring, status codes, and auth.
 """
 

@@ -90,7 +90,7 @@ describe('reconcileRingAlarms', () => {
     expect(RingAlarm.ring).toHaveBeenCalledTimes(1)
     const [, commitmentId, title, body, atMillis] = RingAlarm.ring.mock.calls[0]
     expect(commitmentId).toBe('c1')
-    expect(title).toBe('Overwatch')
+    expect(title).toBe('Hyperfocus')
     expect(body).toBe('Still pending: Call mom')
     expect(atMillis).toBe(dueAt.getTime() + ESCALATE_AFTER_MINUTES * 60_000)
   })

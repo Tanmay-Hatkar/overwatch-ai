@@ -144,9 +144,7 @@ def exchange_code_for_user(code: str) -> GoogleUserInfo:
             response.status_code,
             response.text[:500],
         )
-        raise OAuthError(
-            f"Google rejected the authorization code (status {response.status_code})"
-        )
+        raise OAuthError(f"Google rejected the authorization code (status {response.status_code})")
 
     token_response = response.json()
     raw_id_token = token_response.get("id_token")
@@ -174,9 +172,7 @@ def exchange_code_for_user(code: str) -> GoogleUserInfo:
         raise OAuthError("Invalid id_token from Google") from exc
 
     if not idinfo.get("email_verified", False):
-        raise OAuthError(
-            "Google account's email is not verified — refusing sign-in."
-        )
+        raise OAuthError("Google account's email is not verified — refusing sign-in.")
 
     return GoogleUserInfo(
         sub=idinfo["sub"],

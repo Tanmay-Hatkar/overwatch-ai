@@ -101,9 +101,7 @@ class MockCalendarProvider(CalendarProvider):
 
         return events
 
-    def list_events_for_range(
-        self, start_date: date, end_date: date
-    ) -> list[CalendarEvent]:
+    def list_events_for_range(self, start_date: date, end_date: date) -> list[CalendarEvent]:
         """Aggregate events across the inclusive date range."""
         events: list[CalendarEvent] = []
         current = start_date

@@ -8,7 +8,7 @@ measured whether the actual prompts (backend/app/prompts/{chat,
 commitment_parser}.py), given real varied phrasing, produce correct
 output. See cases.yaml for the case format.
 
-Two dispatch pipelines, matching Overwatch's two capture surfaces:
+Two dispatch pipelines, matching Hyperfocus's two capture surfaces:
   parse — CommitmentParserService.parse_and_create() (POST /commitments/parse)
   chat  — ChatService.handle() (POST /chat)
 
@@ -22,33 +22,33 @@ from test_extraction_eval.py (pytest, mocked-out by nothing, real calls)
 and from scripts/run_eval.py (a plain CLI script).
 """
 
-import sqlite3
 from dataclasses import dataclass, field
 from datetime import datetime as real_datetime
 from pathlib import Path
 from typing import Any, Literal
 from unittest.mock import patch
-from uuid import uuid4
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 import yaml
 
 from app.agents.orchestrator import call_llm
 from app.config import settings
-from app.migrations import run_migrations
-from app.models.chat import ChatRequest
+from app.database import Connection
+from app.models.chat import ChatRequest, ChatTurn
 from app.providers.mock_calendar_provider import MockCalendarProvider
 from app.repositories.commitment_repository import CommitmentRepository
 from app.services.calendar_service import CalendarService
 from app.services.chat_service import ChatService
 from app.services.commitment_parser_service import CommitmentParserService
 from app.services.commitment_service import CommitmentService
+from tests import pg
 
 CASES_PATH = Path(__file__).parent / "cases.yaml"
 
 _JUDGE_SYSTEM_PROMPT = (
     "You are grading whether a reminder phrase meets a rubric. Reply with "
-    "ONLY valid JSON: {\"pass\": true|false, \"reason\": \"...\"}. Be strict "
+    'ONLY valid JSON: {"pass": true|false, "reason": "..."}. Be strict '
     "but fair -- the phrase does not need to match any exact wording, only "
     "the spirit of the rubric."
 )
@@ -80,12 +80,24 @@ def _frozen_datetime(fixed_now: real_datetime) -> type[real_datetime]:
     return _Frozen
 
 
-def _fresh_service() -> CommitmentService:
-    """A CommitmentService backed by a throwaway in-memory database."""
-    conn = sqlite3.connect(":memory:")
-    conn.row_factory = sqlite3.Row
-    run_migrations(conn)
-    return CommitmentService(CommitmentRepository(conn))
+_eval_conn: Connection | None = None
+
+
+def _fresh_service() -> tuple[CommitmentService, UUID]:
+    """
+    A CommitmentService on an emptied Postgres test database (TEST_DATABASE_URL,
+    see tests/pg.py), plus the id of the one user who owns everything in it.
+
+    The first call rebuilds the schema from the migrations and opens one
+    connection that every case reuses for the rest of the (short, one-off) run.
+    """
+    global _eval_conn
+    if _eval_conn is None:
+        pg.rebuild_schema()
+        _eval_conn = pg.connect()
+    conn = _eval_conn
+    pg.truncate_all(conn)
+    return CommitmentService(CommitmentRepository(conn)), pg.insert_user(conn)
 
 
 def load_cases() -> list[dict[str, Any]]:
@@ -99,7 +111,7 @@ def _parse_fixed_now(case: dict[str, Any]) -> real_datetime:
 
 
 def _run_parse_pipeline(case: dict[str, Any]) -> tuple[Any, str | None]:
-    service = _fresh_service()
+    service, user_id = _fresh_service()
     parser = CommitmentParserService(service)
     fixed_now = _parse_fixed_now(case)
     try:
@@ -107,22 +119,23 @@ def _run_parse_pipeline(case: dict[str, Any]) -> tuple[Any, str | None]:
             "app.services.commitment_parser_service.datetime",
             _frozen_datetime(fixed_now),
         ):
-            result = parser.parse_and_create(uuid4(), case["message"], case.get("timezone"))
+            result = parser.parse_and_create(user_id, case["message"], case.get("timezone"))
         return result, None
     except Exception as e:  # noqa: BLE001 -- eval harness must never crash the batch
         return None, str(e)
 
 
 def _run_chat_pipeline(case: dict[str, Any]) -> tuple[Any, str | None]:
-    service = _fresh_service()
+    service, user_id = _fresh_service()
     chat_service = ChatService(service, CalendarService(MockCalendarProvider()))
     fixed_now = _parse_fixed_now(case)
     try:
         with patch("app.services.chat_service.datetime", _frozen_datetime(fixed_now)):
+            history = [ChatTurn(**turn) for turn in case.get("history", [])]
             request = ChatRequest(
-                message=case["message"], history=[], timezone=case.get("timezone")
+                message=case["message"], history=history, timezone=case.get("timezone")
             )
-            result = chat_service.handle(uuid4(), request)
+            result = chat_service.handle(user_id, request)
         return result, None
     except Exception as e:  # noqa: BLE001
         return None, str(e)
@@ -139,9 +152,7 @@ def judge_reminder_phrase(rubric: str, message: str, phrase: str | None) -> tupl
         f"Reminder phrase to grade: {phrase!r}\n\n"
         "Reply with JSON only."
     )
-    raw = call_llm(
-        system_prompt=_JUDGE_SYSTEM_PROMPT, user_prompt=user_prompt, temperature=0.0
-    )
+    raw = call_llm(system_prompt=_JUDGE_SYSTEM_PROMPT, user_prompt=user_prompt, temperature=0.0)
     if raw is None:
         return False, "judge LLM unavailable"
     try:
@@ -243,6 +254,38 @@ def _score_commitment_fields(
     return ok
 
 
+def _score_block_fields(checks: list[str], expect: dict[str, Any], commitment: Any) -> bool:
+    """Score the timed-block fields (ADR-0027): duration_minutes / focus."""
+    ok = True
+    duration = commitment.duration_minutes if commitment else None
+    focus = commitment.focus if commitment else None
+
+    if "duration_minutes" in expect:
+        if duration == expect["duration_minutes"]:
+            checks.append(f"PASS duration_minutes ({duration})")
+        else:
+            checks.append(
+                f"FAIL duration_minutes: expected {expect['duration_minutes']}, got {duration}"
+            )
+            ok = False
+
+    if expect.get("duration_null"):
+        if duration is None:
+            checks.append("PASS duration_null")
+        else:
+            checks.append(f"FAIL duration_null: expected None, got {duration}")
+            ok = False
+
+    if "focus" in expect:
+        if focus == expect["focus"]:
+            checks.append(f"PASS focus ({focus})")
+        else:
+            checks.append(f"FAIL focus: expected {expect['focus']}, got {focus}")
+            ok = False
+
+    return ok
+
+
 def run_case(case: dict[str, Any]) -> CaseResult:
     pipeline: Literal["parse", "chat"] = case["pipeline"]
     checks: list[str] = []
@@ -257,6 +300,7 @@ def run_case(case: dict[str, Any]) -> CaseResult:
         ok = _score_commitment_fields(
             checks, case["expect"], text, due_at, tz, commitment.reminder_lead_minutes
         )
+        ok = _score_block_fields(checks, case["expect"], commitment) and ok
         if "reminder_phrase_judge" in case["expect"]:
             passed, reason = judge_reminder_phrase(
                 case["expect"]["reminder_phrase_judge"], case["message"], commitment.reminder_phrase
@@ -283,6 +327,7 @@ def run_case(case: dict[str, Any]) -> CaseResult:
         text = commitment.text if commitment else None
         due_at = commitment.due_at if commitment else None
         ok = _score_commitment_fields(checks, expect, text, due_at, tz) and ok
+        ok = _score_block_fields(checks, expect, commitment) and ok
 
         if "recurrence" in expect:
             got = commitment.recurrence.value if commitment else None

@@ -146,9 +146,7 @@ class GoogleCalendarProvider(CalendarProvider):
         """Fetch a single day's events."""
         return self.list_events_for_range(target_date, target_date)
 
-    def list_events_for_range(
-        self, start_date: date, end_date: date
-    ) -> list[CalendarEvent]:
+    def list_events_for_range(self, start_date: date, end_date: date) -> list[CalendarEvent]:
         """
         Fetch all events in [start_date, end_date] inclusive.
 
@@ -166,12 +164,8 @@ class GoogleCalendarProvider(CalendarProvider):
             return []
 
         # Inclusive range — start at 00:00 of start_date, end at 23:59:59 of end_date.
-        time_min = datetime.combine(
-            start_date, datetime.min.time(), tzinfo=UTC
-        ).isoformat()
-        time_max = datetime.combine(
-            end_date, datetime.max.time(), tzinfo=UTC
-        ).isoformat()
+        time_min = datetime.combine(start_date, datetime.min.time(), tzinfo=UTC).isoformat()
+        time_max = datetime.combine(end_date, datetime.max.time(), tzinfo=UTC).isoformat()
 
         try:
             response = (
@@ -209,9 +203,7 @@ class GoogleCalendarProvider(CalendarProvider):
         if self._creds is not None:
             creds = self._creds
         else:
-            creds = Credentials.from_authorized_user_file(
-                str(self._token_path), SCOPES
-            )
+            creds = Credentials.from_authorized_user_file(str(self._token_path), SCOPES)
 
         # Refresh expired credentials. If there's no refresh token, this
         # raises and we fall through to the empty-list path upstream.
@@ -237,9 +229,7 @@ class GoogleCalendarProvider(CalendarProvider):
 
         if "dateTime" in start_field:
             start_at = datetime.fromisoformat(start_field["dateTime"])
-            end_at = datetime.fromisoformat(
-                end_field.get("dateTime", start_field["dateTime"])
-            )
+            end_at = datetime.fromisoformat(end_field.get("dateTime", start_field["dateTime"]))
             all_day = False
         else:
             # All-day event: "YYYY-MM-DD" → midnight UTC start, end at 23:59:59 UTC

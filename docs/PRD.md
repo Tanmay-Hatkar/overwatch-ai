@@ -1,4 +1,4 @@
-# Product Requirements Document — Overwatch
+# Product Requirements Document — Hyperfocus
 
 **Status:** Draft (active development)
 **Last updated:** 2026-10-13 (weekly rate goals — see ADR-0026)
@@ -87,8 +87,9 @@ and wrong tone for someone already struggling).
 
 - Not a calendar — Google Calendar exists, we read from it (see ADR-0022:
   the UI briefly grew a full calendar grid on the home screen; it was
-  removed to keep this line true. Calendar is background context for the
-  morning briefing, not a screen.)
+  removed to keep this line true). Today's events appear read-only on the
+  Today timeline as context for planning the day (ADR-0031) — never a
+  calendar grid, never edited here.
 - Not a to-do app — those exist too
 - Not Motion / Reclaim — built for executives at peak productivity, wrong audience
 - Not Habitica — streaks are tyranny
@@ -118,11 +119,27 @@ where it's deliberately headed next, not the original MVP guess.
   exist in the codebase (ADR-0013) but are not exposed as a public product
   yet — see "Deferred," below.
 - Local + cloud LLM via fallback chain (OpenAI → Groq → Ollama)
-- Conversational input: text and voice, both first-class. **Gap as of
-  2026-10-09:** voice (STT/TTS) shipped in the web/Capacitor client and
-  was removed with it (ADR-0024); `mobile/` is text-only until voice is
-  rebuilt there.
+- Conversational input: text and voice, both first-class. Voice in the
+  app's Chat uses the phone's own speech services (ADR-0039; Android's may
+  send audio to Google, nothing goes to the Hyperfocus backend): speak a
+  message, hear the reply read aloud, and keep talking hands-free.
 - Commitment capture + surgical, exactly-timed follow-up
+- A "Today" home screen for planning the day (ADR-0028): a Now/Next card,
+  today's timeline of timed blocks (ADR-0027), and the untimed todos
+- Google Calendar connect from the app (Settings), with today's events
+  shown read-only on the Today timeline next to the user's blocks, so the
+  day is planned around fixed meetings (ADR-0031)
+- AI day planner in chat (ADR-0040, ADR-0042): "plan my day", "plan my
+  tomorrow", "plan Saturday" or a brain-dump of a day's tasks gets a
+  proposed time-blocked plan for that day around the calendar, existing
+  blocks and times the user says they're taken (a shift), adjusted by
+  talking, saved as commitments only on "Lock it in". After 8pm, "plan my
+  day" means tomorrow. One day at a time; nothing is written to Google
+  Calendar
+- Commitment kinds (ADR-0041): chat, the planner and the edit sheet mark
+  each item as a todo, meeting, event, reminder, focus block or routine,
+  with sensible defaults (a meeting's length, a focus block's guard) and a
+  small icon on Today
 - Morning brief, evening reflection — the daily bookending ritual
 - Rate-goal tracking with agency-preserving renegotiation — shipped as
   weekly goals (ADR-0026): chat or one-tap +1 logging, Monday reset, and a
@@ -130,21 +147,30 @@ where it's deliberately headed next, not the original MVP guess.
 - Stale-plan detection (one-time, conversational, ADR-0017)
 - Reminder escalation for ignored reminders (ring alarm, ADR-0019)
 - Home-screen widget (ADR-0020)
+- **Usage-aware, plan-aware distraction intervention — in progress.**
+  Nudge in the moment when a distracting app or site is opened during a
+  guarded block, rather than only on a clock/staleness trigger. Built so
+  far: timed blocks with a focus flag (ADR-0027) and the focus rules API —
+  distraction targets, today's guarded blocks, outcome-only events — with
+  detection on the device and only outcomes synced (ADR-0029). Not built
+  yet: client-side detection on Android and in the browser.
 
 ### Out of scope for v1
 
-- **Calendar as a visible screen.** Google Calendar is read-only
-  background context for the morning briefing only — never a UI surface
-  again (ADR-0022).
+- **Calendar as a visible screen.** No calendar grid or week view
+  (ADR-0022). Google Calendar is read-only context: today's events on the
+  Today timeline (ADR-0031) and the morning briefing.
 - **List-management ceremony:** groups/sections, manual reschedule-from-list.
   Cut as friction that doesn't serve the core loop (ADR-0023).
 - **Completion stats / streaks.** Built, then deliberately removed — direct
   contradiction of principle #3 ("no streak tyranny," §5) if ever shipped
   (ADR-0023).
-- Multiple calendar providers (Outlook, Apple) — moot while calendar has no UI
-- Desktop or web as a target at all (web client removed, ADR-0024; a
-  browser extension is the likely shape if laptop-side drift is ever
-  addressed)
+- Multiple calendar providers (Outlook, Apple) — one read-only Google calendar is enough for planning today
+- A full desktop app or web client (web client removed, ADR-0024; the
+  browser build is only a read-only sample-data preview, ADR-0030). The
+  one laptop-side exception is a Chrome/Edge browser extension for
+  distraction guarding, which is in scope and in progress (see the
+  distraction-intervention item above, ADR-0029)
 - Production hosting for users other than the author
 
 ### Deferred (built or partially built, intentionally not turned on)
@@ -154,12 +180,6 @@ where it's deliberately headed next, not the original MVP guess.
   distinct project — LLM cost-per-user, Google OAuth verification for a
   public app, app-store distribution — not a flag flip. Revisit once the
   solo core loop is proven.
-- **Usage-aware proactive intervention** (detecting a distracting app in
-  the foreground and nudging in the moment, rather than only on a
-  clock/staleness trigger). The original motivating idea behind this whole
-  refocus — genuinely compelling, genuinely heavier (Android
-  `UsageStatsManager` / iOS Screen Time entitlements). Shelved, not
-  rejected.
 
 ### Maybe later
 

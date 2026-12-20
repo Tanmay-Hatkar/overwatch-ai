@@ -6,13 +6,13 @@ check-in state) is deterministic, and so week boundaries can be crossed on
 purpose.
 """
 
-import sqlite3
 from datetime import UTC, date, datetime
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 import pytest
 
+from app.database import Connection
 from app.models.goal import GoalCreate, GoalStatus, GoalUpdate
 from app.models.user import UserResponse
 from app.repositories.goal_repository import GoalRepository
@@ -39,7 +39,7 @@ def clock() -> type[FakeClock]:
 
 
 @pytest.fixture
-def goals(db_connection: sqlite3.Connection, clock: type[FakeClock]) -> GoalService:
+def goals(db_connection: Connection, clock: type[FakeClock]) -> GoalService:
     return GoalService(GoalRepository(db_connection), clock=clock)
 
 

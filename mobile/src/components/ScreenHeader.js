@@ -1,54 +1,61 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Ionicons } from '@react-native-vector-icons/ionicons'
-import { color, font, spacing } from '../theme'
+import AccountAvatar from './AccountAvatar'
+import { contentMaxWidth, makeStyles, spacing, type } from '../theme'
 
 /**
- * Shared top bar for pushed screens (Chat, Briefing, Reflection): a back
- * chevron, a centred title, and an optional leading icon. One copy instead
- * of three hand-rolled `‹` glyph headers.
+ * The header at the top of every tab (ADR-0033), one style everywhere:
+ * the account avatar on the left, an optional small eyebrow line (usually
+ * the date) over a bold title, and optional actions on the right. It sits
+ * on a surface bar with a soft shadow (a hairline in dark mode).
  *
- * Props:
- *   title    — screen title
- *   icon     — optional Ionicons name shown before the title
- *   onBack   — back handler (usually navigation.goBack)
+ * Args (props):
+ *   title: the screen title.
+ *   eyebrow: optional small uppercase line above the title.
+ *   right: optional node (icon buttons) at the right.
+ *
+ * Returns:
+ *   The header view; the title carries role "header".
  */
-export default function ScreenHeader({ title, icon, onBack }) {
+export default function ScreenHeader({ title, eyebrow, right }) {
+  const styles = useStyles()
   const insets = useSafeAreaInsets()
   return (
-    <View style={[styles.header, { paddingTop: insets.top + spacing.md }]}>
-      <Pressable
-        onPress={onBack}
-        hitSlop={12}
-        style={({ pressed }) => [styles.side, pressed && styles.pressed]}
-        accessibilityRole="button"
-        accessibilityLabel="Back"
-      >
-        <Ionicons name="chevron-back" size={24} color={color.textPrimary} />
-      </Pressable>
-      <View style={styles.titleRow}>
-        {!!icon && <Ionicons name={icon} size={17} color={color.accent} />}
-        <Text style={styles.title} accessibilityRole="header">
-          {title}
-        </Text>
+    <View style={[styles.outer, { paddingTop: insets.top + spacing.sm }]}>
+      <View style={styles.header}>
+        <AccountAvatar />
+        <View style={styles.textCol}>
+          {!!eyebrow && <Text style={styles.eyebrow}>{eyebrow}</Text>}
+          <Text style={styles.title} accessibilityRole="header" numberOfLines={2}>
+            {title}
+          </Text>
+        </View>
+        {!!right && <View style={styles.right}>{right}</View>}
       </View>
-      <View style={styles.side} />
     </View>
   )
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(({ color, scheme }) => ({
+  outer: {
+    paddingHorizontal: spacing.xl,
+    paddingBottom: spacing.sm + 2,
+    backgroundColor: color.surface,
+    zIndex: 1,
+    ...(scheme === 'dark'
+      ? { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.border }
+      : { boxShadow: '0px 1px 3px rgba(17, 17, 17, 0.06)' }),
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: color.border,
+    gap: spacing.md,
+    width: '100%',
+    maxWidth: contentMaxWidth - spacing.lg * 2,
+    alignSelf: 'center',
   },
-  side: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
-  pressed: { opacity: 0.6 },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm - 2 },
-  title: { color: color.textPrimary, fontSize: font.xl, fontWeight: '700' },
-})
+  textCol: { flex: 1 },
+  eyebrow: { ...type.eyebrow, color: color.textMuted },
+  title: { ...type.largeTitle, fontSize: 24, lineHeight: 30, color: color.textPrimary },
+  right: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+}))

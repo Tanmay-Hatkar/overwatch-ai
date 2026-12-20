@@ -30,7 +30,7 @@ class RingAlarmReceiver : BroadcastReceiver() {
         val id = intent.getIntExtra(RingConstants.EXTRA_ID, -1)
         if (id == -1) return
         val commitmentId = intent.getStringExtra(RingConstants.EXTRA_COMMITMENT_ID) ?: ""
-        val title = intent.getStringExtra(RingConstants.EXTRA_TITLE) ?: "Overwatch"
+        val title = intent.getStringExtra(RingConstants.EXTRA_TITLE) ?: "Hyperfocus"
         val body = intent.getStringExtra(RingConstants.EXTRA_BODY) ?: ""
 
         ensureChannel(context)

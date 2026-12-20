@@ -12,9 +12,14 @@ everything goes through call_llm(). Adding a new provider means:
 No other code changes.
 
 This is the Strategy + Chain of Responsibility patterns in practice.
+
+Groq calls wait out HTTP 429 rate limits (honoring retry-after or
+x-ratelimit-reset-tokens, within a per-call budget) before falling through.
 """
 
 import logging
+import re
+import time
 
 import requests
 
@@ -22,15 +27,112 @@ from app.config import settings
 
 logger = logging.getLogger(__name__)
 
+_HTTP_TOO_MANY_REQUESTS = 429
+# One "<number><unit>" part of a Go-style duration such as "2m59.56s" or "120ms".
+_DURATION_PART = re.compile(r"(\d+(?:\.\d+)?)(ms|h|m|s)")
+_DURATION_UNIT_SECONDS = {"h": 3600.0, "m": 60.0, "s": 1.0, "ms": 0.001}
+
+
+# ---------------------------------------------------------------------------
+# Rate-limit (HTTP 429) handling
+# ---------------------------------------------------------------------------
+
+
+def _parse_duration(value: str) -> float | None:
+    """
+    Parse a provider reset time into seconds.
+
+    Args:
+        value: Plain seconds ("7", "0.5") or a Go-style duration ("2m59.56s",
+            "120ms"), as sent in retry-after and x-ratelimit-reset-* headers.
+
+    Returns:
+        The duration in seconds, or None if the value can't be read.
+    """
+    value = value.strip()
+    try:
+        return max(float(value), 0.0)
+    except ValueError:
+        pass
+    parts = _DURATION_PART.findall(value)
+    if not parts or "".join(n + u for n, u in parts) != value:
+        return None
+    return sum(float(n) * _DURATION_UNIT_SECONDS[u] for n, u in parts)
+
+
+def _rate_limit_wait(response: requests.Response) -> float:
+    """
+    How long a 429 response asks the caller to wait before retrying.
+
+    Prefers retry-after, then x-ratelimit-reset-tokens (Groq's per-minute
+    token budget, usually the limit hit), then a configured default.
+
+    Args:
+        response: The 429 response.
+
+    Returns:
+        Seconds to wait.
+    """
+    for header in ("retry-after", "x-ratelimit-reset-tokens"):
+        raw = response.headers.get(header)
+        if raw:
+            seconds = _parse_duration(raw)
+            if seconds is not None:
+                return seconds
+    return settings.llm_rate_limit_default_wait_seconds
+
+
+def _post_with_rate_limit_retry(provider: str, url: str, **kwargs: object) -> requests.Response:
+    """
+    POST, waiting out HTTP 429s as long as the provider asks.
+
+    Retries at most settings.llm_rate_limit_max_retries times, and gives up
+    early when the next wait would push this call's total waiting past
+    settings.llm_rate_limit_max_wait_seconds. A 429 that is given up on is
+    returned like any other response, so raise_for_status() fails it and
+    call_llm() moves on to the next provider.
+
+    Args:
+        provider: Provider name, for logs.
+        url: Endpoint to POST to.
+        **kwargs: Passed to requests.post.
+
+    Returns:
+        The last response received.
+
+    Raises:
+        requests.RequestException: If the request itself fails.
+    """
+    waited = 0.0
+    for attempt in range(settings.llm_rate_limit_max_retries + 1):
+        response = requests.post(url, **kwargs)
+        if response.status_code != _HTTP_TOO_MANY_REQUESTS:
+            return response
+        wait = _rate_limit_wait(response)
+        if attempt == settings.llm_rate_limit_max_retries:
+            logger.warning(f"LLM provider {provider} still rate limited after {attempt} retries")
+            break
+        if waited + wait > settings.llm_rate_limit_max_wait_seconds:
+            logger.warning(
+                f"LLM provider {provider} rate limited; reset in {wait:.2f}s would exceed "
+                f"the {settings.llm_rate_limit_max_wait_seconds:.0f}s wait budget, giving up"
+            )
+            break
+        logger.info(f"LLM provider {provider} rate limited (429); waiting {wait:.2f}s to retry")
+        time.sleep(wait)
+        waited += wait
+    return response
+
 
 # ---------------------------------------------------------------------------
 # Provider implementations
-# Each takes (system_prompt, user_prompt, temperature) and returns the reply.
+# Each takes (system_prompt, user_prompt, temperature, max_tokens) and
+# returns the reply.
 # Each raises on failure (HTTP error, timeout, malformed response).
 # ---------------------------------------------------------------------------
 
 
-def _call_openai(system_prompt: str, user_prompt: str, temperature: float) -> str:
+def _call_openai(system_prompt: str, user_prompt: str, temperature: float, max_tokens: int) -> str:
     """Call OpenAI chat completions API."""
     response = requests.post(
         "https://api.openai.com/v1/chat/completions",
@@ -45,7 +147,7 @@ def _call_openai(system_prompt: str, user_prompt: str, temperature: float) -> st
                 {"role": "user", "content": user_prompt},
             ],
             "temperature": temperature,
-            "max_tokens": settings.llm_max_tokens,
+            "max_tokens": max_tokens,
         },
         timeout=30,
     )
@@ -59,7 +161,9 @@ def _is_groq_reasoning_model(model: str) -> bool:
     return any(model.startswith(p) for p in prefixes)
 
 
-def _groq_body(system_prompt: str, user_prompt: str, temperature: float) -> dict:
+def _groq_body(
+    system_prompt: str, user_prompt: str, temperature: float, max_tokens: int | None = None
+) -> dict:
     """
     Build the Groq request body.
 
@@ -75,29 +179,30 @@ def _groq_body(system_prompt: str, user_prompt: str, temperature: float) -> dict
             {"role": "user", "content": user_prompt},
         ],
         "temperature": temperature,
-        "max_tokens": settings.llm_max_tokens,
+        "max_tokens": max_tokens or settings.llm_max_tokens,
     }
     if settings.groq_reasoning_effort and _is_groq_reasoning_model(settings.groq_model):
         body["reasoning_effort"] = settings.groq_reasoning_effort
     return body
 
 
-def _call_groq(system_prompt: str, user_prompt: str, temperature: float) -> str:
+def _call_groq(system_prompt: str, user_prompt: str, temperature: float, max_tokens: int) -> str:
     """Call Groq API. Same request/response shape as OpenAI."""
-    response = requests.post(
+    response = _post_with_rate_limit_retry(
+        "Groq",
         "https://api.groq.com/openai/v1/chat/completions",
         headers={
             "Authorization": f"Bearer {settings.groq_api_key}",
             "Content-Type": "application/json",
         },
-        json=_groq_body(system_prompt, user_prompt, temperature),
+        json=_groq_body(system_prompt, user_prompt, temperature, max_tokens),
         timeout=30,
     )
     response.raise_for_status()
     return response.json()["choices"][0]["message"]["content"].strip()
 
 
-def _call_ollama(system_prompt: str, user_prompt: str, temperature: float) -> str:
+def _call_ollama(system_prompt: str, user_prompt: str, temperature: float, max_tokens: int) -> str:
     """Call local Ollama instance. Different response shape than OpenAI."""
     response = requests.post(
         f"{settings.ollama_base_url}/api/chat",
@@ -110,7 +215,7 @@ def _call_ollama(system_prompt: str, user_prompt: str, temperature: float) -> st
             "stream": False,
             "options": {
                 "temperature": temperature,
-                "num_predict": settings.llm_max_tokens,
+                "num_predict": max_tokens,
             },
         },
         timeout=60,  # Ollama is slower than cloud providers
@@ -139,6 +244,7 @@ def call_llm(
     system_prompt: str,
     user_prompt: str,
     temperature: float | None = None,
+    max_tokens: int | None = None,
 ) -> str | None:
     """
     Call an LLM via the provider fallback chain.
@@ -153,6 +259,8 @@ def call_llm(
         temperature: Sampling temperature. Pass 0.0 for deterministic
             structured output (JSON parsing, classification). Defaults to
             settings.llm_temperature (0.7) for creative tasks.
+        max_tokens: Output token budget. Defaults to settings.llm_max_tokens;
+            pass more for long structured output (a whole day plan).
 
     Returns:
         The first successful, non-empty LLM reply (stripped), or None if
@@ -160,13 +268,15 @@ def call_llm(
     """
     if temperature is None:
         temperature = settings.llm_temperature
+    if max_tokens is None:
+        max_tokens = settings.llm_max_tokens
 
     for provider in _PROVIDERS:
         if not provider["enabled"]():
             logger.debug(f"LLM provider {provider['name']} skipped (not configured)")
             continue
         try:
-            reply = provider["fn"](system_prompt, user_prompt, temperature)
+            reply = provider["fn"](system_prompt, user_prompt, temperature, max_tokens)
             if not reply:
                 # e.g. a reasoning model that ran out of tokens before
                 # answering. An empty string isn't an answer; try the next.

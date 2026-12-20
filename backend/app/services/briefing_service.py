@@ -159,8 +159,12 @@ class BriefingService:
 
         logger.info(
             "Generated briefing for user %s on %s: %d today, %d overdue, %d floating, %d chars",
-            user_id, today, len(today_commitments), len(overdue_commitments),
-            len(floating_commitments), len(raw),
+            user_id,
+            today,
+            len(today_commitments),
+            len(overdue_commitments),
+            len(floating_commitments),
+            len(raw),
         )
 
         return fresh

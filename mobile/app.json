@@ -1,18 +1,18 @@
 {
   "expo": {
-    "name": "Overwatch",
-    "slug": "overwatch",
-    "scheme": "overwatch",
+    "name": "Hyperfocus",
+    "slug": "hyperfocus",
+    "scheme": "hyperfocus",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.tanmayhatkar.overwatch"
+      "bundleIdentifier": "com.tanmayhatkar.hyperfocus"
     },
     "android": {
-      "package": "com.tanmayhatkar.overwatch",
+      "package": "com.tanmayhatkar.hyperfocus",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -23,7 +23,8 @@
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.SCHEDULE_EXACT_ALARM",
         "android.permission.USE_EXACT_ALARM",
-        "android.permission.RECEIVE_BOOT_COMPLETED"
+        "android.permission.RECEIVE_BOOT_COMPLETED",
+        "android.permission.RECORD_AUDIO"
       ]
     },
     "web": {
@@ -43,7 +44,15 @@
           "color": "#f97316"
         }
       ],
-      "@react-native-vector-icons/ionicons"
+      "@react-native-vector-icons/ionicons",
+      "expo-font",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Hyperfocus listens only while the mic button is on, to turn what you say into a chat message.",
+          "speechRecognitionPermission": "Hyperfocus turns what you say into a chat message using your phone's speech recognition."
+        }
+      ]
     ]
   }
 }

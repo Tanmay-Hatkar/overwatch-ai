@@ -1,31 +1,38 @@
 """
 test_commitment_repository.py — Unit tests for CommitmentRepository.
 
-Real in-memory SQLite (via the `repo` fixture). Every method is scoped by
+Real Postgres test database (via the `repo` fixture). Every method is scoped by
 user_id (slice 12); a module-level UID stands in for the owner. commitments
 has no FK on user_id, so a bare UUID works without creating a user row.
 """
 
-import sqlite3
 import time
 from datetime import UTC, date, datetime, timedelta
 from uuid import uuid4
 
+import pytest
+
+from app.database import Connection
 from app.models.commitment import CommitmentStatus
 from app.repositories.commitment_repository import CommitmentRepository
+from tests import pg
 
 UID = uuid4()  # the owner for these tests
 
 
-def _backdate_updated_at(
-    db_connection: sqlite3.Connection, commitment_id, hours_ago: int
-) -> None:
+@pytest.fixture(autouse=True)
+def _uid_user(db_connection: Connection) -> None:
+    """UID owns this module's rows; the schema requires that user to exist."""
+    pg.insert_user(db_connection, UID)
+
+
+def _backdate_updated_at(db_connection: Connection, commitment_id, hours_ago: int) -> None:
     """Test helper: rewrite a commitment's updated_at into the past, so it
     reads as dormant without waiting for real time to pass."""
-    backdated = (datetime.now(UTC) - timedelta(hours=hours_ago)).isoformat()
+    backdated = datetime.now(UTC) - timedelta(hours=hours_ago)
     db_connection.execute(
-        "UPDATE commitments SET updated_at = ? WHERE id = ?",
-        (backdated, str(commitment_id)),
+        "UPDATE commitments SET updated_at = %s WHERE id = %s",
+        (backdated, commitment_id),
     )
     db_connection.commit()
 
@@ -220,7 +227,7 @@ def test_delete_returns_false_for_missing_id(repo: CommitmentRepository) -> None
 
 
 def test_list_stale_candidates_returns_dormant_open_items(
-    repo: CommitmentRepository, db_connection: sqlite3.Connection
+    repo: CommitmentRepository, db_connection: Connection
 ) -> None:
     """A dormant open commitment (touched before the cutoff, no due date) qualifies."""
     c = repo.create(UID, text="Dormant", due_at=None)
@@ -244,7 +251,7 @@ def test_list_stale_candidates_excludes_recently_touched(repo: CommitmentReposit
 
 
 def test_list_stale_candidates_excludes_future_due_items(
-    repo: CommitmentRepository, db_connection: sqlite3.Connection
+    repo: CommitmentRepository, db_connection: Connection
 ) -> None:
     """A dormant commitment due in the future doesn't qualify yet — its moment hasn't arrived."""
     future = datetime.now(UTC) + timedelta(days=3)
@@ -258,7 +265,7 @@ def test_list_stale_candidates_excludes_future_due_items(
 
 
 def test_list_stale_candidates_includes_overdue_items(
-    repo: CommitmentRepository, db_connection: sqlite3.Connection
+    repo: CommitmentRepository, db_connection: Connection
 ) -> None:
     """A dormant commitment due in the past qualifies (its moment has come and gone)."""
     past = datetime.now(UTC) - timedelta(days=1)
@@ -273,7 +280,7 @@ def test_list_stale_candidates_includes_overdue_items(
 
 
 def test_list_stale_candidates_excludes_already_sent(
-    repo: CommitmentRepository, db_connection: sqlite3.Connection
+    repo: CommitmentRepository, db_connection: Connection
 ) -> None:
     """A commitment already asked about (stale_check_sent_at set) is not a candidate again."""
     c = repo.create(UID, text="Already asked", due_at=None)
@@ -287,7 +294,7 @@ def test_list_stale_candidates_excludes_already_sent(
 
 
 def test_list_stale_candidates_excludes_non_open(
-    repo: CommitmentRepository, db_connection: sqlite3.Connection
+    repo: CommitmentRepository, db_connection: Connection
 ) -> None:
     """A done commitment is never a stale candidate even if dormant."""
     c = repo.create(UID, text="Done thing", due_at=None)
@@ -301,10 +308,10 @@ def test_list_stale_candidates_excludes_non_open(
 
 
 def test_list_stale_candidates_scoped_to_owner(
-    repo: CommitmentRepository, db_connection: sqlite3.Connection
+    repo: CommitmentRepository, db_connection: Connection
 ) -> None:
     """A different user's dormant commitment never shows up in this user's candidates."""
-    c = repo.create(uuid4(), text="Someone else's plan", due_at=None)
+    c = repo.create(pg.insert_user(db_connection), text="Someone else's plan", due_at=None)
     _backdate_updated_at(db_connection, c.id, hours_ago=5)
 
     updated_before = datetime.now(UTC) - timedelta(hours=4)
@@ -312,14 +319,14 @@ def test_list_stale_candidates_scoped_to_owner(
 
 
 def test_mark_stale_check_sent_sets_timestamp(
-    repo: CommitmentRepository, db_connection: sqlite3.Connection
+    repo: CommitmentRepository, db_connection: Connection
 ) -> None:
     """mark_stale_check_sent() records a non-null timestamp on the row."""
     c = repo.create(UID, text="A", due_at=None)
     repo.mark_stale_check_sent(UID, c.id)
 
     row = db_connection.execute(
-        "SELECT stale_check_sent_at FROM commitments WHERE id = ?", (str(c.id),)
+        "SELECT stale_check_sent_at FROM commitments WHERE id = %s", (c.id,)
     ).fetchone()
     assert row["stale_check_sent_at"] is not None
 
@@ -364,7 +371,7 @@ def test_list_pending_stale_checks_excludes_never_sent(repo: CommitmentRepositor
 
 
 def test_clear_stale_check_resets_both_timestamps(
-    repo: CommitmentRepository, db_connection: sqlite3.Connection
+    repo: CommitmentRepository, db_connection: Connection
 ) -> None:
     """clear_stale_check() resets sent + acknowledged back to NULL (used on
     recurring roll-forward — a new occurrence starts with a clean slate)."""
@@ -375,8 +382,77 @@ def test_clear_stale_check_resets_both_timestamps(
     repo.clear_stale_check(UID, c.id)
 
     row = db_connection.execute(
-        "SELECT stale_check_sent_at, stale_check_acknowledged_at FROM commitments WHERE id = ?",
-        (str(c.id),),
+        "SELECT stale_check_sent_at, stale_check_acknowledged_at FROM commitments WHERE id = %s",
+        (c.id,),
     ).fetchone()
     assert row["stale_check_sent_at"] is None
     assert row["stale_check_acknowledged_at"] is None
+
+
+# ---------------------------------------------------------------------------
+# Timed blocks (ADR-0027): duration_minutes + focus
+# ---------------------------------------------------------------------------
+
+
+def test_create_defaults_to_no_duration_and_unguarded(repo: CommitmentRepository) -> None:
+    """Without block fields a commitment has no length and isn't guarded."""
+    commitment = repo.create(UID, text="Call mom", due_at=None)
+
+    assert commitment.duration_minutes is None
+    assert commitment.focus is False
+
+
+def test_create_persists_duration_and_focus(repo: CommitmentRepository) -> None:
+    """A timed, guarded block round-trips through the database."""
+    due = datetime.now(UTC) + timedelta(hours=2)
+    created = repo.create(UID, text="Interview prep", due_at=due, duration_minutes=90, focus=True)
+
+    fetched = repo.get(UID, created.id)
+    assert fetched is not None
+    assert fetched.duration_minutes == 90
+    assert fetched.focus is True
+
+
+def test_update_changes_duration_and_focus(repo: CommitmentRepository) -> None:
+    """update() sets new block fields and leaves them alone when omitted."""
+    created = repo.create(UID, text="Write", due_at=None, duration_minutes=30)
+
+    updated = repo.update(UID, created.id, duration_minutes=120, focus=True)
+    assert updated is not None
+    assert updated.duration_minutes == 120
+    assert updated.focus is True
+
+    untouched = repo.update(UID, created.id, text="Write chapter 2")
+    assert untouched is not None
+    assert untouched.duration_minutes == 120
+    assert untouched.focus is True
+
+
+def test_update_can_turn_focus_off(repo: CommitmentRepository) -> None:
+    """focus=False is a real change, not "leave unchanged"."""
+    created = repo.create(UID, text="Deep work", due_at=None, focus=True)
+
+    updated = repo.update(UID, created.id, focus=False)
+
+    assert updated is not None
+    assert updated.focus is False
+
+
+def test_set_duration_minutes_clears_the_length(repo: CommitmentRepository) -> None:
+    """set_duration_minutes(None) removes the length entirely."""
+    created = repo.create(UID, text="Prep", due_at=None, duration_minutes=45)
+
+    cleared = repo.set_duration_minutes(UID, created.id, None)
+
+    assert cleared is not None
+    assert cleared.duration_minutes is None
+
+
+def test_set_duration_minutes_is_scoped_to_owner(repo: CommitmentRepository) -> None:
+    """Another user's commitment can't be changed (returns None, row untouched)."""
+    created = repo.create(UID, text="Prep", due_at=None, duration_minutes=45)
+
+    assert repo.set_duration_minutes(uuid4(), created.id, None) is None
+    fetched = repo.get(UID, created.id)
+    assert fetched is not None
+    assert fetched.duration_minutes == 45

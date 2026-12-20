@@ -8,6 +8,7 @@ at the service boundary (google_oauth_service.exchange_code_for_user).
 from unittest.mock import patch
 
 import pytest
+
 from app.models.user import GoogleUserInfo
 from app.services.jwt_service import issue_session_token, verify_session_token
 
@@ -42,20 +43,14 @@ def test_google_login_redirects_to_google(client) -> None:
     """GET /auth/google/login returns a 302 to accounts.google.com."""
     response = client.get("/auth/google/login", follow_redirects=False)
     assert response.status_code == 302
-    assert response.headers["location"].startswith(
-        "https://accounts.google.com/o/oauth2/v2/auth"
-    )
+    assert response.headers["location"].startswith("https://accounts.google.com/o/oauth2/v2/auth")
     # And sets the state cookie
     assert "ow_oauth_state" in response.cookies
 
 
-def test_google_login_503_when_not_configured(
-    client, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_google_login_503_when_not_configured(client, monkeypatch: pytest.MonkeyPatch) -> None:
     """503 if OAuth client credentials are missing."""
-    monkeypatch.setattr(
-        "app.services.google_oauth_service.settings.google_client_id", ""
-    )
+    monkeypatch.setattr("app.services.google_oauth_service.settings.google_client_id", "")
     response = client.get("/auth/google/login", follow_redirects=False)
     assert response.status_code == 503
 
@@ -96,7 +91,7 @@ def test_callback_with_state_mismatch_redirects_with_error(client) -> None:
         follow_redirects=False,
     )
     assert response.status_code == 302
-    assert response.headers["location"] == "overwatch://auth?auth_error=state_mismatch"
+    assert response.headers["location"] == "hyperfocus://auth?auth_error=state_mismatch"
 
 
 def test_callback_with_user_denied_redirects_with_error(client) -> None:
@@ -111,10 +106,10 @@ def test_callback_with_user_denied_redirects_with_error(client) -> None:
 
 
 def _token_from_deep_link(location: str) -> str:
-    """Pull the token out of an overwatch://auth?token=<jwt> redirect."""
-    prefix = "overwatch://auth?token="
+    """Pull the token out of an hyperfocus://auth?token=<jwt> redirect."""
+    prefix = "hyperfocus://auth?token="
     assert location.startswith(prefix)
-    return location[len(prefix):]
+    return location[len(prefix) :]
 
 
 def test_callback_success_deep_links_token_and_creates_user(client) -> None:

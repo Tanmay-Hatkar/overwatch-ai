@@ -30,7 +30,5 @@ class EmptyCalendarProvider(CalendarProvider):
     def list_events_for_date(self, target_date: date) -> list[CalendarEvent]:
         return []
 
-    def list_events_for_range(
-        self, start_date: date, end_date: date
-    ) -> list[CalendarEvent]:
+    def list_events_for_range(self, start_date: date, end_date: date) -> list[CalendarEvent]:
         return []

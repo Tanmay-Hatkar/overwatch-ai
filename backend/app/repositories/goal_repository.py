@@ -14,31 +14,20 @@ Uses `from __future__ import annotations` because the class defines a
 
 from __future__ import annotations
 
-import sqlite3
 from datetime import UTC, date, datetime
 from uuid import UUID, uuid4
 
+from app.database import Connection
 from app.models.goal import GoalRecord, GoalStatus
-
-
-def _ts(dt: datetime) -> str:
-    """
-    Render a UTC-aware instant in one fixed-width format.
-
-    Log times are compared as strings in SQL, so every stored value and
-    every window bound must share a format. isoformat() alone drops the
-    microseconds when they're zero, which would make the strings uneven.
-    """
-    return dt.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f+00:00")
 
 
 class GoalRepository:
     """Data access for Goal records and progress logs (scoped by user_id)."""
 
-    def __init__(self, conn: sqlite3.Connection) -> None:
+    def __init__(self, conn: Connection) -> None:
         """
         Args:
-            conn: An open SQLite connection. Caller owns its lifecycle.
+            conn: An open database connection. Caller owns its lifecycle.
         """
         self._conn = conn
 
@@ -54,29 +43,31 @@ class GoalRepository:
         Returns:
             The created goal.
         """
-        new_id = str(uuid4())
-        now = datetime.now(UTC).isoformat()
+        new_id = uuid4()
+        now = datetime.now(UTC)
         self._conn.execute(
             """
             INSERT INTO goals (id, user_id, text, target_count, status, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
             """,
-            (new_id, str(user_id), text, target_count, GoalStatus.ACTIVE.value, now, now),
+            (new_id, user_id, text, target_count, GoalStatus.ACTIVE.value, now, now),
         )
         self._conn.commit()
-        created = self.get(user_id, UUID(new_id))
+        created = self.get(user_id, new_id)
         assert created is not None, "Just-inserted goal unexpectedly missing"
         return created
 
     def get(self, user_id: UUID, goal_id: UUID) -> GoalRecord | None:
         """Fetch one goal by id, or None if it doesn't exist for this user."""
         row = self._conn.execute(
-            "SELECT * FROM goals WHERE id = ? AND user_id = ?",
-            (str(goal_id), str(user_id)),
+            "SELECT * FROM goals WHERE id = %s AND user_id = %s",
+            (goal_id, user_id),
         ).fetchone()
         return self._row_to_record(row) if row is not None else None
 
-    def list(self, user_id: UUID, status: GoalStatus | None = GoalStatus.ACTIVE) -> list[GoalRecord]:
+    def list(
+        self, user_id: UUID, status: GoalStatus | None = GoalStatus.ACTIVE
+    ) -> list[GoalRecord]:
         """
         List a user's goals, oldest first (a stable order for the home screen).
 
@@ -86,13 +77,13 @@ class GoalRepository:
         """
         if status is None:
             rows = self._conn.execute(
-                "SELECT * FROM goals WHERE user_id = ? ORDER BY created_at ASC",
-                (str(user_id),),
+                "SELECT * FROM goals WHERE user_id = %s ORDER BY created_at ASC",
+                (user_id,),
             ).fetchall()
         else:
             rows = self._conn.execute(
-                "SELECT * FROM goals WHERE user_id = ? AND status = ? ORDER BY created_at ASC",
-                (str(user_id), status.value),
+                "SELECT * FROM goals WHERE user_id = %s AND status = %s ORDER BY created_at ASC",
+                (user_id, status.value),
             ).fetchall()
         return [self._row_to_record(r) for r in rows]
 
@@ -125,22 +116,15 @@ class GoalRepository:
         """Record the check-in answer for `week_start` (None clears it)."""
         updates = {
             "decision": decision,
-            "decision_week": week_start.isoformat() if decision is not None else None,
+            "decision_week": week_start if decision is not None else None,
         }
         return self._apply_updates(user_id, goal_id, updates)
 
     def delete(self, user_id: UUID, goal_id: UUID) -> bool:
         """Hard-delete a goal (its logs cascade). Returns True if a row went."""
-        # Logs are deleted explicitly too: ON DELETE CASCADE only fires when
-        # the connection has PRAGMA foreign_keys on, which test connections
-        # don't set.
-        self._conn.execute(
-            "DELETE FROM goal_logs WHERE goal_id = ? AND user_id = ?",
-            (str(goal_id), str(user_id)),
-        )
         cursor = self._conn.execute(
-            "DELETE FROM goals WHERE id = ? AND user_id = ?",
-            (str(goal_id), str(user_id)),
+            "DELETE FROM goals WHERE id = %s AND user_id = %s",
+            (goal_id, user_id),
         )
         self._conn.commit()
         return cursor.rowcount > 0
@@ -148,8 +132,8 @@ class GoalRepository:
     def add_log(self, user_id: UUID, goal_id: UUID, amount: int, logged_at: datetime) -> None:
         """Record `amount` units of progress at `logged_at` (UTC-aware)."""
         self._conn.execute(
-            "INSERT INTO goal_logs (id, goal_id, user_id, amount, logged_at) VALUES (?, ?, ?, ?, ?)",
-            (str(uuid4()), str(goal_id), str(user_id), amount, _ts(logged_at)),
+            "INSERT INTO goal_logs (id, goal_id, user_id, amount, logged_at) VALUES (%s, %s, %s, %s, %s)",
+            (uuid4(), goal_id, user_id, amount, logged_at),
         )
         self._touch(user_id, goal_id)
 
@@ -165,14 +149,14 @@ class GoalRepository:
         row = self._conn.execute(
             """
             SELECT id FROM goal_logs
-             WHERE goal_id = ? AND user_id = ? AND logged_at >= ? AND logged_at < ?
+             WHERE goal_id = %s AND user_id = %s AND logged_at >= %s AND logged_at < %s
              ORDER BY logged_at DESC LIMIT 1
             """,
-            (str(goal_id), str(user_id), _ts(since), _ts(until)),
+            (goal_id, user_id, since, until),
         ).fetchone()
         if row is None:
             return False
-        self._conn.execute("DELETE FROM goal_logs WHERE id = ?", (row["id"],))
+        self._conn.execute("DELETE FROM goal_logs WHERE id = %s", (row["id"],))
         self._touch(user_id, goal_id)
         return True
 
@@ -181,9 +165,9 @@ class GoalRepository:
         row = self._conn.execute(
             """
             SELECT COALESCE(SUM(amount), 0) AS total FROM goal_logs
-             WHERE goal_id = ? AND user_id = ? AND logged_at >= ? AND logged_at < ?
+             WHERE goal_id = %s AND user_id = %s AND logged_at >= %s AND logged_at < %s
             """,
-            (str(goal_id), str(user_id), _ts(since), _ts(until)),
+            (goal_id, user_id, since, until),
         ).fetchone()
         return int(row["total"])
 
@@ -200,11 +184,11 @@ class GoalRepository:
             return None
         if not updates:
             return existing
-        updates = {**updates, "updated_at": datetime.now(UTC).isoformat()}
-        set_clause = ", ".join(f"{key} = ?" for key in updates)
+        updates = {**updates, "updated_at": datetime.now(UTC)}
+        set_clause = ", ".join(f"{key} = %s" for key in updates)
         self._conn.execute(
-            f"UPDATE goals SET {set_clause} WHERE id = ? AND user_id = ?",
-            [*updates.values(), str(goal_id), str(user_id)],
+            f"UPDATE goals SET {set_clause} WHERE id = %s AND user_id = %s",
+            [*updates.values(), goal_id, user_id],
         )
         self._conn.commit()
         return self.get(user_id, goal_id)
@@ -212,21 +196,21 @@ class GoalRepository:
     def _touch(self, user_id: UUID, goal_id: UUID) -> None:
         """Bump updated_at (and commit) after a log change."""
         self._conn.execute(
-            "UPDATE goals SET updated_at = ? WHERE id = ? AND user_id = ?",
-            (datetime.now(UTC).isoformat(), str(goal_id), str(user_id)),
+            "UPDATE goals SET updated_at = %s WHERE id = %s AND user_id = %s",
+            (datetime.now(UTC), goal_id, user_id),
         )
         self._conn.commit()
 
     @staticmethod
-    def _row_to_record(row: sqlite3.Row) -> GoalRecord:
+    def _row_to_record(row: dict) -> GoalRecord:
         """Convert a goals row into a GoalRecord."""
         return GoalRecord(
-            id=UUID(row["id"]),
+            id=row["id"],
             text=row["text"],
             target_count=row["target_count"],
             status=GoalStatus(row["status"]),
             decision=row["decision"],
-            decision_week=date.fromisoformat(row["decision_week"]) if row["decision_week"] else None,
-            created_at=datetime.fromisoformat(row["created_at"]),
-            updated_at=datetime.fromisoformat(row["updated_at"]),
+            decision_week=row["decision_week"],
+            created_at=row["created_at"],
+            updated_at=row["updated_at"],
         )

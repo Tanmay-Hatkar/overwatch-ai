@@ -4,9 +4,10 @@ test_user_repository.py — Unit tests for UserRepository.
 Covers all five public methods + the row -> response mapping.
 """
 
-from datetime import UTC, datetime
+from datetime import datetime
 from uuid import uuid4
 
+import psycopg
 import pytest
 
 from app.repositories.user_repository import UserRepository
@@ -14,7 +15,7 @@ from app.repositories.user_repository import UserRepository
 
 @pytest.fixture
 def user_repo(db_connection) -> UserRepository:
-    """A UserRepository wired to the shared in-memory DB."""
+    """A UserRepository wired to the test database."""
     return UserRepository(db_connection)
 
 
@@ -76,9 +77,7 @@ def test_update_last_login_advances_timestamp(user_repo: UserRepository) -> None
 
 def test_update_profile_changes_name_and_picture(user_repo: UserRepository) -> None:
     """Name + picture can be refreshed from Google; email is not touched."""
-    user = user_repo.create(
-        "g3", "eve@example.com", "Eve Old", "https://example.com/old.png"
-    )
+    user = user_repo.create("g3", "eve@example.com", "Eve Old", "https://example.com/old.png")
     user_repo.update_profile(user.id, name="Eve New", picture="https://example.com/new.png")
 
     refreshed = user_repo.get_by_id(user.id)
@@ -100,17 +99,13 @@ def test_update_profile_handles_null_picture(user_repo: UserRepository) -> None:
 
 def test_email_is_unique(user_repo: UserRepository) -> None:
     """Two users cannot share an email (DB UNIQUE constraint)."""
-    import sqlite3
-
     user_repo.create("g5", "shared@example.com", "User One", None)
-    with pytest.raises(sqlite3.IntegrityError):
+    with pytest.raises(psycopg.errors.UniqueViolation):
         user_repo.create("g6", "shared@example.com", "User Two", None)
 
 
 def test_google_id_is_unique(user_repo: UserRepository) -> None:
     """Two users cannot share a Google sub (would mean re-creating)."""
-    import sqlite3
-
     user_repo.create("same-google-sub", "a@example.com", "A", None)
-    with pytest.raises(sqlite3.IntegrityError):
+    with pytest.raises(psycopg.errors.UniqueViolation):
         user_repo.create("same-google-sub", "b@example.com", "B", None)

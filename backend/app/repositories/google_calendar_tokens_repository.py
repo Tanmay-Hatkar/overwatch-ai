@@ -10,18 +10,19 @@ expiry.
 No business logic here — just reads, writes, and row⇄dict conversion.
 """
 
-import sqlite3
 from datetime import UTC, datetime
 from uuid import UUID
+
+from app.database import Connection
 
 
 class GoogleCalendarTokensRepository:
     """Data access for the google_calendar_tokens table."""
 
-    def __init__(self, conn: sqlite3.Connection) -> None:
+    def __init__(self, conn: Connection) -> None:
         """
         Args:
-            conn: An open SQLite connection. The repository does NOT manage
+            conn: An open database connection. The repository does NOT manage
                 the connection lifecycle (caller owns it).
         """
         self._conn = conn
@@ -38,8 +39,8 @@ class GoogleCalendarTokensRepository:
             user has not connected their calendar.
         """
         row = self._conn.execute(
-            "SELECT * FROM google_calendar_tokens WHERE user_id = ?",
-            (str(user_id),),
+            "SELECT * FROM google_calendar_tokens WHERE user_id = %s",
+            (user_id,),
         ).fetchone()
         return dict(row) if row is not None else None
 
@@ -73,7 +74,7 @@ class GoogleCalendarTokensRepository:
             scopes: Space-separated granted scopes.
             expiry: ISO 8601 expiry of the access token, or None.
         """
-        now = datetime.now(UTC).isoformat()
+        now = datetime.now(UTC)
         self._conn.execute(
             """
             INSERT INTO google_calendar_tokens (
@@ -81,7 +82,7 @@ class GoogleCalendarTokensRepository:
                 client_id, client_secret, scopes, expiry,
                 created_at, updated_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT(user_id) DO UPDATE SET
                 access_token  = excluded.access_token,
                 refresh_token = COALESCE(excluded.refresh_token, google_calendar_tokens.refresh_token),
@@ -93,7 +94,7 @@ class GoogleCalendarTokensRepository:
                 updated_at    = excluded.updated_at
             """,
             (
-                str(user_id),
+                user_id,
                 access_token,
                 refresh_token,
                 token_uri,
@@ -118,8 +119,8 @@ class GoogleCalendarTokensRepository:
             True if a row was deleted, False if there was nothing stored.
         """
         cursor = self._conn.execute(
-            "DELETE FROM google_calendar_tokens WHERE user_id = ?",
-            (str(user_id),),
+            "DELETE FROM google_calendar_tokens WHERE user_id = %s",
+            (user_id,),
         )
         self._conn.commit()
         return cursor.rowcount > 0

@@ -53,6 +53,29 @@ export function weekLabel(goals) {
 }
 
 /**
+ * The week across all goals, for the Goals hero card (ADR-0033): counts
+ * done toward each target, where extra logs past a target don't count
+ * toward the total (so one busy goal can't hide another), and how many
+ * goals reached their target.
+ *
+ * @param {Array} goals - GoalResponse[]
+ * @returns {{ done: number, target: number, fraction: number, met: number } | null}
+ *   null when there are no goals
+ */
+export function weekTotals(goals) {
+  if (!goals.length) return null
+  let done = 0
+  let target = 0
+  let met = 0
+  for (const g of goals) {
+    done += Math.min(g.done_this_week, g.target_count)
+    target += g.target_count
+    if (g.target_count > 0 && g.done_this_week >= g.target_count) met += 1
+  }
+  return { done, target, fraction: target > 0 ? done / target : 0, met }
+}
+
+/**
  * Apply a +amount optimistically, mirroring the server's state rules so
  * the card doesn't flicker while the request is in flight.
  */

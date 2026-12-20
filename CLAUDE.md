@@ -6,7 +6,7 @@ This file is auto-loaded by Claude Code on every chat. It defines the project co
 
 ## Project goal
 
-Overwatch is a conversational AI productivity assistant that captures the commitments users make in natural language and surgically reminds them at the time they said.
+Hyperfocus is a conversational AI productivity assistant that captures the commitments users make in natural language and surgically reminds them at the time they said.
 
 The core problem it solves is **re-engagement** — plans dying from neglect, not from being unmade.
 
@@ -104,9 +104,9 @@ Full details in [`CONTRIBUTING.md`](CONTRIBUTING.md).
 - **Language:** Python 3.12 (backend), JavaScript + Kotlin native modules (mobile)
 - **Backend:** FastAPI + uvicorn
 - **Client:** React Native + Expo (`mobile/`) — the only client (ADR-0024)
-- **Database:** SQLite (Railway volume in production, local file in dev)
+- **Database:** Postgres — Supabase in production, any local Postgres in dev and tests (ADR-0038)
 - **LLM providers:** OpenAI (primary), Groq (fallback), Ollama (local fallback)
-- **External APIs:** Google Calendar (read-only, dormant)
+- **External APIs:** Google Calendar (read-only, connected from the app; ADR-0031)
 - **Testing:** pytest + pytest-mock (backend), Jest + React Native Testing Library (mobile)
 - **Linting/formatting:** ruff (Python), ESLint (mobile)
 

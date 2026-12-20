@@ -36,15 +36,34 @@ class Settings(BaseSettings):
         description="Comma-separated model-id prefixes that accept reasoning_effort",
     )
 
-    ollama_base_url: str = Field(default="http://localhost:11434", description="Ollama HTTP base URL")
+    ollama_base_url: str = Field(
+        default="http://localhost:11434", description="Ollama HTTP base URL"
+    )
     ollama_model: str = Field(default="llama3.2", description="Ollama model identifier")
 
     # =========================================================================
     # LLM behavior
     # =========================================================================
-    llm_temperature: float = Field(default=0.7, description="Default temperature for creative tasks")
-    llm_intent_temperature: float = Field(default=0.0, description="Temperature for structured output")
+    llm_temperature: float = Field(
+        default=0.7, description="Default temperature for creative tasks"
+    )
+    llm_intent_temperature: float = Field(
+        default=0.0, description="Temperature for structured output"
+    )
     llm_max_tokens: int = Field(default=500, description="Maximum tokens per response")
+    # Rate limits (HTTP 429): Groq's free tier allows 8,000 tokens a minute,
+    # and one chat message can make several large calls back to back. A 429
+    # is retried after the wait the provider asks for, within a budget that
+    # keeps the whole call well inside the mobile request's patience.
+    llm_rate_limit_max_retries: int = Field(
+        default=3, description="Retries of one provider call after HTTP 429"
+    )
+    llm_rate_limit_max_wait_seconds: float = Field(
+        default=20.0, description="Total seconds one call may spend waiting out 429s"
+    )
+    llm_rate_limit_default_wait_seconds: float = Field(
+        default=2.0, description="Wait after a 429 that names no reset time"
+    )
 
     # =========================================================================
     # Stale-plan detection (ADR-0017)
@@ -108,12 +127,23 @@ class Settings(BaseSettings):
         description="Comma-separated email allowlist for sign-in (empty = open)",
     )
 
-    # Absolute path to the SQLite DB file. Defaults to backend/data/overwatch.db
-    # for local dev. In production set to e.g. /data/overwatch.db (Railway
-    # volume mount point) so the DB survives container restarts.
-    database_path: str = Field(
+    # Postgres connection URL (ADR-0038). Production points at Supabase's
+    # session pooler; local dev and tests point at any Postgres 15+.
+    # Empty = no database configured: the app refuses to start.
+    database_url: str = Field(
         default="",
-        description="Absolute path to SQLite DB file (empty = backend/data/overwatch.db)",
+        description="postgresql:// URL of the app database (Supabase in production)",
+    )
+    database_pool_min_size: int = Field(
+        default=1, description="Connections the pool keeps open while idle"
+    )
+    # Supabase's session pooler caps connections per project, so keep this small.
+    database_pool_max_size: int = Field(
+        default=5, description="Most connections the pool opens at once"
+    )
+    database_connect_timeout_seconds: float = Field(
+        default=15.0,
+        description="How long to wait for a database connection before failing the request",
     )
 
     # Log level: DEBUG | INFO | WARNING | ERROR. Defaults to INFO.
@@ -132,6 +162,115 @@ class Settings(BaseSettings):
     goal_check_in_days_left: int = Field(
         default=3, description="Days-left threshold for the end-of-week goal check-in"
     )
+
+    # =========================================================================
+    # Day planner (ADR-0040)
+    # =========================================================================
+    day_plan_max_blocks: int = Field(default=30, description="Most blocks in one day plan")
+    # A whole day of blocks, each with a reminder line, runs past the
+    # default 500-token budget.
+    day_plan_max_tokens: int = Field(
+        default=2000, description="Token budget for the planning LLM call"
+    )
+    day_plan_default_end_hour: int = Field(
+        default=22, description="Local hour the planner aims to finish by unless told otherwise"
+    )
+    # Plans start on a round number: now rounded up to the next N minutes.
+    day_plan_start_round_minutes: int = Field(
+        default=5, description="Round the plan's earliest start up to this many minutes"
+    )
+    # A plan can be for today or any day the user names, up to a year out;
+    # "plan my day" with no day named late in the evening means tomorrow.
+    day_plan_max_days_ahead: int = Field(
+        default=366, description="Furthest day ahead (in days) the planner will plan"
+    )
+    day_plan_evening_hour: int = Field(
+        default=20,
+        description="From this local hour on, a plan with no day named is for tomorrow",
+    )
+    day_plan_wake_hour: int = Field(
+        default=7,
+        description="Local hour a future day's plan starts at unless the user says otherwise",
+    )
+
+    # =========================================================================
+    # Commitment kinds (ADR-0041): default lengths when a timed item has none
+    # =========================================================================
+    kind_meeting_default_minutes: int = Field(
+        default=30, description="Length given to a timed meeting with no length stated"
+    )
+    kind_event_default_minutes: int = Field(
+        default=60, description="Length given to a timed event with no length stated"
+    )
+    kind_focus_default_minutes: int = Field(
+        default=60, description="Length given to a timed focus block with no length stated"
+    )
+
+    # =========================================================================
+    # Focus rules (ADR-0029)
+    # =========================================================================
+    focus_max_targets: int = Field(
+        default=200, description="Most distraction targets (apps + sites) one user can keep"
+    )
+    # A focus event's occurred_at may run this far ahead of the server clock
+    # (device clock skew) before it's rejected as not-yet-happened.
+    focus_event_max_future_skew_minutes: int = Field(
+        default=10, description="Allowed device clock skew for a focus event's timestamp"
+    )
+
+    # =========================================================================
+    # Google Calendar connect from the mobile app (ADR-0031)
+    # =========================================================================
+    # The signed `state` handed to Google names the user who started the
+    # connect. It expires quickly: the consent screen is a few taps.
+    calendar_connect_state_ttl_minutes: int = Field(
+        default=10, description="Lifetime of the signed calendar-connect OAuth state"
+    )
+    google_http_timeout_seconds: int = Field(
+        default=10, description="Timeout for calls to Google's OAuth token/revoke endpoints"
+    )
+
+    # =========================================================================
+    # Private usage log (ADR-0036)
+    # =========================================================================
+    # The global on/off switch. Even when on, only the owner account
+    # (USAGE_REPORT_EMAIL) is logged; unset email means nobody is. Off (or
+    # any other account): ingest stores nothing and tells the app to stop
+    # collecting (and drop what it queued). Reading already stored events
+    # and summaries still works.
+    usage_log_enabled: bool = Field(
+        default=True, description="Record app usage events sent by the mobile app"
+    )
+    # A long random string that lets a script read the owner's usage log
+    # (USAGE_REPORT_EMAIL) without a phone session. Empty disables it; the
+    # owner's own session token always works too.
+    usage_report_token: str = Field(
+        default="", description="Bearer token for reading the owner's usage log from a script"
+    )
+    usage_report_email: str = Field(
+        default="",
+        description="The owner: the only account whose usage is logged and the report token reads",
+    )
+    usage_ingest_max_batch: int = Field(default=200, description="Most events in one upload")
+    usage_event_max_properties: int = Field(default=16, description="Most properties per event")
+    usage_property_max_length: int = Field(
+        default=120, description="Longest string property value (ids, packages, screen names)"
+    )
+    # Error detail (message, stack) is allowed to run longer than other text.
+    usage_error_detail_max_length: int = Field(
+        default=4000, description="Longest error message or stack trace property"
+    )
+    usage_event_max_future_skew_minutes: int = Field(
+        default=10, description="Allowed device clock skew for a usage event's timestamp"
+    )
+    usage_event_max_age_days: int = Field(
+        default=30, description="Oldest event an upload may carry (offline queues drain late)"
+    )
+    usage_query_max_days: int = Field(default=31, description="Longest date range one read covers")
+    usage_query_max_events: int = Field(
+        default=20000, description="Most raw events one read returns"
+    )
+    usage_summary_top_n: int = Field(default=10, description="Rows in 'top distractors' lists")
 
     # =========================================================================
     # Loader config
@@ -167,11 +306,7 @@ def allowed_google_email_list() -> list[str]:
     Empty list means "no allowlist" — anyone with a Google account can sign in.
     Non-empty list means "only these exact emails can sign in."
     """
-    return [
-        e.strip().lower()
-        for e in settings.allowed_google_emails.split(",")
-        if e.strip()
-    ]
+    return [e.strip().lower() for e in settings.allowed_google_emails.split(",") if e.strip()]
 
 
 def is_email_allowed(email: str) -> bool:

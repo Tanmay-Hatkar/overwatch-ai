@@ -4,7 +4,7 @@ test_commitment_routes.py — Integration tests for the /commitments endpoints.
 Strategy: use FastAPI's TestClient (via the `authed_client` fixture in conftest.py)
 to send real HTTP requests through the full stack:
 
-    TestClient -> FastAPI -> route handler -> service -> repository -> in-memory DB
+    TestClient -> FastAPI -> route handler -> service -> repository -> test Postgres DB
 
 Each test exercises one endpoint end-to-end. We verify:
   - HTTP status codes (201 for create, 200 for read, 204 for delete, 404 for missing).
@@ -19,7 +19,6 @@ import in main.py) that unit tests would miss.
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
-
 
 # ---------------------------------------------------------------------------
 # POST /commitments

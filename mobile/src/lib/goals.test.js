@@ -1,4 +1,4 @@
-import { goalCheckInPrompt, goalFraction, goalStatusLine, weekLabel, withOptimisticLog } from './goals'
+import { goalCheckInPrompt, goalFraction, goalStatusLine, weekLabel, weekTotals, withOptimisticLog } from './goals'
 
 const base = {
   id: 'g1',
@@ -85,5 +85,20 @@ describe('withOptimisticLog', () => {
     const done = withOptimisticLog({ ...base, done_this_week: 9, remaining: 1, state: 'check_in' })
     expect(done.state).toBe('met')
     expect(done.remaining).toBe(0)
+  })
+})
+
+describe('weekTotals', () => {
+  it('adds up the week, capping each goal at its target', () => {
+    const goals = [
+      { done_this_week: 6, target_count: 10 },
+      { done_this_week: 6, target_count: 4 }, // 2 extra don't count
+      { done_this_week: 2, target_count: 5 },
+    ]
+    expect(weekTotals(goals)).toEqual({ done: 12, target: 19, fraction: 12 / 19, met: 1 })
+  })
+
+  it('is null with no goals', () => {
+    expect(weekTotals([])).toBeNull()
   })
 })

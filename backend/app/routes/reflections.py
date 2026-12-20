@@ -12,11 +12,9 @@ Mirrors app/routes/briefings.py exactly (same auth dependency, same
 error-handling shape).
 """
 
-import sqlite3
-
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.database import get_db
+from app.database import Connection, get_db
 from app.models.reflection import ReflectionResponse
 from app.models.user import UserResponse
 from app.repositories.commitment_repository import CommitmentRepository
@@ -30,7 +28,7 @@ router = APIRouter(prefix="/reflections", tags=["reflections"])
 
 
 def _build_reflection_service(
-    conn: sqlite3.Connection = Depends(get_db),
+    conn: Connection = Depends(get_db),
 ) -> ReflectionService:
     """
     Construct a ReflectionService for one request.
@@ -78,4 +76,4 @@ def get_today_reflection(
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=f"Could not generate reflection: {e}",
-        )
+        ) from e

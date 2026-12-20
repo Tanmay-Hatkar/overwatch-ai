@@ -22,6 +22,8 @@ jest.mock('expo-notifications', () => ({
   getPermissionsAsync: jest.fn(() => Promise.resolve({ granted: false })),
   requestPermissionsAsync: jest.fn(() => Promise.resolve({ granted: true })),
   addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
+  addNotificationReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
+  getPresentedNotificationsAsync: jest.fn(() => Promise.resolve([])),
   AndroidImportance: { HIGH: 4 },
   AndroidNotificationVisibility: { PUBLIC: 1 },
   SchedulableTriggerInputTypes: { DATE: 'date' },
@@ -37,7 +39,10 @@ import {
   staleCheckFireAt,
   syncCommitmentReminders,
   ensureNotificationPermission,
+  logReminderDelivered,
+  logReminderResponse,
 } from './notifications'
+import { track, trackOnce, trackPermission } from './usageLog'
 
 function commitment(overrides = {}) {
   return {
@@ -180,5 +185,41 @@ describe('syncCommitmentReminders', () => {
       (c) => c[0].identifier === 'reminder:c1',
     )
     expect(call[0].content.body).toBe('In 15 min: Call mom')
+  })
+})
+
+describe('usage log (ADR-0036)', () => {
+  const notification = (data, date = Date.now() - 5000) => ({
+    date,
+    request: { identifier: 'reminder:c1', content: { title: 'Hyperfocus', body: 'Call mom', data } },
+  })
+
+  beforeEach(() => jest.clearAllMocks())
+
+  it('logs a delivered reminder once per notification, without its text', () => {
+    const n = notification({ commitmentId: 'c1', text: 'Call mom' }, 1000)
+    logReminderDelivered(n)
+    expect(trackOnce).toHaveBeenCalledWith(
+      'reminder_delivered:reminder:c1@1000',
+      'reminder_delivered',
+      { commitment_id: 'c1', kind: 'reminder' },
+      1000,
+    )
+    expect(JSON.stringify(trackOnce.mock.calls)).not.toContain('Call mom')
+  })
+
+  it('logs what was done with a check-in and how fast', () => {
+    logReminderResponse(notification({ commitmentId: 'c1', staleCheck: true }), 'DONE')
+    const [type, props] = track.mock.calls[0]
+    expect(type).toBe('reminder_response')
+    expect(props).toMatchObject({ commitment_id: 'c1', kind: 'stale_check', action: 'done' })
+    expect(props.response_ms).toBeGreaterThanOrEqual(5000)
+    logReminderResponse(notification({ commitmentId: 'c1' }), 'expo.modules.notifications.actions.DEFAULT')
+    expect(track.mock.calls[1][1].action).toBe('opened')
+  })
+
+  it('logs the notification permission result', async () => {
+    await ensureNotificationPermission()
+    expect(trackPermission).toHaveBeenCalledWith('notifications', true, { asked: true })
   })
 })

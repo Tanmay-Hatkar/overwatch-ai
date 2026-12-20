@@ -10,11 +10,12 @@ The LLM is mocked at the import site in briefing_service. Tests cover:
 """
 
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4
 from unittest.mock import patch
+from uuid import uuid4
 
 import pytest
 
+from app.database import Connection
 from app.models.briefing import BriefingResponse
 from app.models.commitment import CommitmentCreate, CommitmentStatus, CommitmentUpdate
 from app.providers.mock_calendar_provider import MockCalendarProvider
@@ -22,15 +23,22 @@ from app.repositories.briefing_repository import BriefingRepository
 from app.services.briefing_service import BriefingGenerationError, BriefingService
 from app.services.calendar_service import CalendarService
 from app.services.commitment_service import CommitmentService
+from tests import pg
 
 LLM_PATCH_TARGET = "app.services.briefing_service.call_llm"
 
 UID = uuid4()
 
 
+@pytest.fixture(autouse=True)
+def _uid_user(db_connection: Connection) -> None:
+    """UID owns this module's rows; the schema requires that user to exist."""
+    pg.insert_user(db_connection, UID)
+
+
 @pytest.fixture
 def briefing_repo(db_connection) -> BriefingRepository:
-    """Fresh briefing repository wired to the in-memory db."""
+    """Fresh briefing repository wired to the test database."""
     return BriefingRepository(db_connection)
 
 
@@ -38,7 +46,7 @@ def briefing_repo(db_connection) -> BriefingRepository:
 def briefing_service(
     service: CommitmentService, briefing_repo: BriefingRepository
 ) -> BriefingService:
-    """BriefingService wired to the in-memory commitment service + briefing repo."""
+    """BriefingService wired to the test commitment service + briefing repo."""
     return BriefingService(service, briefing_repo)
 
 
@@ -77,7 +85,9 @@ def _today_at(hour: int) -> datetime:
     against the caller's timezone (UTC when none is passed, as here), so a
     naive/local-date fixture would silently disagree with it on any
     non-UTC machine (see ADR-0023's timezone-bucketing follow-up)."""
-    return datetime.combine(datetime.now(UTC).date(), datetime.min.time().replace(hour=hour), tzinfo=UTC)
+    return datetime.combine(
+        datetime.now(UTC).date(), datetime.min.time().replace(hour=hour), tzinfo=UTC
+    )
 
 
 def test_buckets_today_commitments(

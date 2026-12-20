@@ -8,12 +8,11 @@ Every route requires authentication — there are no anonymous commitment
 operations, and the service/repository scope all data by user_id.
 """
 
-import sqlite3
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.database import get_db
+from app.database import Connection, get_db
 from app.models.commitment import (
     CommitmentCreate,
     CommitmentParseRequest,
@@ -33,7 +32,7 @@ from app.services.commitment_service import CommitmentService
 router = APIRouter(prefix="/commitments", tags=["commitments"])
 
 
-def _build_service(conn: sqlite3.Connection = Depends(get_db)) -> CommitmentService:
+def _build_service(conn: Connection = Depends(get_db)) -> CommitmentService:
     """Construct a CommitmentService for one request."""
     return CommitmentService(CommitmentRepository(conn))
 
@@ -67,7 +66,7 @@ def parse_commitment(
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=f"Could not parse commitment: {e}",
-        )
+        ) from e
 
 
 @router.get("", response_model=list[CommitmentResponse])
@@ -103,7 +102,11 @@ def update_commitment(
     user: UserResponse = Depends(current_user),
     service: CommitmentService = Depends(_build_service),
 ) -> CommitmentResponse:
-    """Partially update a commitment (text, due_at, and/or status)."""
+    """
+    Partially update a commitment (text, due_at, status, duration, focus...).
+
+    An explicit `"duration_minutes": null` clears the block length (ADR-0027).
+    """
     commitment = service.update(user.id, commitment_id, payload)
     if commitment is None:
         raise HTTPException(

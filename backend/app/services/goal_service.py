@@ -51,7 +51,9 @@ class GoalService:
 
     def create(self, user_id: UUID, payload: GoalCreate, user_tz: ZoneInfo) -> GoalResponse:
         """Create a goal and return it with (empty) progress for this week."""
-        logger.info("Creating goal for user %s: %r x%d", user_id, payload.text[:50], payload.target_count)
+        logger.info(
+            "Creating goal for user %s: %r x%d", user_id, payload.text[:50], payload.target_count
+        )
         record = self._repo.create(user_id, payload.text.strip(), payload.target_count)
         return self._with_progress(user_id, record, user_tz)
 
@@ -95,9 +97,7 @@ class GoalService:
         self._repo.add_log(user_id, goal_id, amount, self._clock.now(UTC))
         return self.get(user_id, goal_id, user_tz)
 
-    def undo_last_log(
-        self, user_id: UUID, goal_id: UUID, user_tz: ZoneInfo
-    ) -> GoalResponse | None:
+    def undo_last_log(self, user_id: UUID, goal_id: UUID, user_tz: ZoneInfo) -> GoalResponse | None:
         """
         Remove this week's most recent log. Earlier weeks are never touched.
 
@@ -171,4 +171,3 @@ class GoalService:
         if decided is None and days_left <= settings.goal_check_in_days_left:
             return "check_in"
         return "in_progress"
-

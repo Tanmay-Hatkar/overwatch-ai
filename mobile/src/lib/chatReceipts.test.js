@@ -1,0 +1,149 @@
+/**
+ * chatReceipts.test.js — the receipts under chat replies, and which ones
+ * can be undone.
+ */
+import { describe, it, expect } from '@jest/globals'
+import { commitmentDetail, mergeReceipts, planReceipt, receiptFor } from './chatReceipts'
+import { clockTime } from './today'
+
+const NOW = new Date(2026, 9, 13, 14, 0)
+const at = (h, m = 0, dayOffset = 0) => new Date(2026, 9, 13 + dayOffset, h, m)
+
+describe('receiptFor', () => {
+  it('offers Undo for a todo chat just added', () => {
+    const r = receiptFor({ intent: 'add_commitment', commitment: { id: 'c1', text: 'Call mom' } }, NOW)
+    expect(r).toMatchObject({ kind: 'added', title: 'Added a todo: Call mom', detail: null })
+    expect(r.undo).toEqual({ id: 'c1' })
+  })
+
+  it("names and shows the added item's kind", () => {
+    const meeting = { id: 'c1', text: 'Meeting with Sam', kind: 'meeting', due_at: at(15, 0, 4).toISOString() }
+    const r = receiptFor({ intent: 'add_commitment', commitment: meeting }, NOW)
+    expect(r).toMatchObject({ title: 'Added a meeting: Meeting with Sam', icon: 'people-outline' })
+    const reminder = receiptFor(
+      { intent: 'add_commitment', commitment: { id: 'c2', text: 'Call mom', kind: 'reminder' } },
+      NOW,
+    )
+    expect(reminder).toMatchObject({ title: 'Added a reminder: Call mom', icon: 'alarm-outline' })
+    const guarded = receiptFor(
+      { intent: 'add_commitment', commitment: { id: 'c3', text: 'Write', kind: 'focus', focus: true } },
+      NOW,
+    )
+    expect(guarded).toMatchObject({ title: 'Added a focus block: Write', icon: 'shield' })
+  })
+
+  it('has no Undo for an update or a new goal, which it cannot reverse exactly', () => {
+    const updated = receiptFor({ intent: 'modify_commitment', commitment: { id: 'c1', text: 'Finish the deck' } }, NOW)
+    expect(updated).toMatchObject({ kind: 'updated', title: 'Updated: Finish the deck', undo: null })
+    const goal = receiptFor({ intent: 'add_goal', goal: { id: 'g1', text: 'Gym', target_count: 4 } }, NOW)
+    expect(goal).toMatchObject({ title: 'Weekly goal: Gym', detail: '4 a week', undo: null })
+  })
+
+  it('shows logged progress with a ring fraction and no Undo (the backend removes the latest log, not this one)', () => {
+    const r = receiptFor(
+      { intent: 'log_goal', goal: { id: 'g1', text: 'Job applications', done_this_week: 6, target_count: 10 } },
+      NOW,
+    )
+    expect(r).toMatchObject({ title: 'Job applications', detail: '6 of 10 this week', progress: 0.6 })
+    expect(r.undo).toBeNull()
+  })
+
+  it('sums up a locked-in day plan, with an Undo that takes every block back', () => {
+    const lockedIn = {
+      created: [
+        { id: 'c2', text: 'Gym', due_at: at(18).toISOString(), duration_minutes: 60 },
+        { id: 'c1', text: 'Write', due_at: at(15).toISOString(), duration_minutes: 90 },
+      ],
+      scheduled: [{ id: 'c3', text: 'Renew passport', due_at: at(16, 30).toISOString(), duration_minutes: 30 }],
+      skipped: 0,
+    }
+    const r = receiptFor({ intent: 'confirm_plan', locked_in: lockedIn }, NOW)
+    expect(r).toMatchObject({ kind: 'planned', icon: 'calendar', title: 'Locked in: 3 blocks' })
+    expect(r.detail).toBe(`${clockTime(at(15))} – ${clockTime(at(19))}`)
+    expect(r.undo).toEqual({ ids: ['c2', 'c1'], unschedule: ['c3'] })
+  })
+
+  it('has no receipt for a lock-in that saved nothing, and names the day when it is not today', () => {
+    expect(receiptFor({ intent: 'confirm_plan', locked_in: { created: [], scheduled: [], skipped: 2 } }, NOW)).toBeNull()
+    const one = planReceipt({ created: [{ id: 'c1', text: 'Write', due_at: at(9, 0, 1).toISOString() }] }, NOW)
+    expect(one.title).toBe('Locked in: 1 block')
+    expect(one.detail.startsWith(at(9, 0, 1).toLocaleDateString([], { weekday: 'short' }))).toBe(true)
+  })
+
+  it('is null for a reply that changed nothing', () => {
+    expect(receiptFor({ intent: 'clarify', reply: 'What time?' }, NOW)).toBeNull()
+    expect(receiptFor({ intent: 'add_commitment', commitment: null }, NOW)).toBeNull()
+  })
+})
+
+describe('mergeReceipts', () => {
+  const receipt = (title) => ({ title, undo: null })
+
+  it('keeps a day plan and its lock-in state on the reply it came with', () => {
+    const plan = [{ text: 'Gym', start: at(18).toISOString(), duration_minutes: 60, kind: 'task' }]
+    const local = [{ id: 'l1', role: 'assistant', content: 'One block. Lock it in?', plan, planState: 'locked' }]
+    const merged = mergeReceipts([{ role: 'assistant', content: 'One block. Lock it in?' }], local)
+    expect(merged[0]).toMatchObject({ id: 'l1', plan, planState: 'locked' })
+  })
+
+  it('puts each receipt back on the matching reply, in order, keeping its Undo state', () => {
+    const local = [
+      { role: 'user', content: 'gym at 7' },
+      { role: 'assistant', content: 'Got it.', receipt: { ...receipt('Added: Gym'), undoState: 'done' } },
+      { role: 'user', content: 'call mom at 3' },
+      { role: 'assistant', content: 'Got it.', receipt: receipt('Added: Call mom') },
+    ]
+    const server = [
+      { role: 'assistant', content: 'Morning!' },
+      { role: 'user', content: 'gym at 7' },
+      { role: 'assistant', content: 'Got it.' },
+      { role: 'user', content: 'call mom at 3' },
+      { role: 'assistant', content: 'Got it.' },
+      { role: 'assistant', content: 'Still on for the gym?' },
+    ]
+    const merged = mergeReceipts(server, local)
+    expect(merged.map((t) => t.receipt?.title)).toEqual([
+      undefined,
+      undefined,
+      'Added: Gym',
+      undefined,
+      'Added: Call mom',
+      undefined,
+    ])
+    expect(merged[2].receipt.undoState).toBe('done')
+  })
+
+  it('keeps a receipt off an older reply with the same text', () => {
+    const local = [
+      { id: 'old', role: 'assistant', content: 'Got it.' },
+      { id: 'u1', role: 'user', content: 'gym at 7' },
+      { id: 'new', role: 'assistant', content: 'Got it.', receipt: receipt('Added: Gym') },
+    ]
+    const server = [
+      { id: 's1', role: 'assistant', content: 'Got it.' },
+      { id: 's2', role: 'user', content: 'gym at 7' },
+      { id: 's3', role: 'assistant', content: 'Got it.' },
+      { id: 's4', role: 'assistant', content: 'Still on for the gym?' },
+    ]
+    const merged = mergeReceipts(server, local)
+    expect(merged.map((t) => t.receipt?.title)).toEqual([undefined, undefined, 'Added: Gym', undefined])
+    expect(merged.map((t) => t.id)).toEqual(['old', 's2', 'new', 's4'])
+  })
+
+  it('drops a receipt whose reply is no longer in the history', () => {
+    const local = [{ role: 'assistant', content: 'Got it.', receipt: receipt('Added: Gym') }]
+    const server = [{ role: 'assistant', content: 'Something else.' }]
+    expect(mergeReceipts(server, local)).toEqual(server)
+  })
+})
+
+describe('commitmentDetail', () => {
+  it('reads the span and guard for a block today, and the weekday for another day', () => {
+    const block = { due_at: at(19).toISOString(), duration_minutes: 90, focus: true }
+    expect(commitmentDetail(block, NOW)).toBe(`${clockTime(at(19))} – ${clockTime(at(20, 30))} · Guarded`)
+    const tomorrow = { due_at: at(15, 0, 1).toISOString() }
+    expect(commitmentDetail(tomorrow, NOW)).toBe(
+      `${at(15, 0, 1).toLocaleDateString([], { weekday: 'short' })} ${clockTime(at(15, 0, 1))}`,
+    )
+  })
+})

@@ -13,12 +13,11 @@ Every route takes `?timezone=` (IANA name): "this week" is the user's
 local Monday-to-Sunday. Missing or unknown falls back to UTC.
 """
 
-import sqlite3
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.database import get_db
+from app.database import Connection, get_db
 from app.models.goal import (
     GoalCreate,
     GoalLogCreate,
@@ -35,7 +34,7 @@ from app.services.timezone_utils import resolve_timezone
 router = APIRouter(prefix="/goals", tags=["goals"])
 
 
-def _build_service(conn: sqlite3.Connection = Depends(get_db)) -> GoalService:
+def _build_service(conn: Connection = Depends(get_db)) -> GoalService:
     """Construct a GoalService for one request."""
     return GoalService(GoalRepository(conn))
 
@@ -43,7 +42,9 @@ def _build_service(conn: sqlite3.Connection = Depends(get_db)) -> GoalService:
 def _found(goal: GoalResponse | None, goal_id: UUID) -> GoalResponse:
     """Return the goal, or raise 404 if the service found nothing."""
     if goal is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Goal {goal_id} not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=f"Goal {goal_id} not found"
+        )
     return goal
 
 
@@ -88,7 +89,9 @@ def delete_goal(
 ) -> None:
     """Hard-delete a goal and its progress logs."""
     if not service.delete(user.id, goal_id):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Goal {goal_id} not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=f"Goal {goal_id} not found"
+        )
 
 
 @router.post("/{goal_id}/log", response_model=GoalResponse)
@@ -100,7 +103,9 @@ def log_progress(
     service: GoalService = Depends(_build_service),
 ) -> GoalResponse:
     """Add progress toward a goal (default +1)."""
-    return _found(service.log(user.id, goal_id, payload.amount, resolve_timezone(timezone)), goal_id)
+    return _found(
+        service.log(user.id, goal_id, payload.amount, resolve_timezone(timezone)), goal_id
+    )
 
 
 @router.delete("/{goal_id}/log", response_model=GoalResponse)

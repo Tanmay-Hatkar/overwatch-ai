@@ -11,20 +11,28 @@ import site in reflection_service. Tests cover:
 """
 
 from datetime import UTC, datetime, time
-from uuid import uuid4
 from unittest.mock import patch
+from uuid import uuid4
 
 import pytest
 
+from app.database import Connection
 from app.models.commitment import CommitmentCreate, CommitmentStatus, CommitmentUpdate, Recurrence
 from app.models.reflection import ReflectionResponse
 from app.repositories.reflection_repository import ReflectionRepository
 from app.services.commitment_service import CommitmentService
 from app.services.reflection_service import ReflectionGenerationError, ReflectionService
+from tests import pg
 
 LLM_PATCH_TARGET = "app.services.reflection_service.call_llm"
 
 UID = uuid4()
+
+
+@pytest.fixture(autouse=True)
+def _uid_user(db_connection: Connection) -> None:
+    """UID owns this module's rows; the schema requires that user to exist."""
+    pg.insert_user(db_connection, UID)
 
 
 def _today_at_noon_utc() -> datetime:
@@ -35,7 +43,7 @@ def _today_at_noon_utc() -> datetime:
 
 @pytest.fixture
 def reflection_repo(db_connection) -> ReflectionRepository:
-    """Fresh reflection repository wired to the in-memory db."""
+    """Fresh reflection repository wired to the test database."""
     return ReflectionRepository(db_connection)
 
 

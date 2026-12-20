@@ -121,7 +121,9 @@ class ReflectionService:
             return True
         return cached.generated_at > latest
 
-    def _generate_and_save(self, user_id: UUID, today: date, user_tz: ZoneInfo) -> ReflectionResponse:
+    def _generate_and_save(
+        self, user_id: UUID, today: date, user_tz: ZoneInfo
+    ) -> ReflectionResponse:
         """Generate a fresh reflection and persist it (upsert) for this user+date."""
         done_today, still_open, abandoned_today = self._bucket_commitments(user_id, today, user_tz)
 
@@ -157,7 +159,12 @@ class ReflectionService:
 
         logger.info(
             "Generated reflection for user %s on %s: %d done, %d open, %d abandoned, %d chars",
-            user_id, today, len(done_today), len(still_open), len(abandoned_today), len(raw),
+            user_id,
+            today,
+            len(done_today),
+            len(still_open),
+            len(abandoned_today),
+            len(raw),
         )
 
         return fresh

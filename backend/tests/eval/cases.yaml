@@ -19,6 +19,11 @@
 #   intent: "add_commitment" | "query" | "clarify" | "general"
 #   recurrence: "none" | "daily" | "weekly"
 #   reminder_lead_minutes: int
+#   duration_minutes: int | duration_null: true   (timed blocks, ADR-0027)
+#   focus: true | false                           (block guarded from distractions)
+#
+# Chat cases may also give `history`: a list of {role, content} turns that
+# precede `message` (e.g. the assistant's duration question before a chip tap).
 #   reminder_phrase_judge: rubric text -> scored by a real LLM-as-judge call
 
 cases:
@@ -318,3 +323,100 @@ cases:
       intent: add_commitment
       due_at_date: "2026-05-12"
       due_at_time: "14:00"
+
+  # ---------------------------------------------------------------------
+  # duration_capture (timed blocks, ADR-0027) — the length must land in
+  # duration_minutes, never folded into text
+  # ---------------------------------------------------------------------
+  - id: duration_parse_explicit_minutes
+    category: duration_capture
+    pipeline: parse
+    now: "2026-05-12T09:00:00"
+    timezone: America/Toronto
+    message: "interview prep at 2:30 today for 90 minutes"
+    expect:
+      due_at_date: "2026-05-12"
+      due_at_time: "14:30"
+      duration_minutes: 90
+      focus: false
+      text_contains: ["prep"]
+      text_not_contains: ["90", "minute"]
+
+  - id: duration_parse_hours_with_focus
+    category: duration_capture
+    pipeline: parse
+    now: "2026-05-12T09:00:00"
+    timezone: America/Toronto
+    message: "deep work block tomorrow at 9am for 2 hours, no distractions"
+    expect:
+      due_at_date: "2026-05-13"
+      due_at_time: "09:00"
+      duration_minutes: 120
+      focus: true
+      text_not_contains: ["2 hours", "hour"]
+
+  - id: duration_parse_time_range
+    category: duration_capture
+    pipeline: parse
+    now: "2026-05-12T09:00:00"
+    timezone: America/Toronto
+    message: "study for the exam tomorrow from 2 to 4pm"
+    expect:
+      due_at_date: "2026-05-13"
+      due_at_time: "14:00"
+      duration_minutes: 120
+
+  - id: duration_parse_none_stated
+    category: duration_capture
+    pipeline: parse
+    now: "2026-05-12T09:00:00"
+    timezone: America/Toronto
+    message: "call mom tomorrow at 3pm"
+    expect:
+      due_at_time: "15:00"
+      duration_null: true
+      focus: false
+
+  - id: duration_chat_explicit_minutes
+    category: duration_capture
+    pipeline: chat
+    now: "2026-05-12T09:00:00"
+    timezone: America/Toronto
+    message: "prep for the interview at 2:30 today for 90 minutes"
+    expect:
+      intent: add_commitment
+      due_at_date: "2026-05-12"
+      due_at_time: "14:30"
+      duration_minutes: 90
+      text_not_contains: ["90", "minute"]
+
+  - id: duration_chat_half_hour_focus
+    category: duration_capture
+    pipeline: chat
+    now: "2026-05-12T09:00:00"
+    timezone: America/Toronto
+    message: "focus block on the report at 11am today for half an hour"
+    expect:
+      intent: add_commitment
+      due_at_time: "11:00"
+      duration_minutes: 30
+      focus: true
+
+  - id: duration_chat_answer_to_duration_chip
+    category: duration_capture
+    pipeline: chat
+    now: "2026-05-12T09:00:00"
+    timezone: America/Toronto
+    history:
+      - role: user
+        content: "team meeting at 2pm tomorrow"
+      - role: assistant
+        content: "Got it, 2pm — how long should I block?"
+    message: "1 hour"
+    expect:
+      intent: add_commitment
+      due_at_date: "2026-05-13"
+      due_at_time: "14:00"
+      duration_minutes: 60
+      text_contains: ["meeting"]
+      text_not_contains: ["hour"]

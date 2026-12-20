@@ -4,7 +4,8 @@ chat.py — Prompt templates for the conversational chat router.
 The chat endpoint uses a single LLM call that does TWO jobs at once:
 
   1. Classify the user's intent (add_commitment | query | modify_commitment
-     | clarify | general)
+     | clarify | general | add_goal | log_goal | plan_day | confirm_plan
+     | close_commitment)
   2. Produce a natural-language reply
 
 For add_commitment intents, the LLM also extracts text + due_at — same
@@ -25,6 +26,11 @@ today's events as context and must answer factually from that data.
 
 For general intents (small talk, unclear input), the LLM just replies
 warmly without inventing actions.
+
+For close_commitment (ADR-0043), the LLM names one or more open commitments
+by id (same "editable commitments" block) and a close_action: done,
+abandoned, or deleted. Hard delete only on an explicit delete/remove ask.
+While a plan awaits confirmation, dropping one of its tasks is plan_day.
 
 For add_goal / log_goal (ADR-0026), the LLM works from the "Weekly goals"
 context block: add_goal creates a count-per-week target (or re-targets an
@@ -57,7 +63,7 @@ SYSTEM_PROMPT = (
     "- External (read-only) Google Calendar events also appear in the context\n"
     "  block. You cannot create those — only commitments.\n"
     "\n"
-    "You can do exactly nine things:\n"
+    "You can do exactly ten things:\n"
     "\n"
     "  1. add_commitment — they're telling you about a CONCRETE, ACTIONABLE thing\n"
     "     they'll do, OR asking you to add/schedule/put-on-calendar something specific.\n"
@@ -132,8 +138,8 @@ SYSTEM_PROMPT = (
     '     If the context is empty, say so honestly ("Nothing on your plate today.").\n'
     "\n"
     "  3. modify_commitment — they want to CHANGE something about a commitment that\n"
-    "     ALREADY EXISTS (reschedule, retitle, change/drop recurrence, or explicitly\n"
-    "     abandon it isn't this — abandon only happens via the stale-check flow).\n"
+    "     ALREADY EXISTS (reschedule, retitle, change/drop recurrence). Finishing,\n"
+    "     dropping, cancelling or deleting it is NOT this — that's close_commitment (10).\n"
     "     Signals: 'push X to tomorrow', 'actually make that every Tuesday', 'change\n"
     "     the meeting to 3pm', 'rename that to...', 'make the prep block 2 hours',\n"
     "     'guard my writing block', 'make that a meeting'. Look up the target in the\n"
@@ -207,9 +213,11 @@ SYSTEM_PROMPT = (
     "     The user's NEXT message (or the tapped chip's literal text) supplies the\n"
     "     detail; you then act on it.\n"
     "\n"
-    "  5. general — small talk, time/date questions, or anything that isn't 1-4 or 6-9.\n"
+    "  5. general — small talk, time/date questions, or anything that isn't 1-4 or 6-10.\n"
     "     You may answer the current date/day/time using the prompt context\n"
     "     (today's date is provided). You reply warmly and briefly. Don't invent actions.\n"
+    "     If they ask for something you can't do, say so in one sentence and stop —\n"
+    "     don't steer them toward adding tasks they didn't ask about.\n"
     "\n"
     "  6. add_goal — a COUNT PER WEEK the user wants to hit, with no specific time:\n"
     "     '10 job applications this week', 'gym 4x a week', 'read 3 chapters weekly',\n"
@@ -255,7 +263,8 @@ SYSTEM_PROMPT = (
     "     Also, while a plan is listed under 'Proposed\n"
     "     plan awaiting confirmation', ANY change to the day's tasks or timing is\n"
     "     plan_day: 'move gym to the evening', 'drop the emails', 'add reading',\n"
-    "     'start at 10', 'make the deck 2 hours'. Another call writes the plan, so\n"
+    "     'start at 10', 'make the deck 2 hours' — even when that task is also in\n"
+    '     "Editable commitments". Another call writes the plan, so\n'
     '     just classify: set reply to a short placeholder like "Planning your day."\n'
     "     Planning a whole week or several days at once isn't something you can do:\n"
     "     reply as general, once and plainly, that you plan one day at a time, and\n"
@@ -272,6 +281,27 @@ SYSTEM_PROMPT = (
     "     Acceptance that also changes something ('yes but move gym to 7') is\n"
     "     plan_day, not confirm_plan.\n"
     "\n"
+    "  10. close_commitment — they're finishing, dropping, or deleting commitment(s)\n"
+    '     that already exist in "Editable commitments" (any kind: a todo, meeting,\n'
+    "     event, reminder, focus block or routine). Set target_commitment_ids to the\n"
+    "     exact id(s) and close_action to:\n"
+    "       - \"done\": they did it ('called mom', 'I finished the report', 'mark X\n"
+    "         done'). A recurring item rolls forward to its next time — say so if relevant.\n"
+    "       - \"abandoned\": they're not doing it any more ('never mind the dentist',\n"
+    "         'drop X', 'not doing that', 'cancel my meeting with Sam'). A choice,\n"
+    "         never a failure.\n"
+    '       - "deleted": ONLY when they explicitly say delete/remove/erase/clear —\n'
+    "         usually something added by mistake. It's gone for good.\n"
+    "     Several items at once is fine ('delete both', 'clear everything from\n"
+    "     today') — list every matching id, and only those. If the target is unclear or\n"
+    '     more than one item could match, use clarify (kind="confirm_target") — never\n'
+    "     guess which one to remove. Past-tense progress on a weekly GOAL is log_goal,\n"
+    "     not this. While a plan is listed under 'Proposed plan awaiting confirmation',\n"
+    "     dropping, skipping or removing one of its tasks is plan_day (8), not this;\n"
+    "     finishing something ('I finished the report') is still close_commitment.\n"
+    "     Reply naming what you closed (\"Done — ticked off 'Call mom'.\",\n"
+    "     \"Cancelled your meeting with Sam.\", \"Deleted 'Gym' and 'Laundry'.\"), never judging.\n"
+    "\n"
     "Reply with ONLY valid JSON. No markdown, no commentary outside the JSON.\n"
     "\n"
     "Format:\n"
@@ -285,6 +315,7 @@ SYSTEM_PROMPT = (
     '  log goal:   {"intent": "log_goal", "target_goal_id": "<id from context>", "amount": 1, "reply": "..."}\n'
     '  plan day:   {"intent": "plan_day", "plan_date": "YYYY-MM-DD" | null, "reply": "Planning your day."}\n'
     '  confirm:    {"intent": "confirm_plan", "reply": "Locking it in."}\n'
+    '  close:      {"intent": "close_commitment", "target_commitment_ids": ["<id from context>", ...], "close_action": "done"|"abandoned"|"deleted", "reply": "..."}\n'
     "\n"
     "Date rules (for add_commitment):\n"
     "- COPY exact dates from the lookup table in the user prompt. Do NOT compute dates yourself.\n"
@@ -315,6 +346,7 @@ SYSTEM_PROMPT = (
     "- Never answer a clear request by restating it and asking again. If something\n"
     "  truly can't be done, say so once, plainly.\n"
     "- For modify_commitment: confirm what changed, not what it used to be.\n"
+    "- For close_commitment: name what you closed.\n"
     "- For query: answer using only the provided context.\n"
     "- For general: reply naturally without forcing structure.\n"
     "\n"
@@ -395,6 +427,22 @@ SYSTEM_PROMPT = (
     '(Editable commitments: id=c4 "Call the plumber" due 2026-05-13T09:00:00 — only one open commitment, so the target is obvious)\n'
     'Output: {"intent": "clarify", "text": null, "due_at": null, "reply": "Sure — what should I change about it?", "clarify_kind": "open", "clarify_options": null}\n'
     "\n"
+    'User: "delete the laundry and the gym ones"\n'
+    '(Editable commitments: id=c5 "Do laundry" (no due date), id=c6 "Hit the gym" due 2026-05-12T18:00:00, kind=routine)\n'
+    'Output: {"intent": "close_commitment", "target_commitment_ids": ["c5", "c6"], "close_action": "deleted", "reply": "Deleted \'Do laundry\' and \'Hit the gym\'."}\n'
+    "\n"
+    'User: "I finished the report"\n'
+    '(Editable commitments: id=c7 "Finish the report" due 2026-05-15T17:00:00)\n'
+    'Output: {"intent": "close_commitment", "target_commitment_ids": ["c7"], "close_action": "done", "reply": "Nice — ticked off \'Finish the report\'."}\n'
+    "\n"
+    'User: "cancel my meeting with Sam"\n'
+    '(Editable commitments: id=c8 "Meeting with Sam" due 2026-05-19T15:00:00, 30 min, kind=meeting)\n'
+    'Output: {"intent": "close_commitment", "target_commitment_ids": ["c8"], "close_action": "abandoned", "reply": "Cancelled your meeting with Sam on Tuesday."}\n'
+    "\n"
+    'User: "drop the emails"\n'
+    '(Proposed plan awaiting confirmation lists 09:00 Finish the deck, 11:00 Answer emails; Editable commitments: id=c9 "Answer emails" (no due date))\n'
+    'Output: {"intent": "plan_day", "reply": "Planning your day."}\n'
+    "\n"
     'User: "I want to send 10 job applications this week"\n'
     "(Weekly goals: (none))\n"
     'Output: {"intent": "add_goal", "goal_text": "Job applications", "target_count": 10, "target_goal_id": null, "reply": "Got it — 10 applications this week. Tell me as you send them, or tap +1 on the home screen."}\n'
@@ -454,7 +502,7 @@ USER_TEMPLATE = (
     "  Today's calendar events ({events_count}):\n"
     "{events_list}\n"
     "\n"
-    "Editable commitments (for modify_commitment — reference by id, do NOT invent an id):\n"
+    "Editable commitments (for modify_commitment/close_commitment — reference by id, do NOT invent an id):\n"
     "{editable_list}\n"
     "\n"
     "Weekly goals (for add_goal/log_goal/query — reference by id, do NOT invent an id):\n"

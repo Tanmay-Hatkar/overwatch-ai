@@ -521,9 +521,10 @@ function markPlan(history, turnId, planState) {
 }
 
 /**
- * Take back what a receipt's Undo names: one todo chat added ({ id }), or a
+ * Take back what a receipt's Undo names: one todo chat added ({ id }), a
  * locked-in day plan ({ ids, unschedule }): its new blocks are deleted and
- * the existing todos it gave a time to are put back to no time.
+ * the existing todos it gave a time to are put back to no time, or todos
+ * chat closed ({ reopen }, ADR-0043): each is set open again at its old time.
  */
 async function undoChanges(undo) {
   const deletes = undo.id ? [undo.id] : undo.ids ?? []
@@ -535,6 +536,13 @@ async function undoChanges(undo) {
   for (const id of undo.unschedule ?? []) {
     if (await undoStep(() => updateCommitment(id, { due_at: null }))) {
       track('plan_changed', { commitment_id: id, source: 'chat_undo', timed: false })
+    }
+  }
+  for (const { id, due_at: dueAt } of undo.reopen ?? []) {
+    // Only a time it had is sent: an explicit null would clear its block length.
+    const changes = dueAt ? { status: 'open', due_at: dueAt } : { status: 'open' }
+    if (await undoStep(() => updateCommitment(id, changes))) {
+      track('plan_changed', { commitment_id: id, source: 'chat_undo', fields: 'status', status: 'open' })
     }
   }
 }
@@ -680,8 +688,8 @@ function Receipt({ receipt, onUndo }) {
 /**
  * Usage log (ADR-0036): a sent message by length and outcome only (never
  * its words), how it was written and whether its reply was read aloud
- * (ADR-0039), and the plan it created or changed, or the day plan it
- * proposed or locked in (ADR-0040).
+ * (ADR-0039), and the plan it created, changed or closed (ADR-0043), or the
+ * day plan it proposed or locked in (ADR-0040).
  */
 function logChatResult(length, replyMs, result, voiceProps, hadPendingPlan) {
   track('chat_message_sent', { length, intent: result?.intent ?? null, reply_ms: replyMs, ok: true, ...voiceProps })
@@ -689,11 +697,20 @@ function logChatResult(length, replyMs, result, voiceProps, hadPendingPlan) {
     track('day_plan_proposed', { ...planUsage(result.plan), adjusted: hadPendingPlan })
   }
   if (result?.intent === 'confirm_plan' && result.locked_in) logPlanLocked(result.locked_in, 'chat')
+  if (result?.intent === 'close_commitment') logPlansClosed(result.closed, result.close_action)
   const commitment = result?.commitment
   if (!commitment?.id) return
   if (result.intent === 'add_commitment') track('plan_created', { ...planProps(commitment), source: 'chat' })
   if (result.intent === 'modify_commitment') {
     track('plan_changed', { commitment_id: commitment.id, source: 'chat', timed: planProps(commitment).timed })
+  }
+}
+
+/** Usage log: each commitment chat finished, dropped or deleted. */
+function logPlansClosed(closed, action) {
+  for (const c of closed ?? []) {
+    if (action === 'deleted') track('plan_deleted', { ...planProps(c), source: 'chat' })
+    else track('plan_changed', { commitment_id: c.id, source: 'chat', fields: 'status', status: action })
   }
 }
 

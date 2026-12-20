@@ -3,7 +3,7 @@
  * can be undone.
  */
 import { describe, it, expect } from '@jest/globals'
-import { commitmentDetail, mergeReceipts, planReceipt, receiptFor } from './chatReceipts'
+import { closeReceipt, commitmentDetail, mergeReceipts, planReceipt, receiptFor } from './chatReceipts'
 import { clockTime } from './today'
 
 const NOW = new Date(2026, 9, 13, 14, 0)
@@ -73,6 +73,39 @@ describe('receiptFor', () => {
   it('is null for a reply that changed nothing', () => {
     expect(receiptFor({ intent: 'clarify', reply: 'What time?' }, NOW)).toBeNull()
     expect(receiptFor({ intent: 'add_commitment', commitment: null }, NOW)).toBeNull()
+  })
+})
+
+describe('closeReceipt', () => {
+  it('reopens a finished todo at the time it had', () => {
+    const report = { id: 'c1', text: 'Finish the report', kind: 'todo', due_at: at(17, 0, 2).toISOString() }
+    const r = receiptFor({ intent: 'close_commitment', close_action: 'done', closed: [report] }, NOW)
+    expect(r).toMatchObject({ kind: 'closed', title: 'Done: Finish the report', icon: 'checkmark-circle-outline' })
+    expect(r.detail).toBe(commitmentDetail(report, NOW))
+    expect(r.undo).toEqual({ reopen: [{ id: 'c1', due_at: report.due_at }] })
+  })
+
+  it('reopens a dropped meeting, and an untimed one with no time', () => {
+    const meeting = { id: 'c2', text: 'Meeting with Sam', kind: 'meeting', due_at: at(15, 0, 4).toISOString() }
+    const r = closeReceipt([meeting, { id: 'c3', text: 'Call mom' }], 'abandoned', NOW)
+    expect(r).toMatchObject({ title: 'Dropped: Meeting with Sam, Call mom', icon: 'close-circle-outline', detail: null })
+    expect(r.undo).toEqual({
+      reopen: [
+        { id: 'c2', due_at: meeting.due_at },
+        { id: 'c3', due_at: null },
+      ],
+    })
+  })
+
+  it('has no Undo for a delete, which is permanent', () => {
+    const r = closeReceipt([{ id: 'c4', text: 'Do laundry' }], 'deleted', NOW)
+    expect(r).toMatchObject({ title: 'Deleted: Do laundry', icon: 'trash-outline', undo: null })
+  })
+
+  it('is null when nothing closed or the action is unknown', () => {
+    expect(receiptFor({ intent: 'close_commitment', close_action: 'done', closed: null }, NOW)).toBeNull()
+    expect(closeReceipt([], 'done', NOW)).toBeNull()
+    expect(closeReceipt([{ id: 'c1', text: 'X' }], 'archived', NOW)).toBeNull()
   })
 })
 

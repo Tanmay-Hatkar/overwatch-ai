@@ -170,6 +170,18 @@ timezone. The API returns it with `done_this_week`, `remaining`,
 `routes/goals.py`. `ChatService` takes an optional `GoalService` for the
 `add_goal` / `log_goal` intents.
 
+Chat can also end commitments (ADR-0043): the `close_commitment` intent
+takes one or more ids from the "Editable commitments" prompt block (which
+names each non-todo kind) and a `close_action` of `done | abandoned |
+deleted`. Done and abandoned go through `CommitmentService.update` (recurring
+items roll forward); deleted goes through `CommitmentService.delete`. Only
+open, user-owned ids apply, capped at `chat_max_close_targets` per message.
+While a day plan is pending, a drop or delete aimed at one of its task
+blocks (or at nothing on the list) becomes `plan_day` instead. The response
+carries `closed` and `close_action`; the mobile receipt (`closeReceipt` in
+`lib/chatReceipts.js`) offers Undo for done/abandoned, which reopens each at
+its old `due_at`, and none for a delete.
+
 ### Focus rules (ADR-0029)
 
 What phone and browser clients need to guard a focus block. Detection runs

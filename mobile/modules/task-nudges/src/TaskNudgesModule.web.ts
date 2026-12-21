@@ -8,6 +8,7 @@ class TaskNudgesModule extends NativeModule<TaskNudgesEvents> {
   async sync(): Promise<[]> {
     return []
   }
+  async stopTimer(): Promise<void> {}
   async getSettings(): Promise<NudgeSettings> {
     return { intensity: 'normal', dailyBudget: 3 }
   }

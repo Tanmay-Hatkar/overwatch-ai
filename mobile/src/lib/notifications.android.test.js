@@ -48,6 +48,9 @@ describe('applyReminderAction on Android', () => {
     await applyReminderAction('DONE', { id: 'reminder:gym', commitmentId: 'gym' })
 
     expect(updateCommitment).toHaveBeenCalledWith('gym', { status: 'done' })
+    // A routine stays open when done, so the re-plan can't see it closed:
+    // its running timer is stopped explicitly.
+    expect(TaskNudges.stopTimer).toHaveBeenCalledWith('gym', 'done')
     expect(order).toEqual(['update', 'list'])
     expect(JSON.parse(TaskNudges.sync.mock.calls[0][0])).toEqual([
       { id: 'gym', text: 'Gym', status: 'done', due_at: null },

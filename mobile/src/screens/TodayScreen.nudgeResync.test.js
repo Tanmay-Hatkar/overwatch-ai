@@ -24,6 +24,7 @@ jest.mock('../lib/ringAlarm', () => ({ reconcileRingAlarms: () => {} }))
 jest.mock('../lib/taskNudges', () => ({
   onTaskNudgesChanged: () => () => {},
   refreshTaskNudges: jest.fn(() => Promise.resolve([])),
+  stopTaskTimer: jest.fn(() => Promise.resolve()),
 }))
 jest.mock('../onboarding/onboardingStore', () => ({
   hasSeenOnboarding: () => Promise.resolve(true),
@@ -31,7 +32,7 @@ jest.mock('../onboarding/onboardingStore', () => ({
 }))
 
 import { deleteCommitment, listCommitments, updateCommitment } from '../api'
-import { refreshTaskNudges } from '../lib/taskNudges'
+import { refreshTaskNudges, stopTaskTimer } from '../lib/taskNudges'
 import TodayScreen from './TodayScreen'
 
 const task = { id: 'xyz', text: 'Edit the video', status: 'open', due_at: null, must_do: true }
@@ -59,9 +60,22 @@ describe('TodayScreen — task nudges follow in-app changes', () => {
     fireEvent.press(screen.getByLabelText('Mark Edit the video done'))
     expect(updateCommitment).toHaveBeenCalledWith('xyz', { status: 'done' })
     expect(refreshTaskNudges).not.toHaveBeenCalled()
+    expect(stopTaskTimer).not.toHaveBeenCalled()
 
     finishWrite({})
     await waitFor(() => expect(refreshTaskNudges).toHaveBeenCalledTimes(1))
+    expect(stopTaskTimer).toHaveBeenCalledWith('xyz', 'done')
+  })
+
+  it('stops a routine\'s timer when it is ticked done, though the server keeps it open', async () => {
+    listCommitments.mockResolvedValue([{ ...task, id: 'str', text: 'Stretch', recurrence: 'daily' }])
+    updateCommitment.mockResolvedValue({ id: 'str', status: 'open', recurrence: 'daily' })
+    const screen = await renderToday()
+    await waitFor(() => screen.getByLabelText('Mark Stretch done'))
+
+    fireEvent.press(screen.getByLabelText('Mark Stretch done'))
+
+    await waitFor(() => expect(stopTaskTimer).toHaveBeenCalledWith('str', 'done'))
   })
 
   it('re-plans nudges after a task is deleted', async () => {
@@ -75,6 +89,7 @@ describe('TodayScreen — task nudges follow in-app changes', () => {
 
     await waitFor(() => expect(deleteCommitment).toHaveBeenCalledWith('xyz'))
     await waitFor(() => expect(refreshTaskNudges).toHaveBeenCalledTimes(1))
+    expect(stopTaskTimer).toHaveBeenCalledWith('xyz', 'deleted')
   })
 
   it('leaves nudges alone when the server rejects the change', async () => {
@@ -86,5 +101,6 @@ describe('TodayScreen — task nudges follow in-app changes', () => {
 
     await waitFor(() => expect(listCommitments).toHaveBeenCalledTimes(2))
     expect(refreshTaskNudges).not.toHaveBeenCalled()
+    expect(stopTaskTimer).not.toHaveBeenCalled()
   })
 })

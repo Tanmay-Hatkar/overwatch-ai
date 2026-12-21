@@ -10,6 +10,8 @@
  *     (taskNudgesConfig.js, re-exported here);
  *   - the latest commitments, whenever they load or change (Today load, app
  *     start and foreground, after chat changes the plan);
+ *   - tasks done, dropped or deleted in the app, so a running timer stops
+ *     (a routine stays open when done, so a re-plan alone can't tell);
  *   - the must-do ladder's intensity setting;
  *   - usage-log events recorded natively (reminder_scheduled,
  *     reminder_delivered, reminder_response, timer_started, timer_stopped),
@@ -71,6 +73,25 @@ export async function refreshTaskNudges() {
     // Offline or signed out: the native side keeps the last plan and its
     // background refresh tries again.
     return []
+  }
+}
+
+/**
+ * Tell the native side a task was done, dropped or deleted in the app: its
+ * timer stops (if it has one running) and its must-do Keep is forgotten.
+ * Best-effort: never throws.
+ *
+ * Args:
+ *   commitmentId: the task's id.
+ *   outcome: 'done' | 'dropped' | 'deleted', recorded on timer_stopped.
+ */
+export async function stopTaskTimer(commitmentId, outcome) {
+  if (!isTaskNudgesSupported() || !commitmentId) return
+  try {
+    await TaskNudges.stopTimer(commitmentId, outcome)
+    await drainNativeUsageEvents()
+  } catch (err) {
+    trackNativeError('task_nudges', 'stopTimer', err)
   }
 }
 

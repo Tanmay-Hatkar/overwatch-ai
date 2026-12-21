@@ -5,7 +5,7 @@ import { Ionicons } from '@react-native-vector-icons/ionicons'
 import { getEveningReflection, listCommitments, updateCommitment } from '../api'
 import DailyNote, { statsFor } from '../components/DailyNote'
 import ConfirmModal from '../components/ConfirmModal'
-import { refreshTaskNudges } from '../lib/taskNudges'
+import { refreshTaskNudges, stopTaskTimer } from '../lib/taskNudges'
 import { planToday } from '../lib/today'
 import { tomorrowFor } from '../lib/when'
 import { contentMaxWidth, font, makeStyles, radius, spacing, type, useTheme, weight } from '../theme'
@@ -80,6 +80,7 @@ export default function ReflectionScreen({ navigation }) {
     setOpenItems((prev) => prev.filter((c) => c.id !== commitment.id))
     try {
       await updateCommitment(commitment.id, fields)
+      if (fields.status === 'abandoned') stopTaskTimer(commitment.id, 'dropped')
       refreshTaskNudges()
     } catch {
       loadOpenItems()

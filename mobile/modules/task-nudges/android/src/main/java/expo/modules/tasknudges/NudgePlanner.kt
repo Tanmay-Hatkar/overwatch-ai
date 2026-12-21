@@ -167,35 +167,34 @@ object NudgePlanner {
 
     /**
      * The closed-from-a-notification entries still needed on [today]: recent
-     * ones whose server write is still queued ([pendingIds]), or whose task
-     * [items] still shows as open (a list from before the write, or a
-     * routine, which the server rolls forward instead of closing). Once the
-     * list shows a one-off closed, the server's status is the truth, so a
-     * task reopened later is nudged again.
+     * ones, until a [confirmed] list (fetched after the queued writes were
+     * sent) shows a one-off open again with no write for it still queued in
+     * [pendingIds], meaning the user reopened it. A list that isn't
+     * [confirmed] may predate the write, so it never drops an entry; a
+     * routine stays open when done, so its entry lasts the day.
      */
     fun liveClosed(
         closed: Map<String, String>,
         pendingIds: Set<String>,
         items: List<TaskItem>,
         today: LocalDate,
+        confirmed: Boolean,
     ): Map<String, String> {
-        val openIds = items.filter { it.isOpen }.map { it.id }.toSet()
+        val reopened = if (confirmed) items.filter { it.isOpen && !it.isRecurring }.map { it.id }.toSet() else emptySet()
         val oldest = today.minusDays(2)
         return closed.filter { (id, day) ->
-            (id in pendingIds || id in openIds) &&
+            (id in pendingIds || id !in reopened) &&
                 runCatching { !LocalDate.parse(day).isBefore(oldest) }.getOrDefault(false)
         }
     }
 
     /**
-     * Whether the task [timer] runs for is still open: not done, dropped or
-     * deleted, and (a routine, which stays open when done) not changed on the
-     * server since the timer started.
+     * Whether the task [timer] runs for is still open in [items]: not done,
+     * dropped or deleted. A routine stays open when done, so the app stops
+     * its timer itself when the user closes it there.
      */
-    fun timerTaskOpen(timer: TimerState, items: List<TaskItem>): Boolean {
-        val item = items.find { it.id == timer.commitmentId && it.isOpen } ?: return false
-        return !item.isRecurring || (item.updatedAtMillis ?: 0L) <= timer.startedAtMillis
-    }
+    fun timerTaskOpen(timer: TimerState, items: List<TaskItem>): Boolean =
+        items.any { it.id == timer.commitmentId && it.isOpen }
 
     private fun closedOn(item: TaskItem, day: LocalDate, state: PlannerState): Boolean {
         val closedDay = state.closedOn[item.id] ?: return false
@@ -272,6 +271,20 @@ object NudgePlanner {
     // -- Must-do ladder -----------------------------------------------------------
 
     /**
+     * The anchors to keep: each open must-do's [stored] anchor, else [today]
+     * on first sight. Its due day is applied only at plan time
+     * ([ladderAnchor]), so moving the must-do earlier escalates on its new day.
+     */
+    fun storedAnchors(items: List<TaskItem>, stored: Map<String, String>, today: LocalDate): Map<String, String> =
+        items.filter { it.isOpen && it.mustDo }.associate { it.id to (stored[it.id] ?: today.toString()) }
+
+    /** The Keep markers still meaningful: only for tasks that are still the open must-do. */
+    fun liveKept(kept: Map<String, String>, items: List<TaskItem>): Map<String, String> {
+        val mustDos = items.filter { it.isOpen && it.mustDo }.map { it.id }.toSet()
+        return kept.filterKeys { it in mustDos }
+    }
+
+    /**
      * The must-do's ladder anchor: the [stored] one (else [today]), but never
      * before its own day, so a must-do starred for a later day starts its
      * ladder on that day.
@@ -295,6 +308,7 @@ object NudgePlanner {
      * should be nudged like any other task.
      */
     private fun ladderNudges(item: TaskItem, occ: Occurrence, day: LocalDate, ctx: Context): List<PlannedNudge>? {
+        if (item.id in ctx.state.kept) return null
         val anchor = ladderAnchor(item, ctx.state.ladderAnchors[item.id], ctx.today, ctx.zone)
         val ignored = ignoredDaysBefore(anchor, day)
         if (ignored > NudgeConstants.LADDER_IGNORED_DAYS_BEFORE_ASK) return null

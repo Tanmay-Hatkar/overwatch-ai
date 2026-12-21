@@ -25,6 +25,7 @@ import {
   setNudgeIntensity,
   startTaskNudges,
   canUseFullScreenAlerts,
+  stopTaskTimer,
   syncTaskNudges,
 } from './taskNudges'
 
@@ -51,6 +52,14 @@ describe('taskNudges', () => {
     await refreshTaskNudges()
     expect(listCommitments).toHaveBeenCalled()
     expect(JSON.parse(TaskNudges.sync.mock.calls[0][0])).toEqual([{ id: 'c1' }])
+  })
+
+  it('tells the native side a task closed in the app, and survives a native error', async () => {
+    await stopTaskTimer('c1', 'done')
+    expect(TaskNudges.stopTimer).toHaveBeenCalledWith('c1', 'done')
+    TaskNudges.stopTimer.mockRejectedValueOnce(new Error('boom'))
+    await expect(stopTaskTimer('c1', 'deleted')).resolves.toBeUndefined()
+    expect(trackNativeError).toHaveBeenCalledWith('task_nudges', 'stopTimer', expect.any(Error))
   })
 
   it('keeps the last plan when the refresh fetch fails', async () => {

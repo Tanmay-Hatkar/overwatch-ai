@@ -32,16 +32,20 @@ class NudgeSyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
         try {
             val config = NudgeConfigStore.read(applicationContext)
             var retry = false
+            var confirmed = false
             if (config != null) {
                 val api = NudgeApi(config)
                 retry = !flushOps(api)
                 when (val fetched = api.fetchOpenCommitments()) {
-                    is NudgeApi.Result.Ok -> NudgeStore.writeItemsJson(applicationContext, fetched.value)
+                    is NudgeApi.Result.Ok -> {
+                        NudgeStore.writeItemsJson(applicationContext, fetched.value)
+                        confirmed = true
+                    }
                     NudgeApi.Result.NetworkError -> retry = true
                     else -> Unit
                 }
             }
-            NudgeEngine.replan(applicationContext)
+            NudgeEngine.replan(applicationContext, confirmed = confirmed)
             NudgeEngine.notifyChanged(applicationContext)
             if (retry && runAttemptCount < MAX_RETRIES) Result.retry() else Result.success()
         } catch (e: Exception) {

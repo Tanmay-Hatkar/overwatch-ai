@@ -19,7 +19,7 @@ import PlanCard from '../components/PlanCard'
 import { mergeReceipts, receiptFor } from '../lib/chatReceipts'
 import { pendingPlanTurn, planUsage } from '../lib/dayPlan'
 import { track } from '../lib/usageLog'
-import { refreshTaskNudges } from '../lib/taskNudges'
+import { refreshTaskNudges, stopTaskTimer } from '../lib/taskNudges'
 import QuickPlanChips from '../components/QuickPlanChips'
 import { planProps } from '../lib/usageEvents'
 import { speak, speakableText, stopSpeaking } from '../lib/speech'
@@ -277,6 +277,7 @@ export default function ChatScreen({ navigation, route }) {
         .map(({ role, content }) => ({ role, content }))
       const result = await sendChatMessage(trimmed, promptHistory, undefined, planTurn?.plan)
       logChatResult(trimmed.length, Date.now() - sentAt, result, logProps, !!planTurn)
+      stopClosedTimers(result)
       if (changesPlan(result)) refreshTaskNudges()
 
       const assistantTurn = {
@@ -723,6 +724,13 @@ export function changesPlan(result) {
   if (!result) return false
   if (['add_commitment', 'modify_commitment', 'close_commitment'].includes(result.intent)) return true
   return result.intent === 'confirm_plan' && !!result.locked_in
+}
+
+/** Stop the timer of each task chat finished, dropped or deleted. */
+function stopClosedTimers(result) {
+  if (result?.intent !== 'close_commitment') return
+  const outcome = { done: 'done', deleted: 'deleted' }[result.close_action] ?? 'dropped'
+  for (const c of result.closed ?? []) stopTaskTimer(c.id, outcome)
 }
 
 /** Usage log: each commitment chat finished, dropped or deleted. */

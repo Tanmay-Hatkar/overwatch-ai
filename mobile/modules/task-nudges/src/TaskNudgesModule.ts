@@ -10,6 +10,8 @@ declare class TaskNudgesModule extends NativeModule<TaskNudgesEvents> {
   configure(baseUrl: string, token: string): Promise<boolean>
   clear(): Promise<boolean>
   sync(commitmentsJson: string): Promise<PlannedNudge[]>
+  /** A task was done, dropped or deleted in the app: stop its timer, if running, and forget its Keep. */
+  stopTimer(commitmentId: string, outcome: 'done' | 'dropped' | 'deleted'): Promise<boolean>
   getSettings(): Promise<NudgeSettings>
   setIntensity(intensity: string): Promise<boolean>
   drainEvents(): Promise<NativeUsageEvent[]>

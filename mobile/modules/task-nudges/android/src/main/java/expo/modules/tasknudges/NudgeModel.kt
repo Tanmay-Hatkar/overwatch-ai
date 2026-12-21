@@ -76,8 +76,11 @@ data class PlannedNudge(
  *  - [closedOn]: commitment id -> local day it was marked done or dropped from
  *    a notification, until the server's copy catches up;
  *  - [ladderAnchors]: must-do id -> first local day that counts toward
- *    "ignored" (moves to tomorrow whenever the user answers one of its nudges,
- *    except Keep, which ends the ladder; never before its own due day);
+ *    "ignored" (moves to tomorrow whenever the user answers one of its nudges;
+ *    the planner never counts from before its current due day);
+ *  - [kept]: must-dos the user answered Keep for: no ladder, only the quiet
+ *    nudge, and later answers don't re-arm it, until the task is unstarred,
+ *    done or dropped (re-starring always unstars first);
  *  - [timerCommitmentId]: the task whose timer is running, which gets no nudges.
  */
 data class PlannerState(
@@ -85,5 +88,6 @@ data class PlannerState(
     val deferred: Map<String, Long> = emptyMap(),
     val closedOn: Map<String, String> = emptyMap(),
     val ladderAnchors: Map<String, String> = emptyMap(),
+    val kept: Set<String> = emptySet(),
     val timerCommitmentId: String? = null,
 )

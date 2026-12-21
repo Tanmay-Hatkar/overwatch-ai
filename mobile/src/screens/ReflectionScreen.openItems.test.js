@@ -18,10 +18,13 @@ jest.mock('../api', () => ({
   listCommitments: jest.fn(),
   updateCommitment: jest.fn(() => Promise.resolve({})),
 }))
-jest.mock('../lib/taskNudges', () => ({ refreshTaskNudges: jest.fn(() => Promise.resolve([])) }))
+jest.mock('../lib/taskNudges', () => ({
+  refreshTaskNudges: jest.fn(() => Promise.resolve([])),
+  stopTaskTimer: jest.fn(() => Promise.resolve()),
+}))
 
 import { listCommitments, updateCommitment } from '../api'
-import { refreshTaskNudges } from '../lib/taskNudges'
+import { refreshTaskNudges, stopTaskTimer } from '../lib/taskNudges'
 import ReflectionScreen from './ReflectionScreen'
 
 beforeAll(() => {
@@ -63,6 +66,8 @@ describe('ReflectionScreen — still open', () => {
     expect(updateCommitment).toHaveBeenCalledWith('a', { due_at: new Date(2026, 9, 10, 16, 30).toISOString() })
     expect(screen.queryByLabelText('Move Send invoice to tomorrow')).toBeNull()
     expect(refreshTaskNudges).toHaveBeenCalledTimes(1)
+    // Moving it is an edit, not a close: a running timer keeps going.
+    expect(stopTaskTimer).not.toHaveBeenCalled()
 
     await act(async () => {
       fireEvent.press(screen.getByLabelText('Let Call mom go'))
@@ -74,5 +79,6 @@ describe('ReflectionScreen — still open', () => {
     })
     expect(updateCommitment).toHaveBeenCalledWith('b', { status: 'abandoned' })
     expect(refreshTaskNudges).toHaveBeenCalledTimes(2)
+    expect(stopTaskTimer).toHaveBeenCalledWith('b', 'dropped')
   })
 })

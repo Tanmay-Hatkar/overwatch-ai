@@ -27,6 +27,7 @@ object NudgeStore {
     private const val KEY_DEFERRED = "deferred"
     private const val KEY_CLOSED = "closedOn"
     private const val KEY_ANCHORS = "ladderAnchors"
+    private const val KEY_KEPT = "keptMustDos"
     private const val KEY_TIMER = "timer"
     private const val KEY_SCHEDULED = "scheduled"
     private const val KEY_OPS = "pendingOps"
@@ -83,6 +84,12 @@ object NudgeStore {
 
     @Synchronized fun writeAnchors(context: Context, anchors: Map<String, String>) =
         write(context, KEY_ANCHORS, NudgeCodec.encodeStringMap(anchors))
+
+    /** Must-do id -> local day the user answered Keep. */
+    @Synchronized fun readKept(context: Context): Map<String, String> = NudgeCodec.decodeStringMap(read(context, KEY_KEPT))
+
+    @Synchronized fun writeKept(context: Context, kept: Map<String, String>) =
+        write(context, KEY_KEPT, NudgeCodec.encodeStringMap(kept))
 
     @Synchronized fun readTimer(context: Context): TimerState? = NudgeCodec.decodeTimer(read(context, KEY_TIMER))
 

@@ -11,10 +11,13 @@ jest.mock('../api', () => ({
   sendChatMessage: jest.fn(),
   getChatHistory: jest.fn(() => Promise.resolve([])),
 }))
-jest.mock('../lib/taskNudges', () => ({ refreshTaskNudges: jest.fn(() => Promise.resolve([])) }))
+jest.mock('../lib/taskNudges', () => ({
+  refreshTaskNudges: jest.fn(() => Promise.resolve([])),
+  stopTaskTimer: jest.fn(() => Promise.resolve()),
+}))
 
 import { sendChatMessage } from '../api'
-import { refreshTaskNudges } from '../lib/taskNudges'
+import { refreshTaskNudges, stopTaskTimer } from '../lib/taskNudges'
 import ChatScreen, { changesPlan } from './ChatScreen'
 import { navigation, sendViaInput } from './chatScreenTestUtils'
 
@@ -31,6 +34,23 @@ describe('ChatScreen — task nudges follow chat changes', () => {
     await sendViaInput(screen, 'I will do the youtube video today')
 
     await waitFor(() => expect(refreshTaskNudges).toHaveBeenCalledTimes(1))
+    expect(stopTaskTimer).not.toHaveBeenCalled()
+  })
+
+  it('stops the timer of each task chat closes', async () => {
+    sendChatMessage.mockResolvedValueOnce({
+      reply: "Nice — ticked off 'Stretch' and 'Deep work'.",
+      intent: 'close_commitment',
+      close_action: 'done',
+      closed: [{ id: 'str', text: 'Stretch' }, { id: 'dw', text: 'Deep work' }],
+    })
+
+    const screen = await render(<ChatScreen navigation={navigation} />)
+    await waitFor(() => screen.getByPlaceholderText('Talk to Hyperfocus…'))
+    await sendViaInput(screen, 'done with stretch and deep work')
+
+    await waitFor(() => expect(refreshTaskNudges).toHaveBeenCalled())
+    expect(stopTaskTimer.mock.calls).toEqual([['str', 'done'], ['dw', 'done']])
   })
 
   it('knows which replies change the plan', () => {

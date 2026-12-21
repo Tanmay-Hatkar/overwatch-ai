@@ -16,7 +16,7 @@
 import { Platform } from 'react-native'
 import * as Notifications from 'expo-notifications'
 import { updateCommitment } from '../api'
-import { isTaskNudgesSupported, refreshTaskNudges, syncTaskNudges } from './taskNudges'
+import { isTaskNudgesSupported, refreshTaskNudges, stopTaskTimer, syncTaskNudges } from './taskNudges'
 import { track, trackNativeError, trackOnce, trackPermission } from './usageLog'
 
 const CHANNEL_ID = 'reminders'
@@ -170,6 +170,7 @@ export async function applyReminderAction(actionId, extra) {
   } else if (actionId === 'DONE' && extra.commitmentId) {
     try {
       await updateCommitment(extra.commitmentId, { status: 'done' })
+      await stopTaskTimer(extra.commitmentId, 'done')
       await refreshTaskNudges()
     } catch {
       // ignore -- the user can mark it done in-app later

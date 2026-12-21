@@ -260,14 +260,18 @@ reminders natively, so they arrive and can be answered without the app.
   budget 3); carried-over one-offs for 3 days; untimed rest after 7 days;
   Later replaces the day's nudge; closed or running tasks are skipped. The
   newest open `must_do` gets the ladder (`LadderSteps`, per intensity) from
-  its anchor (the later of the day first seen and its due day; the day after
-  an answer), then after 2 ignored days a single "stop?" ask, then a quiet
-  nudge. Keep on the ask ends the ladder; Drop closes the task.
-- `NudgeEngine`: `replan` (stops a timer whose task is no longer open, or
-  whose routine changed on the server since it started; load + prune state,
-  plan, `NudgeScheduler` reconciles exact alarms, logs `reminder_scheduled`;
-  a notification-closed task's `closedOn` entry is kept while its status
-  write is queued or the stored list still shows it open),
+  its anchor (the day first seen, or the day after an answer; never before
+  its current due day, applied at plan time), then after 2 ignored days a
+  single "stop?" ask, then a quiet nudge. Keep on the ask ends the ladder
+  (a `keptMustDos` marker, cleared once it's no longer the open must-do or
+  is closed, so later answers don't re-arm it); Drop closes the task.
+- `NudgeEngine`: `replan` (stops a timer whose task is no longer open in
+  the list; load + prune state, plan, `NudgeScheduler` reconciles exact
+  alarms, logs `reminder_scheduled`; a notification-closed task's `closedOn`
+  entry lasts up to 2 days, dropped early only when the worker's list,
+  fetched after the write was sent, shows a one-off open again),
+  `taskClosed` (JS `stopTimer` bridge and notification Done / Drop: stops
+  that task's timer and forgets its Keep; an edit never stops a timer),
   `onAlarm` (post,
   log `reminder_delivered`; ladder steps over 30 min late are skipped),
   `onAction` (Start / Done / Later → In 1 hr | Tonight | Drop / Keep /

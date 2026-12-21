@@ -38,11 +38,15 @@ object NudgeEngine {
     /**
      * Re-plan from the stored commitments and reconcile alarms.
      *
+     * Args:
+     *   confirmed: the stored list was just fetched after the queued status
+     *     writes were sent, so it reflects them (see [NudgePlanner.liveClosed]).
+     *
      * Returns:
      *   The plan now scheduled.
      */
     @Synchronized
-    fun replan(context: Context, now: Long = System.currentTimeMillis()): List<PlannedNudge> {
+    fun replan(context: Context, now: Long = System.currentTimeMillis(), confirmed: Boolean = false): List<PlannedNudge> {
         val zone = zone()
         val decoded = NudgeCodec.decodeItemsOrNull(NudgeStore.readItemsJson(context))
         val items = decoded.orEmpty()
@@ -50,7 +54,7 @@ object NudgeEngine {
         if (timer != null && decoded != null && !NudgePlanner.timerTaskOpen(timer, decoded)) {
             stopTimer(context, now, "closed")
         }
-        val state = loadState(context, items, now, zone)
+        val state = loadState(context, items, now, zone, confirmed)
         val plan = NudgePlanner.plan(items, now, zone, NudgeStore.readSettings(context), state)
             .take(NudgeScheduler.MAX_ALARMS)
         val exact = NudgeScheduler.canScheduleExact(context)
@@ -73,24 +77,25 @@ object NudgeEngine {
     }
 
     /** Prune the planner's memory and give each must-do its ladder anchor. */
-    private fun loadState(context: Context, items: List<TaskItem>, now: Long, zone: ZoneId): PlannerState {
+    private fun loadState(context: Context, items: List<TaskItem>, now: Long, zone: ZoneId, confirmed: Boolean): PlannerState {
         val today = NudgePlanner.localDate(now, zone)
         val fired = NudgeStore.readFired(context).filterValues { it > now - 3 * MS_PER_DAY }
         NudgeStore.writeFired(context, fired)
         val deferred = NudgeStore.readDeferred(context).filterValues { it > now - MS_PER_DAY }
         NudgeStore.writeDeferred(context, deferred)
         val pendingIds = NudgeStore.readOps(context).map { it.first }.toSet()
-        val closed = NudgePlanner.liveClosed(NudgeStore.readClosed(context), pendingIds, items, today)
+        val closed = NudgePlanner.liveClosed(NudgeStore.readClosed(context), pendingIds, items, today, confirmed)
         NudgeStore.writeClosed(context, closed)
-        val stored = NudgeStore.readAnchors(context)
-        val anchors = items.filter { it.isOpen && it.mustDo }
-            .associate { it.id to NudgePlanner.ladderAnchor(it, stored[it.id], today, zone).toString() }
+        val anchors = NudgePlanner.storedAnchors(items, NudgeStore.readAnchors(context), today)
         NudgeStore.writeAnchors(context, anchors)
+        val kept = NudgePlanner.liveKept(NudgeStore.readKept(context), items)
+        NudgeStore.writeKept(context, kept)
         return PlannerState(
             firedKeys = fired.keys,
             deferred = deferred,
             closedOn = closed,
             ladderAnchors = anchors,
+            kept = kept.keys,
             timerCommitmentId = NudgeStore.readTimer(context)?.commitmentId,
         )
     }
@@ -201,7 +206,7 @@ object NudgeEngine {
             NudgeNotifier.DROP -> close(context, commitmentId, "abandoned", now, zone)
             NudgeNotifier.LATER_1H -> defer(context, commitmentId, now + NudgeConstants.LATER_MINUTES * MS_PER_MINUTE)
             NudgeNotifier.TONIGHT -> defer(context, commitmentId, tonight(now, zone))
-            NudgeNotifier.KEEP -> NudgeNotifier.cancel(context, NudgeNotifier.notificationId(commitmentId))
+            NudgeNotifier.KEEP -> keep(context, commitmentId, now, zone)
             NudgeNotifier.PAUSE -> updateTimer(context, now) { it.pause(now) }
             NudgeNotifier.RESUME -> updateTimer(context, now) { it.resume(now) }
             NudgeNotifier.EXTEND -> updateTimer(context, now) { it.extend(NudgeConstants.EXTEND_MINUTES, now) }
@@ -216,12 +221,22 @@ object NudgeEngine {
         return if (eight > now + 30 * MS_PER_MINUTE) eight else now + NudgeConstants.LATER_MINUTES * MS_PER_MINUTE
     }
 
-    /** Answering the must-do moves its ladder anchor to tomorrow: today isn't an ignored day. */
+    /**
+     * Answering the must-do moves its ladder anchor to tomorrow: today isn't
+     * an ignored day. Not once it's kept: its ladder stays over.
+     */
     private fun engage(context: Context, commitmentId: String, now: Long, zone: ZoneId) {
         val anchors = NudgeStore.readAnchors(context)
-        if (commitmentId !in anchors) return
+        if (commitmentId !in anchors || commitmentId in NudgeStore.readKept(context)) return
         val tomorrow = NudgePlanner.localDate(now, zone).plusDays(1).toString()
         NudgeStore.writeAnchors(context, anchors + (commitmentId to tomorrow))
+    }
+
+    /** Keep on the stop question: the must-do stays, without its ladder. */
+    private fun keep(context: Context, commitmentId: String, now: Long, zone: ZoneId) {
+        val today = NudgePlanner.localDate(now, zone).toString()
+        NudgeStore.writeKept(context, NudgeStore.readKept(context) + (commitmentId to today))
+        NudgeNotifier.cancel(context, NudgeNotifier.notificationId(commitmentId))
     }
 
     private fun defer(context: Context, commitmentId: String, atMillis: Long) {
@@ -236,8 +251,17 @@ object NudgeEngine {
         NudgeStore.writeClosed(context, NudgeStore.readClosed(context) + (commitmentId to today))
         NudgeStore.writeDeferred(context, NudgeStore.readDeferred(context) - commitmentId)
         NudgeStore.enqueueStatus(context, commitmentId, status)
-        val timer = NudgeStore.readTimer(context)
-        if (timer?.commitmentId == commitmentId) stopTimer(context, now, if (status == "done") "done" else "dropped")
+        taskClosed(context, commitmentId, if (status == "done") "done" else "dropped", now)
+    }
+
+    /**
+     * A task was done, dropped or deleted (here, or in the app): stop its
+     * timer, recording [outcome], and forget its Keep.
+     */
+    @Synchronized
+    fun taskClosed(context: Context, commitmentId: String, outcome: String, now: Long = System.currentTimeMillis()) {
+        NudgeStore.writeKept(context, NudgeStore.readKept(context) - commitmentId)
+        if (NudgeStore.readTimer(context)?.commitmentId == commitmentId) stopTimer(context, now, outcome)
     }
 
     // -- Timer ---------------------------------------------------------------

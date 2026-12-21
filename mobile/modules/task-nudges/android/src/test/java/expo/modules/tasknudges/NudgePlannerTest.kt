@@ -194,39 +194,47 @@ class NudgePlannerTest {
     }
 
     @Test
-    fun `a one-off closed from a notification stays quiet until the list shows it closed, then reopens normally`() {
+    fun `a one-off closed from a notification stays quiet until a fetched list shows it reopened`() {
         val routine = item("daily", dueAt = at(18, 0, today.minusDays(1)), recurrence = "daily")
         val closed = mapOf("once" to today.toString(), "daily" to today.toString(), "old" to today.minusDays(3).toString())
         val staleList = listOf(item("once"), routine, item("old", recurrence = "daily"))
 
-        assertEquals(closed - "old", NudgePlanner.liveClosed(closed, setOf("once"), staleList, today))
-        val sentButStale = NudgePlanner.liveClosed(closed, emptySet(), staleList, today)
+        // Sent, but the stored list predates the write (a failed fetch, or the
+        // app's own reload racing the worker): nothing is dropped but old days.
+        val sentButStale = NudgePlanner.liveClosed(closed, emptySet(), staleList, today, confirmed = false)
         assertEquals(closed - "old", sentButStale)
         assertTrue(plan(staleList, now = at(8), state = PlannerState(closedOn = sentButStale)).on(today).none { it.commitmentId == "once" })
 
-        val freshList = listOf(item("once", status = "done"), routine)
-        val caughtUp = NudgePlanner.liveClosed(sentButStale, emptySet(), freshList, today)
-        assertEquals(mapOf("daily" to today.toString()), caughtUp)
+        // A fetched list that shows it closed keeps it quiet, so a stale list
+        // written after it can't bring its nudges back.
+        val fetched = listOf(routine)
+        val caughtUp = NudgePlanner.liveClosed(sentButStale, emptySet(), fetched, today, confirmed = true)
+        assertEquals(closed - "old", caughtUp)
+        assertTrue(plan(staleList, now = at(8), state = PlannerState(closedOn = caughtUp)).on(today).none { it.commitmentId == "once" })
 
-        val reopened = plan(listOf(item("once")), now = at(8), state = PlannerState(closedOn = caughtUp)).on(today)
+        // Still queued: a fetched list can't have seen the write yet.
+        assertEquals(closed - "old", NudgePlanner.liveClosed(closed, setOf("once"), staleList, today, confirmed = true))
+
+        // Fetched after the write and open again: the user reopened it.
+        val reopenedState = NudgePlanner.liveClosed(caughtUp, emptySet(), staleList, today, confirmed = true)
+        assertEquals(mapOf("daily" to today.toString()), reopenedState)
+        val reopened = plan(listOf(item("once")), now = at(8), state = PlannerState(closedOn = reopenedState)).on(today)
         assertEquals(listOf("once"), reopened.map { it.commitmentId })
     }
 
     @Test
-    fun `a timer's task stays open until it is closed, deleted, or a routine is done since the start`() {
+    fun `a timer's task stays open through edits and stops only once closed or gone from the list`() {
         val started = at(9)
         val timer = TimerState("t", "Task t", plannedMinutes = null, startedAtMillis = started)
         fun open(vararg items: TaskItem) = NudgePlanner.timerTaskOpen(timer, items.toList())
 
         assertTrue(open(item("t")))
-        assertTrue(open(item("t", dueAt = at(8, 0, today.plusDays(1)), updated = at(9, 30))))
-        assertTrue(open(item("t", dueAt = at(8), recurrence = "daily")))
-        assertTrue(open(item("t", recurrence = "daily", updated = started)))
+        assertTrue(open(item("t", duration = 180, updated = at(9, 30))))
+        assertTrue(open(item("t", recurrence = "daily", mustDo = true, updated = at(9, 45))))
+        assertTrue(open(item("t", dueAt = at(18), recurrence = "daily", lead = 30, updated = at(9, 45))))
         assertFalse(open(item("t", status = "done")))
         assertFalse(open(item("t", status = "abandoned")))
         assertFalse(open(item("other")))
-        assertFalse(open(item("t", recurrence = "daily", updated = at(9, 45))))
-        assertFalse(open(item("t", dueAt = at(18), recurrence = "daily", lead = 30, updated = at(9, 45))))
     }
 
     @Test
@@ -329,6 +337,42 @@ class NudgePlannerTest {
         assertEquals(today, NudgePlanner.ladderAnchor(untimed, null, today, zone))
         val later = item("must", dueAt = at(10, 0, today.plusDays(3)), mustDo = true)
         assertEquals(today.plusDays(3), NudgePlanner.ladderAnchor(later, today.toString(), today, zone))
+    }
+
+    @Test
+    fun `a must-do moved from a later day to today escalates from today`() {
+        val monday = today
+        val tuesday = today.plusDays(1)
+        val friday = today.plusDays(4)
+        val starredForFriday = item("must", dueAt = at(10, 0, friday), mustDo = true)
+        val kept = NudgePlanner.storedAnchors(listOf(starredForFriday), emptyMap(), monday)
+        assertEquals(mapOf("must" to monday.toString()), kept)
+
+        val keptTuesday = NudgePlanner.storedAnchors(listOf(starredForFriday), kept, tuesday)
+        val movedToTuesday = item("must", dueAt = at(10, 0, tuesday), mustDo = true)
+        val nudges = plan(listOf(movedToTuesday), now = at(8, 0, tuesday), state = PlannerState(ladderAnchors = keptTuesday))
+        // Counted from its new day, not from Friday: ladder Tuesday and
+        // Wednesday, then the stop question on Thursday.
+        assertTrue(nudges.on(tuesday).isNotEmpty() && nudges.on(tuesday).all { it.kind == NudgeKind.LADDER })
+        assertTrue(nudges.on(tuesday.plusDays(1)).all { it.kind == NudgeKind.LADDER })
+        assertEquals(listOf(NudgeKind.LADDER_STOP), nudges.on(tuesday.plusDays(2)).map { it.kind })
+    }
+
+    @Test
+    fun `a kept must-do gets only the quiet nudge, even after a later answer moves its anchor`() {
+        val must = item("must", mustDo = true)
+        val answeredAfterKeep = PlannerState(ladderAnchors = mapOf("must" to today.toString()), kept = setOf("must"))
+        val nudges = plan(listOf(must), now = at(8), state = answeredAfterKeep)
+        for (day in listOf(today, today.plusDays(1), today.plusDays(2))) {
+            assertEquals(listOf(NudgeKind.TASK), nudges.on(day).map { it.kind })
+        }
+    }
+
+    @Test
+    fun `a Keep lasts only while the task is still the open must-do`() {
+        val kept = mapOf("must" to today.toString(), "unstarred" to today.toString(), "done" to today.toString(), "gone" to today.toString())
+        val items = listOf(item("must", mustDo = true), item("unstarred"), item("done", mustDo = true, status = "done"))
+        assertEquals(mapOf("must" to today.toString()), NudgePlanner.liveKept(kept, items))
     }
 
     @Test

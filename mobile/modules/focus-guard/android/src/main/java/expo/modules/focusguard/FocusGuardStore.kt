@@ -51,12 +51,22 @@ object FocusGuardStore {
 
     // -- plan ---------------------------------------------------------------
 
+    /** The cached plan, plus the running task timer's block (ADR-0044) when one runs. */
     @Synchronized
     fun readPlan(context: Context): FocusPlan =
         try {
             FocusPlanCodec.decode(prefs(context).getString(FocusConstants.PREFS_KEY_PLAN, null))
+                .withBlock(readTimerBlock(context))
         } catch (e: Exception) {
             FocusPlan.EMPTY
+        }
+
+    private fun readTimerBlock(context: Context): GuardedBlock? =
+        try {
+            val timer = context.getSharedPreferences(FocusConstants.TIMER_BLOCK_PREFS, Context.MODE_PRIVATE)
+            FocusPlanCodec.decodeTimerBlock(timer.getString(FocusConstants.TIMER_BLOCK_KEY, null))
+        } catch (e: Exception) {
+            null
         }
 
     /** Store [plan] and drop nudge memory for occurrences no longer in it. */

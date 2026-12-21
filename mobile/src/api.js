@@ -101,10 +101,19 @@ export async function listCommitments(statusFilter = null) {
 // against distractions.
 // There's no section/tag field: the client never sets group_name (ADR-0023,
 // ADR-0028), so the server keeps its default.
-export async function createCommitment({ text, due_at = null, duration_minutes = null, focus = false }) {
+export async function createCommitment({
+  text,
+  due_at = null,
+  duration_minutes = null,
+  focus = false,
+  kind = null,
+  must_do = false,
+}) {
+  // kind null lets the server infer it (ADR-0041); must_do stars today's
+  // one must-do (ADR-0044).
   return apiFetch('/commitments', {
     method: 'POST',
-    body: JSON.stringify({ text, due_at, duration_minutes, focus }),
+    body: JSON.stringify({ text, due_at, duration_minutes, focus, kind, must_do }),
   })
 }
 

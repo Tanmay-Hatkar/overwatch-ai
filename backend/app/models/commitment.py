@@ -8,7 +8,7 @@ Multiple schemas exist because the API exposes different shapes for
 different operations:
 
   CommitmentKind     - what sort of item it is: todo, meeting, event, ... (ADR-0041)
-  CommitmentBase     - shared fields (text, due_at, duration_minutes, focus, kind, ...)
+  CommitmentBase     - shared fields (text, due_at, duration_minutes, focus, kind, must_do, ...)
   CommitmentCreate   - what POST /commitments accepts
   CommitmentUpdate   - what PATCH /commitments/{id} accepts (all fields optional)
   CommitmentResponse - what the API returns (adds id, status, timestamps)
@@ -127,6 +127,14 @@ class CommitmentBase(BaseModel):
             "length, else todo. Always set on a response."
         ),
     )
+    must_do: bool = Field(
+        default=False,
+        description=(
+            "The user's starred must-do (ADR-0044): the one task whose phone "
+            "nudges escalate until it's done. At most one open commitment per "
+            "user has it; starring one unstars the others."
+        ),
+    )
     group_name: str = Field(
         default="",
         max_length=100,
@@ -177,6 +185,7 @@ class CommitmentUpdate(BaseModel):
     duration_minutes: int | None = Field(default=None, ge=1, le=MAX_DURATION_MINUTES)
     focus: bool | None = None
     kind: CommitmentKind | None = None
+    must_do: bool | None = None
 
 
 class CommitmentResponse(CommitmentBase):

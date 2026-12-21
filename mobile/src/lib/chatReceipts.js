@@ -22,6 +22,29 @@ import { clockTime, isSameDay } from './today'
 import { kindMeta, kindNoun } from './kinds'
 
 /**
+ * One-tap "When?" / "How long?" for a task chat just added (ADR-0044), so
+ * every task has a when and, if the user wants, a length for its timer.
+ * Asked when it has no time, or its time has already passed (a date-only
+ * "today" is saved at 9 AM), and how long when no length is known.
+ * Recurring routines keep their own rhythm and aren't asked.
+ *
+ * Args:
+ *   commitment: the added commitment.
+ *   now: the current time.
+ *
+ * Returns:
+ *   { id, needsWhen, needsLength }, or null when there's nothing to ask.
+ */
+export function quickPlanFor(commitment, now = new Date()) {
+  if (!commitment?.id || commitment.status === 'done') return null
+  if (commitment.recurrence && commitment.recurrence !== 'none') return null
+  const needsWhen = !commitment.due_at || new Date(commitment.due_at) <= now
+  const needsLength = !(commitment.duration_minutes > 0)
+  if (!needsWhen && !needsLength) return null
+  return { id: commitment.id, needsWhen, needsLength }
+}
+
+/**
  * The receipt for a chat result, or null when nothing changed.
  *
  * Args:
@@ -29,11 +52,12 @@ import { kindMeta, kindNoun } from './kinds'
  *   now: the current time, for "today" vs a weekday in the time line.
  *
  * Returns:
- *   { kind, icon, title, detail, undo, progress } or null, where `undo` is
+ *   { kind, icon, title, detail, undo, progress, quickPlan } or null, where `undo` is
  *   { id } of the todo to delete, { ids, unschedule } for a day plan (todos
  *   to delete, todos to clear the time of), { reopen } for closed todos
  *   ([{ id, due_at }] to set open again at that time), or null, and `progress` (for
- *   goals) is 0..1 with `done`/`target` for the ring.
+ *   goals) is 0..1 with `done`/`target` for the ring, and `quickPlan` (an
+ *   added todo) is quickPlanFor()'s ask, or null.
  */
 export function receiptFor(result, now = new Date()) {
   const { intent, commitment, goal, locked_in: lockedIn } = result ?? {}
@@ -46,6 +70,7 @@ export function receiptFor(result, now = new Date()) {
       title: `Added ${kindNoun(commitment.kind)}: ${commitment.text}`,
       detail: commitmentDetail(commitment, now),
       undo: commitment.id ? { id: commitment.id } : null,
+      quickPlan: quickPlanFor(commitment, now),
     }
   }
   if (intent === 'modify_commitment' && commitment) {

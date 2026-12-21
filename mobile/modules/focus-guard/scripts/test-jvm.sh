@@ -32,4 +32,5 @@ java -cp "$OUT/classes:$CP:$(dirname "$(command -v kotlinc)")/../lib/kotlin-stdl
   expo.modules.focusguard.FocusRulesTest \
   expo.modules.focusguard.NudgePolicyTest \
   expo.modules.focusguard.FocusPlanCodecTest \
-  expo.modules.focusguard.UsageEventsTest
+  expo.modules.focusguard.UsageEventsTest \
+  expo.modules.focusguard.TimerBlockTest

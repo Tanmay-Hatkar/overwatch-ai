@@ -116,6 +116,12 @@ def test_plans_chat_reminders() -> None:
             ev("reminder_delivered", kind="reminder"),
             ev("reminder_delivered", kind="stale_check"),
             ev("reminder_response", kind="reminder", action="done"),
+            ev("reminder_scheduled", kind="task", step=0, fire_at_ms=1, exact=True),
+            ev("reminder_scheduled", kind="ladder", step=1, fire_at_ms=2, exact=True),
+            ev("reminder_scheduled", kind="ladder", step=2, fire_at_ms=3, exact=False),
+            ev("timer_started", planned_minutes=60, source="nudge"),
+            ev("timer_stopped", planned_minutes=60, actual_minutes=75, outcome="done"),
+            ev("timer_stopped", actual_minutes=20, outcome="stopped"),
         ]
     )
     assert s.plans.created == {"chat": 2, "manual": 1}
@@ -125,6 +131,9 @@ def test_plans_chat_reminders() -> None:
     assert (s.chat.messages, s.chat.average_length, s.chat.failed) == (2, 15.5, 1)
     assert s.reminders.delivered == 2
     assert s.reminders.responses == {"done": 1}
+    assert s.reminders.scheduled == 3
+    assert (s.reminders.timers_started, s.reminders.timers_done) == (1, 1)
+    assert (s.reminders.timer_planned_minutes, s.reminders.timer_actual_minutes) == (60, 95)
 
 
 def test_errors_onboarding_permissions_timeline() -> None:

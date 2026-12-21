@@ -48,6 +48,14 @@ object FocusPlanCodec {
         return JSONObject().put("blocks", blocks).put("packages", packages).toString()
     }
 
+    /** The running task timer's block (see FocusConstants.TIMER_BLOCK_PREFS), or null. */
+    fun decodeTimerBlock(json: String?): GuardedBlock? =
+        if (json.isNullOrBlank()) null else try {
+            decodeBlock(JSONObject(json))
+        } catch (e: Exception) {
+            null
+        }
+
     private fun decodeBlocks(array: JSONArray?): List<GuardedBlock> {
         if (array == null) return emptyList()
         return (0 until array.length()).mapNotNull { i -> decodeBlock(array.optJSONObject(i)) }

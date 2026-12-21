@@ -152,6 +152,14 @@ and parser prompts emit `duration_minutes` and `focus` as structured JSON
 fields, and `services/timed_block_fields.py` validates them without failing
 the capture.
 
+### Today's must-do (ADR-0044)
+
+- `must_do` — `BOOLEAN NOT NULL DEFAULT FALSE` (migration 019). At most one
+  per user is meant to be set: `CommitmentService` calls
+  `CommitmentRepository.clear_must_do(user_id, except_id)` whenever a create
+  or `PATCH` sets it. Only the must-do gets the escalating ladder on
+  Android; the edit sheet's "Today's must-do" card sets it.
+
 ### Goal (weekly rate goal, ADR-0026)
 
 The PRD §4.4 shape of a commitment: "do X, N times, this week".
@@ -240,6 +248,57 @@ private usage log does, while it is switched on (ADR-0036).
   builds the entries (pure, JVM-tested) and JS drains them
   (`drainUsageEvents`).
 
+### Task nudges and the task timer (ADR-0044, Android)
+
+`mobile/modules/task-nudges` (Kotlin Expo module) plans and posts task
+reminders natively, so they arrive and can be answered without the app.
+
+- `NudgePlanner` (pure, JVM-tested): open commitments + now + settings +
+  state → the next 3 days of `PlannedNudge`s. Own time first; untimed or
+  already-missed tasks get a slot (Morning 9:00, After lunch 14:00, Evening
+  19:00, least-used first, a slot near a planned nudge counts as used, daily
+  budget 3); carried-over one-offs for 3 days; untimed rest after 7 days;
+  Later replaces the day's nudge; closed or running tasks are skipped. The
+  newest open `must_do` gets the ladder (`LadderSteps`, per intensity) from
+  its anchor (the day first seen, or the day after an answer; never before
+  its current due day, applied at plan time), then after 2 ignored days a
+  single "stop?" ask, then a quiet nudge. Keep on the ask ends the ladder
+  (a `keptMustDos` marker, cleared once it's no longer the open must-do or
+  is closed, so later answers don't re-arm it); Drop closes the task.
+- `NudgeEngine`: `replan` (stops a timer whose task is no longer open in
+  the list; load + prune state, plan, `NudgeScheduler` reconciles exact
+  alarms, logs `reminder_scheduled`; a notification-closed task's `closedOn`
+  entry lasts up to 2 days, dropped early only when the worker's list,
+  fetched after the write was sent, shows a one-off open again),
+  `taskClosed` (JS `stopTimer` bridge and notification Done / Drop: stops
+  that task's timer and forgets its Keep; an edit never stops a timer),
+  `onAlarm` (post,
+  log `reminder_delivered`; ladder steps over 30 min late are skipped; a
+  key is delivered once, so an alarm a re-plan re-armed, or a kept
+  must-do's ladder step or stop question, is dropped unseen),
+  `onAction` (Start / Done / Later → In 1 hr | Tonight | Drop / Keep /
+  timer buttons; logs `reminder_response`).
+- `NudgeNotifier`: channels `task_nudges`, `task_nudges_urgent` (full-screen
+  last call, `NudgeAlertActivity`), `task_timer_live`; one notification per
+  task, one for the timer.
+- `TaskTimer` (pure): countdown with planned length or count-up; pause,
+  +30/+15 min, time-up and "Still on it?" alarms. While running it writes a
+  guarded block to `hyperfocus_task_timer` prefs, which `FocusGuardStore`
+  merges into the focus plan. `timer_started` / `timer_stopped` carry
+  planned and actual minutes.
+- `NudgeSyncWorker` (WorkManager): hourly fetch of
+  `GET /commitments?status_filter=open` + replan, and a one-off flush of
+  queued `PATCH` status changes from notification buttons. Token and API
+  base live in `noBackupFilesDir` (`NudgeConfigStore`). Boot, app update and
+  clock/time-zone changes re-plan.
+- JS: `lib/taskNudges.js` (sync, refresh on start/foreground/chat change
+  and after a task is closed, moved or deleted on Today, Reflection or a
+  ring alarm,
+  intensity, full-screen permission check, drains native usage events),
+  `lib/taskNudgesConfig.js` (token hand-off from `lib/auth.js`). On Android
+  `syncCommitmentReminders` hands off to it instead of expo-notifications;
+  ring escalation (ADR-0021) is limited to meetings and events.
+
 ### Private usage log (ADR-0036)
 
 The app's own record of how the developer uses it and what goes wrong, for
@@ -254,8 +313,9 @@ a daily/weekly review. Our backend only; no third-party analytics.
   skipped|edited`, `distraction_detected`, `nudge_shown`, `nudge_response`,
   `plan_created|changed|deleted`, `chat_message_sent` (with `via`
   typed|voice|chip and `read_aloud`, ADR-0039),
-  `day_plan_proposed|confirmed` (ADR-0040), `reminder_delivered`,
-  `reminder_response`, `onboarding_step`, `permission_result`,
+  `day_plan_proposed|confirmed` (ADR-0040), `reminder_scheduled`,
+  `reminder_delivered`, `reminder_response`, `timer_started`,
+  `timer_stopped` (ADR-0044), `onboarding_step`, `permission_result`,
   `client_error`, `api_error`, `native_error`.
 - Properties are short scalars; keys that would carry chat or plan text are
   rejected; only error events may carry a long `message`/`stack`.

@@ -11,6 +11,7 @@
 import { Platform } from 'react-native'
 import * as SecureStore from 'expo-secure-store'
 import { configureWidget, clearWidget } from './widget'
+import { configureTaskNudges, clearTaskNudges } from './taskNudges'
 
 const TOKEN_KEY = 'ow.session.token'
 
@@ -37,7 +38,8 @@ export async function getStoredToken() {
 
 /**
  * Persist the bearer token in secure storage. Also mirrors it into the
- * home-screen widget's own native config store (ADR-0020). Awaited (not
+ * home-screen widget's own native config store (ADR-0020) and the task
+ * nudges' (ADR-0044), whose background refresh calls the backend too. Awaited (not
  * fire-and-forget) so the mirror is done before this function returns --
  * configureWidget()/Widget.configure() still catch their own errors
  * internally, so a widget-config failure here can't reject this call or
@@ -46,6 +48,7 @@ export async function getStoredToken() {
 export async function setStoredToken(token) {
   await store.setItemAsync(TOKEN_KEY, token)
   await configureWidget(token)
+  await configureTaskNudges(token)
 }
 
 /**
@@ -61,4 +64,5 @@ export async function clearStoredToken() {
     // nothing to clear
   }
   await clearWidget()
+  await clearTaskNudges()
 }

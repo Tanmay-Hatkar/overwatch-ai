@@ -1,0 +1,146 @@
+package expo.modules.tasknudges
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
+
+/**
+ * JSON in and out of the nudge store (ADR-0044). Pure (org.json only).
+ *
+ * Commitments arrive as the GET /commitments array, from JS or from the
+ * background refresh. Malformed entries are skipped rather than failing the
+ * whole list, so one odd row can't silence every nudge.
+ */
+object NudgeCodec {
+
+    /** Parse a GET /commitments body into tasks; bad rows are skipped. */
+    fun decodeItems(json: String?): List<TaskItem> {
+        if (json.isNullOrBlank()) return emptyList()
+        val array = try {
+            JSONArray(json)
+        } catch (e: Exception) {
+            return emptyList()
+        }
+        return (0 until array.length()).mapNotNull { i -> decodeItem(array.optJSONObject(i)) }
+    }
+
+    private fun decodeItem(obj: JSONObject?): TaskItem? {
+        obj ?: return null
+        val id = obj.optString("id", "")
+        val text = obj.optString("text", "")
+        if (id.isEmpty() || text.isEmpty()) return null
+        return TaskItem(
+            id = id,
+            text = text,
+            status = obj.optString("status", "open"),
+            dueAtMillis = timestamp(obj, "due_at"),
+            durationMinutes = if (obj.isNull("duration_minutes")) null else obj.optInt("duration_minutes", 0).takeIf { it > 0 },
+            recurrence = obj.optString("recurrence", "none"),
+            reminderPhrase = if (obj.isNull("reminder_phrase")) null else obj.optString("reminder_phrase", "").ifBlank { null },
+            leadMinutes = obj.optInt("reminder_lead_minutes", 0),
+            mustDo = obj.optBoolean("must_do", false),
+            createdAtMillis = timestamp(obj, "created_at"),
+            updatedAtMillis = timestamp(obj, "updated_at"),
+        )
+    }
+
+    private fun timestamp(obj: JSONObject, key: String): Long? =
+        if (obj.isNull(key)) null else parseTimestamp(obj.optString(key, ""))
+
+    /**
+     * A backend timestamp in epoch millis. The API sends offset-bearing ISO
+     * strings ("2026-07-09T14:30:00+00:00"); a naive one is read as UTC.
+     */
+    fun parseTimestamp(raw: String): Long? {
+        if (raw.isBlank()) return null
+        return runCatching { OffsetDateTime.parse(raw).toInstant().toEpochMilli() }
+            .recoverCatching { Instant.parse(raw).toEpochMilli() }
+            .recoverCatching { LocalDateTime.parse(raw).toInstant(ZoneOffset.UTC).toEpochMilli() }
+            .getOrNull()
+    }
+
+    // -- Settings ---------------------------------------------------------------
+
+    fun encodeSettings(settings: NudgeSettings): String =
+        JSONObject().put("intensity", settings.intensity.wire).put("dailyBudget", settings.dailyBudget).toString()
+
+    fun decodeSettings(json: String?): NudgeSettings {
+        if (json.isNullOrBlank()) return NudgeSettings()
+        return try {
+            val obj = JSONObject(json)
+            NudgeSettings(
+                intensity = Intensity.fromWire(obj.optString("intensity", "")),
+                dailyBudget = obj.optInt("dailyBudget", NudgeConstants.DEFAULT_DAILY_BUDGET).coerceIn(0, 10),
+            )
+        } catch (e: Exception) {
+            NudgeSettings()
+        }
+    }
+
+    // -- Maps ---------------------------------------------------------------
+
+    fun encodeLongMap(map: Map<String, Long>): String = JSONObject(map as Map<*, *>).toString()
+
+    fun decodeLongMap(json: String?): Map<String, Long> = decodeObject(json) { obj, key -> obj.optLong(key) }
+
+    fun encodeStringMap(map: Map<String, String>): String = JSONObject(map as Map<*, *>).toString()
+
+    fun decodeStringMap(json: String?): Map<String, String> = decodeObject(json) { obj, key -> obj.optString(key) }
+
+    private fun <T> decodeObject(json: String?, read: (JSONObject, String) -> T): Map<String, T> {
+        if (json.isNullOrBlank()) return emptyMap()
+        return try {
+            val obj = JSONObject(json)
+            obj.keys().asSequence().associateWith { read(obj, it) }
+        } catch (e: Exception) {
+            emptyMap()
+        }
+    }
+
+    // -- Timer ---------------------------------------------------------------
+
+    fun encodeTimer(timer: TimerState): String = JSONObject()
+        .put("commitmentId", timer.commitmentId)
+        .put("text", timer.text)
+        .put("plannedMinutes", timer.plannedMinutes ?: JSONObject.NULL)
+        .put("startedAt", timer.startedAtMillis)
+        .put("accumulated", timer.accumulatedMillis)
+        .put("runningSince", timer.runningSinceMillis ?: JSONObject.NULL)
+        .put("extraMinutes", timer.extraMinutes)
+        .put("nextCheck", timer.nextCheckElapsedMillis)
+        .toString()
+
+    fun decodeTimer(json: String?): TimerState? {
+        if (json.isNullOrBlank()) return null
+        return try {
+            val obj = JSONObject(json)
+            TimerState(
+                commitmentId = obj.getString("commitmentId"),
+                text = obj.optString("text", ""),
+                plannedMinutes = if (obj.isNull("plannedMinutes")) null else obj.getInt("plannedMinutes"),
+                startedAtMillis = obj.getLong("startedAt"),
+                accumulatedMillis = obj.optLong("accumulated", 0L),
+                runningSinceMillis = if (obj.isNull("runningSince")) null else obj.getLong("runningSince"),
+                extraMinutes = obj.optInt("extraMinutes", 0),
+                nextCheckElapsedMillis = obj.optLong("nextCheck", NudgeConstants.STILL_ON_IT_MINUTES * 60_000L),
+            )
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /**
+     * The running timer as the focus guard reads it (see
+     * NudgeConstants.TIMER_BLOCK_PREFS): the same fields as a GET /focus/today
+     * block, in epoch millis.
+     */
+    fun encodeGuardBlock(timer: TimerState, startMillis: Long, endMillis: Long): String = JSONObject()
+        .put("id", timer.commitmentId)
+        .put("text", timer.text)
+        .put("startMillis", startMillis)
+        .put("endMillis", endMillis)
+        .toString()
+}

@@ -84,6 +84,7 @@ class CommitmentRepository:
         duration_minutes: int | None = None,
         focus: bool = False,
         kind: str = "todo",
+        must_do: bool = False,
     ) -> CommitmentResponse:
         """
         Insert a new commitment owned by user_id.
@@ -100,6 +101,7 @@ class CommitmentRepository:
             duration_minutes: Block length from due_at (None = no length).
             focus: Whether the block is guarded against distractions.
             kind: What sort of item it is (ADR-0041), e.g. 'todo', 'meeting'.
+            must_do: Whether it is the user's starred must-do (ADR-0044).
 
         Returns:
             The newly created commitment.
@@ -112,9 +114,9 @@ class CommitmentRepository:
             """
             INSERT INTO commitments
                 (id, user_id, text, due_at, status, recurrence, reminder_lead_minutes,
-                 reminder_phrase, group_name, duration_minutes, focus, kind,
+                 reminder_phrase, group_name, duration_minutes, focus, kind, must_do,
                  created_at, updated_at)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """,
             (
                 new_id,
@@ -129,6 +131,7 @@ class CommitmentRepository:
                 duration_minutes,
                 focus,
                 kind,
+                must_do,
                 now,
                 now,
             ),
@@ -188,6 +191,7 @@ class CommitmentRepository:
         duration_minutes: int | None = None,
         focus: bool | None = None,
         kind: str | None = None,
+        must_do: bool | None = None,
     ) -> CommitmentResponse | None:
         """
         Partial update of a commitment, scoped to its owner.
@@ -223,6 +227,8 @@ class CommitmentRepository:
             updates["focus"] = focus
         if kind is not None:
             updates["kind"] = kind
+        if must_do is not None:
+            updates["must_do"] = must_do
 
         if not updates:
             return existing
@@ -237,6 +243,23 @@ class CommitmentRepository:
         )
         self._commit()
         return self.get(user_id, commitment_id)
+
+    def clear_must_do(self, user_id: UUID, except_id: UUID | None = None) -> None:
+        """
+        Unstar the user's other must-dos (ADR-0044), so at most one stays.
+
+        Args:
+            user_id: Owner whose commitments are unstarred.
+            except_id: The commitment that keeps its star, if any.
+        """
+        self._conn.execute(
+            """
+            UPDATE commitments SET must_do = FALSE
+             WHERE user_id = %s AND must_do AND id IS DISTINCT FROM %s
+            """,
+            (user_id, except_id),
+        )
+        self._commit()
 
     def set_due_at(
         self, user_id: UUID, commitment_id: UUID, due_at: datetime | None
@@ -437,6 +460,7 @@ class CommitmentRepository:
             duration_minutes=row["duration_minutes"],
             focus=row["focus"],
             kind=CommitmentKind(row["kind"] or "todo"),
+            must_do=bool(row.get("must_do", False)),
             stale_check_sent_at=row["stale_check_sent_at"],
             created_at=row["created_at"],
             updated_at=row["updated_at"],

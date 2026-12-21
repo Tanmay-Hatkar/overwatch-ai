@@ -1,0 +1,31 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.tasknudges'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.tasknudges"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+  lintOptions {
+    abortOnError false
+  }
+}
+
+dependencies {
+  implementation "androidx.core:core-ktx:1.13.1"
+  implementation "androidx.work:work-runtime-ktx:2.9.1"
+  // Already in every React Native app (its networking uses it); needed here
+  // because HttpURLConnection can't send PATCH.
+  implementation "com.squareup.okhttp3:okhttp:4.9.2"
+
+  // JVM unit tests for the pure planner, copy, timer and codec (src/test).
+  // org.json is a stub in android.jar, so the real implementation is added.
+  testImplementation "junit:junit:4.13.2"
+  testImplementation "org.json:json:20240303"
+}

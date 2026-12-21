@@ -101,3 +101,25 @@ jest.mock('expo-speech', () => ({
   isSpeakingAsync: jest.fn(() => Promise.resolve(false)),
   maxSpeechInputLength: 4000,
 }))
+
+/**
+ * Task nudges (ADR-0044) are a local native module with no JS fallback on
+ * Android, so every test sees inert stubs. Tests that check what gets
+ * scheduled import the module and assert on these mocks.
+ */
+jest.mock('./modules/task-nudges', () => ({
+  __esModule: true,
+  default: {
+    configure: jest.fn(() => Promise.resolve(true)),
+    clear: jest.fn(() => Promise.resolve(true)),
+    sync: jest.fn(() => Promise.resolve([])),
+    replan: jest.fn(() => Promise.resolve([])),
+    getSettings: jest.fn(() => Promise.resolve({ intensity: 'normal', dailyBudget: 3 })),
+    setIntensity: jest.fn(() => Promise.resolve(true)),
+    startTimer: jest.fn(() => Promise.resolve(true)),
+    stopTimer: jest.fn(() => Promise.resolve(null)),
+    getTimer: jest.fn(() => Promise.resolve(null)),
+    drainEvents: jest.fn(() => Promise.resolve([])),
+    addListener: jest.fn(() => ({ remove: jest.fn() })),
+  },
+}))

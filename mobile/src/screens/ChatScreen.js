@@ -19,6 +19,8 @@ import PlanCard from '../components/PlanCard'
 import { mergeReceipts, receiptFor } from '../lib/chatReceipts'
 import { pendingPlanTurn, planUsage } from '../lib/dayPlan'
 import { track } from '../lib/usageLog'
+import { refreshTaskNudges } from '../lib/taskNudges'
+import QuickPlanChips from '../components/QuickPlanChips'
 import { planProps } from '../lib/usageEvents'
 import { speak, speakableText, stopSpeaking } from '../lib/speech'
 import { readAutoRead, writeAutoRead, AUTO_READ_DEFAULT } from '../lib/voicePrefs'
@@ -275,6 +277,7 @@ export default function ChatScreen({ navigation, route }) {
         .map(({ role, content }) => ({ role, content }))
       const result = await sendChatMessage(trimmed, promptHistory, undefined, planTurn?.plan)
       logChatResult(trimmed.length, Date.now() - sentAt, result, logProps, !!planTurn)
+      if (changesPlan(result)) refreshTaskNudges()
 
       const assistantTurn = {
         id: makeId(),
@@ -317,6 +320,7 @@ export default function ChatScreen({ navigation, route }) {
     try {
       const result = await lockDayPlan(turn.plan)
       logPlanLocked(result, 'button')
+      refreshTaskNudges()
       const exchange = [
         { id: makeId(), role: 'user', content: LOCK_IN_MESSAGE },
         {
@@ -352,6 +356,7 @@ export default function ChatScreen({ navigation, route }) {
     mark('busy')
     try {
       await undoChanges(receipt.undo)
+      refreshTaskNudges()
       mark('done')
     } catch {
       mark('failed')
@@ -615,6 +620,9 @@ function ChatBubble({ turn, isLatest, onChipTap, onUndo, speaking, onReadAloud, 
         />
       )}
       {!!turn.receipt && <Receipt receipt={turn.receipt} onUndo={() => onUndo(turn.receipt)} />}
+      {!!turn.receipt?.quickPlan && turn.receipt.undoState !== 'done' && (
+        <QuickPlanChips plan={turn.receipt.quickPlan} onChanged={refreshTaskNudges} />
+      )}
       {showChips && (
         <View style={styles.chipRow}>
           {turn.clarifyOptions.map((option) => (
@@ -704,6 +712,17 @@ function logChatResult(length, replyMs, result, voiceProps, hadPendingPlan) {
   if (result.intent === 'modify_commitment') {
     track('plan_changed', { commitment_id: commitment.id, source: 'chat', timed: planProps(commitment).timed })
   }
+}
+
+/**
+ * Whether a chat reply added, changed, closed or locked in commitments, so
+ * the phone's task nudges should re-plan now (ADR-0044) rather than wait for
+ * the next Today load.
+ */
+export function changesPlan(result) {
+  if (!result) return false
+  if (['add_commitment', 'modify_commitment', 'close_commitment'].includes(result.intent)) return true
+  return result.intent === 'confirm_plan' && !!result.locked_in
 }
 
 /** Usage log: each commitment chat finished, dropped or deleted. */

@@ -1,0 +1,88 @@
+package expo.modules.tasknudges
+
+/**
+ * Plain data the nudge planner works on (ADR-0044). No Android types, so the
+ * planner, the copy and the timer run and are tested on a plain JVM.
+ *
+ * Times are epoch milliseconds (UTC instants). Local days are "YYYY-MM-DD"
+ * keys in the device's time zone, which the caller passes in.
+ */
+
+/** One commitment, as GET /commitments returns it, reduced to what nudges need. */
+data class TaskItem(
+    val id: String,
+    val text: String,
+    val status: String,
+    val dueAtMillis: Long?,
+    val durationMinutes: Int?,
+    val recurrence: String,
+    val reminderPhrase: String?,
+    val leadMinutes: Int,
+    val mustDo: Boolean,
+    val createdAtMillis: Long?,
+    val updatedAtMillis: Long?,
+) {
+    val isOpen: Boolean get() = status == "open"
+    val isRecurring: Boolean get() = recurrence == "daily" || recurrence == "weekly"
+}
+
+/** How hard the must-do ladder pushes (the user's setting). */
+enum class Intensity(val wire: String) {
+    CHILL("chill"),
+    NORMAL("normal"),
+    UNHINGED("unhinged"),
+    ;
+
+    companion object {
+        fun fromWire(value: String?): Intensity = entries.firstOrNull { it.wire == value } ?: NORMAL
+    }
+}
+
+/** The user's nudge settings. */
+data class NudgeSettings(
+    val intensity: Intensity = Intensity.NORMAL,
+    val dailyBudget: Int = NudgeConstants.DEFAULT_DAILY_BUDGET,
+)
+
+/** What a scheduled nudge is for. */
+enum class NudgeKind(val wire: String) {
+    /** The one quiet nudge every task gets on its day. */
+    TASK("task"),
+
+    /** A step of the must-do escalation ladder. */
+    LADDER("ladder"),
+
+    /** "I'll stop bugging you about this one - Keep / Drop". */
+    LADDER_STOP("ladder_stop"),
+}
+
+/** One notification the planner wants posted at [fireAtMillis]. */
+data class PlannedNudge(
+    val key: String,
+    val commitmentId: String,
+    val fireAtMillis: Long,
+    val kind: NudgeKind,
+    val step: Int,
+    val title: String,
+    val body: String,
+    val fullScreen: Boolean,
+)
+
+/**
+ * Device-side memory the planner reads, all kept by [NudgeStore]:
+ *
+ *  - [firedKeys]: nudges already posted, so a re-plan never repeats one;
+ *  - [deferred]: commitment id -> instant the user pushed it to with Later;
+ *  - [closedOn]: commitment id -> local day it was marked done or dropped from
+ *    a notification, until the server's copy catches up;
+ *  - [ladderAnchors]: must-do id -> first local day that counts toward
+ *    "ignored" (moves to tomorrow whenever the user answers a ladder nudge);
+ *  - [timerCommitmentId]: the task whose timer is running, which gets no nudges.
+ */
+data class PlannerState(
+    val firedKeys: Set<String> = emptySet(),
+    val deferred: Map<String, Long> = emptyMap(),
+    val closedOn: Map<String, String> = emptyMap(),
+    val ladderAnchors: Map<String, String> = emptyMap(),
+    val timerCommitmentId: String? = null,
+)

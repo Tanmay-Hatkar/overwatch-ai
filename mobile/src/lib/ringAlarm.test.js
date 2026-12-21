@@ -54,6 +54,7 @@ function commitment(overrides = {}) {
     status: 'open',
     due_at: null,
     reminder_phrase: null,
+    kind: 'meeting',
     ...overrides,
   }
 }
@@ -106,6 +107,16 @@ describe('reconcileRingAlarms', () => {
   it('skips commitments with no due date', async () => {
     await reconcileRingAlarms([commitment({ due_at: null })])
     expect(RingAlarm.ring).not.toHaveBeenCalled()
+  })
+
+  it('rings only for meetings and events, not todos (ADR-0044)', async () => {
+    const dueAt = new Date('2026-05-13T17:00:00Z').toISOString()
+    await reconcileRingAlarms([
+      commitment({ id: 'todo', kind: 'todo', due_at: dueAt }),
+      commitment({ id: 'focus', kind: 'focus', due_at: dueAt }),
+      commitment({ id: 'event', kind: 'event', due_at: dueAt }),
+    ])
+    expect(RingAlarm.ring.mock.calls.map((call) => call[1])).toEqual(['event'])
   })
 
   it('skips done commitments', async () => {

@@ -10,6 +10,14 @@ import ScreenHeader from '../components/ScreenHeader'
 import IconButton from '../components/IconButton'
 import Button from '../components/Button'
 import ConfirmModal from '../components/ConfirmModal'
+import SegmentedControl from '../components/SegmentedControl'
+import {
+  DEFAULT_INTENSITY,
+  getNudgeIntensity,
+  INTENSITIES,
+  isTaskNudgesSupported,
+  setNudgeIntensity,
+} from '../lib/taskNudges'
 import { font, makeStyles, radius, spacing, type, useTheme, weight } from '../theme'
 
 /**
@@ -18,6 +26,8 @@ import { font, makeStyles, radius, spacing, type, useTheme, weight } from '../th
  * Google Calendar: Connect opens Google's consent screen in the system
  * browser (read-only access); once linked, today's events show on the
  * Today timeline. Disconnect revokes the access and forgets the token.
+ * Nudges (ADR-0044, Android): how hard the starred must-do's nudges push,
+ * Chill / Normal / Unhinged. Other tasks always get one quiet nudge.
  * Sign out lives here too, under the account. Opened from Today's header;
  * a hidden route in the tab navigator (ADR-0033), so back returns to Today.
  */
@@ -30,6 +40,7 @@ export default function SettingsScreen({ navigation }) {
   const [connected, setConnected] = useState(null)
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState(null) // 'disconnect' | 'signout' | null
+  const [intensity, setIntensity] = useState(DEFAULT_INTENSITY)
 
   const loadConnection = useCallback(async () => {
     try {
@@ -43,8 +54,14 @@ export default function SettingsScreen({ navigation }) {
   useFocusEffect(
     useCallback(() => {
       loadConnection()
+      getNudgeIntensity().then(setIntensity)
     }, [loadConnection]),
   )
+
+  function pickIntensity(value) {
+    setIntensity(value)
+    setNudgeIntensity(value)
+  }
 
   async function handleConnect() {
     setBusy(true)
@@ -100,6 +117,17 @@ export default function SettingsScreen({ navigation }) {
         <Text style={styles.footnote}>
           Read-only. Hyperfocus never changes your calendar; it only shows today’s events next to your plan.
         </Text>
+
+        {isTaskNudgesSupported() && (
+          <>
+            <Text style={styles.sectionTitle}>Must-do nudges</Text>
+            <SegmentedControl options={INTENSITIES} value={intensity} onChange={pickIntensity} />
+            <Text style={styles.footnote}>
+              {INTENSITIES.find((i) => i.value === intensity)?.description} Only your starred must-do escalates; other
+              tasks get one quiet nudge.
+            </Text>
+          </>
+        )}
 
         <Text style={styles.sectionTitle}>Account</Text>
         <View style={styles.card}>

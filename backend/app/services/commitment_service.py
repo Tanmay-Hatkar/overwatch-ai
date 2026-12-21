@@ -65,6 +65,8 @@ class CommitmentService:
         kind, duration, focus = kind_fields(
             payload.kind, payload.due_at is not None, payload.duration_minutes, payload.focus
         )
+        if payload.must_do:
+            self._repo.clear_must_do(user_id)
         return self._repo.create(
             user_id=user_id,
             text=payload.text,
@@ -76,6 +78,7 @@ class CommitmentService:
             duration_minutes=duration,
             focus=focus,
             kind=kind.value,
+            must_do=payload.must_do,
         )
 
     def get(self, user_id: UUID, commitment_id: UUID) -> CommitmentResponse | None:
@@ -129,6 +132,9 @@ class CommitmentService:
                 self._repo.clear_stale_check(user_id, commitment_id)
                 return rolled
 
+        # One must-do at a time (ADR-0044): starring this one unstars the rest.
+        if payload.must_do:
+            self._repo.clear_must_do(user_id, except_id=commitment_id)
         clears_due = self._clears_field(payload, "due_at")
         if payload.kind is not None and not clears_due:
             payload = self._with_kind_fields(user_id, commitment_id, payload)
@@ -145,6 +151,7 @@ class CommitmentService:
             duration_minutes=payload.duration_minutes,
             focus=False if clears_due else payload.focus,
             kind=payload.kind.value if payload.kind is not None else None,
+            must_do=payload.must_do,
         )
         if updated is not None and clears_due:
             updated = self._repo.set_due_at(user_id, commitment_id, None)

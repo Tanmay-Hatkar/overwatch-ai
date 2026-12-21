@@ -37,6 +37,14 @@ object FocusConstants {
 
     // SharedPreferences (all private to the app).
     const val PREFS_NAME = "overwatch_focus_guard"
+
+    /**
+     * Written by the task-nudges module while a task timer runs (ADR-0044):
+     * the running timer as one guarded block (same JSON fields as a cached
+     * plan block), so a started task is guarded like a planned focus block.
+     */
+    const val TIMER_BLOCK_PREFS = "hyperfocus_task_timer"
+    const val TIMER_BLOCK_KEY = "block"
     const val PREFS_KEY_PLAN = "plan"
     const val PREFS_KEY_ENABLED = "enabled"
     const val PREFS_KEY_NUDGE_STATE = "nudgeState"

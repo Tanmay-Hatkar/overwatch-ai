@@ -6,7 +6,7 @@ import Sheet from './Sheet'
 import Button from './Button'
 import { font, makeStyles, radius, spacing, type, useTheme, weight } from '../theme'
 import { DURATION_PRESETS, formatDuration, parseDurationInput } from '../lib/duration'
-import { presetTime, WHEN_PRESETS } from '../lib/when'
+import { defaultWhen, presetTime, WHEN_PRESETS } from '../lib/when'
 import { clockTime } from '../lib/today'
 import { guardForKind, kindMeta, KINDS } from '../lib/kinds'
 
@@ -44,9 +44,14 @@ const IS_WEB = Platform.OS === 'web'
  * Rendered in the shared bottom Sheet (ADR-0033), which scrolls above the
  * on-screen keyboard so it never covers the Save button. Laid out after
  * the Stitch "compact" add-task design: a borderless title, "When?" quick
- * picks (Anytime, Now, In 1 hr, Tonight, Tomorrow — lib/when.js) with the
- * exact date and time underneath, length chips, and the guard as a dark
- * card that says what it will do. Anytime means no due time.
+ * picks (Now, Morning, After lunch, Evening, Tomorrow, Pick time, Anytime —
+ * lib/when.js) with the exact date and time underneath, length chips, and
+ * the guard as a dark card that says what it will do. Anytime means no due
+ * time. A new task starts on the next slot (ADR-0044), so a quick save
+ * still has a when; the phone nudges then.
+ *
+ * "Today's must-do" stars the task (ADR-0044): its nudges escalate until
+ * it's done. The server keeps one must-do at a time.
  *
  * On web the date/time picker has no implementation, so the date/time
  * buttons are read-only there (the quick picks still work) and a note says
@@ -63,6 +68,7 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
   const [focus, setFocus] = useState(false)
   const [preset, setPreset] = useState(null) // the quick pick in use, if any
   const [kind, setKind] = useState('todo')
+  const [mustDo, setMustDo] = useState(false)
 
   useEffect(() => {
     if (!visible) return
@@ -74,14 +80,20 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
       setFocus(!!initial.focus)
       setPreset(null)
       setKind(kindMeta(initial.kind).value)
+      setMustDo(!!initial.must_do)
     } else {
+      // A new task starts on the next slot, so even a quick save has a when
+      // and gets its nudge then (ADR-0044); Anytime is one tap away.
+      const now = new Date()
+      const when = defaultWhen(now)
       setText('')
-      setHasDueDate(false)
-      setDueAt(new Date())
+      setHasDueDate(true)
+      setDueAt(presetTime(when, now))
       setDurationText('')
       setFocus(false)
-      setPreset(null)
+      setPreset(when)
       setKind('todo')
+      setMustDo(false)
     }
   }, [visible, initial])
 
@@ -95,6 +107,12 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
     if (key === 'anytime') {
       setHasDueDate(false)
       setPreset(null)
+      return
+    }
+    if (key === 'pick') {
+      setHasDueDate(true)
+      setPreset(null)
+      if (!IS_WEB) setPickerMode('time')
       return
     }
     setHasDueDate(true)
@@ -111,6 +129,7 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
       duration_minutes: hasDueDate ? parseDurationInput(durationText) : null,
       focus: hasDueDate && focus,
       kind,
+      must_do: mustDo,
     })
   }
 
@@ -165,7 +184,7 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
           <Chip
             key={key}
             label={label}
-            active={key === 'anytime' ? !hasDueDate : hasDueDate && preset === key}
+            active={key === 'anytime' ? !hasDueDate : key === 'pick' ? hasDueDate && preset === null : hasDueDate && preset === key}
             onPress={() => pickWhen(key)}
           />
         ))}
@@ -254,6 +273,24 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
           </View>
         </>
       )}
+
+      <View style={styles.mustDo}>
+        <Ionicons name={mustDo ? 'star' : 'star-outline'} size={20} color={mustDo ? color.accent : color.textMuted} />
+        <View style={styles.guardText}>
+          <Text style={styles.mustDoTitle}>Today's must-do</Text>
+          <Text style={styles.mustDoBody}>
+            {mustDo ? 'I’ll keep nudging until it’s done. Only one at a time.' : 'Other tasks get one quiet nudge.'}
+          </Text>
+        </View>
+        <Switch
+          value={mustDo}
+          onValueChange={setMustDo}
+          trackColor={{ true: color.accent, false: color.nowTrack }}
+          thumbColor={color.thumbOff}
+          activeThumbColor={color.thumbOff}
+          accessibilityLabel="Today's must-do"
+        />
+      </View>
 
       {pickerMode && !IS_WEB && (
         <DateTimePicker
@@ -390,6 +427,18 @@ const useStyles = makeStyles(({ color }) => ({
     justifyContent: 'center',
   },
   guardText: { flex: 1 },
+  mustDo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    marginTop: spacing.xl,
+    padding: spacing.md,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: color.border,
+  },
+  mustDoTitle: { ...type.rowTitle, color: color.textPrimary },
+  mustDoBody: { ...type.footnote, color: color.textSecondary, marginTop: 1 },
   guardTitle: { ...type.rowTitle, color: color.nowText },
   guardBody: { ...type.footnote, color: color.nowTextSecondary, marginTop: 1 },
   save: { marginTop: spacing.xxl },

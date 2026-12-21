@@ -181,10 +181,23 @@ def _chat(events: list[UsageEventOut]) -> ChatSummary:
 
 
 def _reminders(events: list[UsageEventOut]) -> ReminderSummary:
-    """Reminders and check-ins delivered, and what was done with them."""
+    """Reminders scheduled and delivered, what was done with them, and task timers."""
+    stopped = _of(events, T.TIMER_STOPPED)
     return ReminderSummary(
+        scheduled=len(_of(events, T.REMINDER_SCHEDULED)),
         delivered=len(_of(events, T.REMINDER_DELIVERED)),
         responses=_prop_counts(_of(events, T.REMINDER_RESPONSE), "action", "unknown"),
+        timers_started=len(_of(events, T.TIMER_STARTED)),
+        timers_done=sum(1 for e in stopped if e.properties.get("outcome") == "done"),
+        timer_planned_minutes=_int_sum(stopped, "planned_minutes"),
+        timer_actual_minutes=_int_sum(stopped, "actual_minutes"),
+    )
+
+
+def _int_sum(events: list[UsageEventOut], key: str) -> int:
+    """Sum of an integer property over events, skipping missing values."""
+    return sum(
+        v for e in events if isinstance(v := e.properties.get(key), int) and not isinstance(v, bool)
     )
 
 

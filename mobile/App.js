@@ -18,6 +18,8 @@ import PreviewBanner from './src/components/PreviewBanner'
 import { ensureNotificationPermission, initNotificationActions } from './src/lib/notifications'
 import { initRingActionListener } from './src/lib/ringAlarm'
 import { initFocusGuard } from './src/lib/focusGuard'
+import { startTaskNudges } from './src/lib/taskNudges'
+import { getStoredToken } from './src/lib/auth'
 import { installErrorHandlers, startUsageLog, trackScreen } from './src/lib/usageLog'
 import { makeStyles, themes, useTheme } from './src/theme'
 
@@ -60,13 +62,17 @@ function Root() {
     const unsubscribeRing = initRingActionListener()
     const unsubscribeFocus = initFocusGuard()
     const stopUsageLog = startUsageLog()
+    // Task nudges (ADR-0044): re-plan on start and on every return to the
+    // foreground, not only when Today loads. Not in the sample-data preview.
+    const stopTaskNudges = preview ? () => {} : startTaskNudges(getStoredToken)
     return () => {
       unsubscribe?.()
       unsubscribeRing?.()
       unsubscribeFocus?.()
       stopUsageLog?.()
+      stopTaskNudges?.()
     }
-  }, [user])
+  }, [user, preview])
 
   if (loading) {
     return (

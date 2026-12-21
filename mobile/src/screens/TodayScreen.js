@@ -15,6 +15,7 @@ import { daySummary, pickNowNext, planToday, todaySections } from '../lib/today'
 import { formatDuration } from '../lib/duration'
 import { useNow } from '../lib/useNow'
 import { syncCommitmentReminders } from '../lib/notifications'
+import { onTaskNudgesChanged } from '../lib/taskNudges'
 import { track, trackOnce } from '../lib/usageLog'
 import { blockPhaseEvents, changedFields, isTimedBlock, minutesMoved, planProps } from '../lib/usageEvents'
 import { reconcileRingAlarms } from '../lib/ringAlarm'
@@ -116,6 +117,10 @@ export default function TodayScreen({ navigation }) {
       load()
     }, [load]),
   )
+
+  // A Done / Drop / Start answered on a task nudge (ADR-0044), or the
+  // background refresh, changed the plan: show it.
+  useEffect(() => onTaskNudgesChanged(() => load()), [load])
 
   // "Move it" on the distraction nudge (ADR-0034): come back to Today and
   // open that block's edit sheet so the user can pick a new time.

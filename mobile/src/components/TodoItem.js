@@ -25,7 +25,8 @@ import { kindMeta } from '../lib/kinds'
  *
  * Every row shows its kind (todo, meeting, event, reminder, focus, routine —
  * ADR-0041) as a small muted icon and word with the other meta icons (in
- * the chip row on the timeline).
+ * the chip row on the timeline). The starred must-do (ADR-0044) adds an
+ * orange star.
  */
 export default function TodoItem({ commitment, onToggle, onPress, phase = null, timeChip = null }) {
   const styles = useStyles()
@@ -51,6 +52,9 @@ export default function TodoItem({ commitment, onToggle, onPress, phase = null, 
         <Ionicons name={kind.icon} size={13} color={iconColor} />
         <Text style={[styles.kindText, isNow && { color: iconColor }]}>{kind.label}</Text>
       </View>
+      {!!commitment.must_do && !isDone && (
+        <Ionicons name="star" size={14} color={color.accent} accessibilityLabel="Today's must-do" />
+      )}
       {isGuarded && (
         <Ionicons name="shield-checkmark-outline" size={14} color={iconColor} accessibilityLabel="Guarded block" />
       )}

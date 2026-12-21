@@ -21,6 +21,14 @@ import { track } from './usageLog'
 /** Minutes after due_at that Tier 2 rings, if the commitment is still open. */
 export const ESCALATE_AFTER_MINUTES = 10
 
+/**
+ * Kinds that still ring (ADR-0044): fixed-time things with other people,
+ * where missing it costs most. Every other task gets one quiet task nudge,
+ * and only the starred must-do escalates (its own ladder), so a todo never
+ * turns into an alarm.
+ */
+export const RING_KINDS = new Set(['meeting', 'event'])
+
 const SCHEDULED_IDS_KEY = 'ow.ring.scheduledIds'
 const ENABLED_KEY = 'ow.ring.enabled'
 
@@ -126,7 +134,8 @@ export async function openFullScreenIntentSettings() {
  * ESCALATE_AFTER_MINUTES after each commitment's due_at (deliberately not
  * layered on top of reminder_lead_minutes -- the escalation is "still open
  * past the actual deadline," not "past the heads-up"). Skips commitments
- * with no due date -- there's no fixed instant to escalate against.
+ * with no due date -- there's no fixed instant to escalate against -- and
+ * kinds outside RING_KINDS.
  * AlarmManager has no "list what's pending" API reachable from here (unlike
  * expo-notifications' getAllScheduledNotificationsAsync, which Tier 1
  * uses), so previously scheduled ids are tracked in SecureStore and
@@ -140,7 +149,7 @@ export async function reconcileRingAlarms(commitments) {
     const enabled = await isRingEscalationEnabled()
     const previous = await getScheduledIds()
 
-    const open = commitments.filter((c) => c.status === 'open' && c.due_at)
+    const open = commitments.filter((c) => c.status === 'open' && c.due_at && RING_KINDS.has(c.kind))
     const nextEntries = enabled
       ? open.map((c) => ({
           id: numericRingId(c.id),

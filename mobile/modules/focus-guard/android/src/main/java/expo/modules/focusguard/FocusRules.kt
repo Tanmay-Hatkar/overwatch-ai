@@ -28,6 +28,9 @@ data class FocusPlan(
     val blocks: List<GuardedBlock>,
     val packages: Set<String>,
 ) {
+    /** This plan plus [extra] (the running task timer's block), if any. */
+    fun withBlock(extra: GuardedBlock?): FocusPlan = if (extra == null) this else copy(blocks = blocks + extra)
+
     companion object {
         val EMPTY = FocusPlan(emptyList(), emptySet())
     }

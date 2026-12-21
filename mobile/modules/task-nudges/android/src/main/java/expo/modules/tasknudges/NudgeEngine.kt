@@ -105,6 +105,7 @@ object NudgeEngine {
     // -- Alarms ------------------------------------------------------------------
 
     /** An alarm went off: post its nudge (or the timer's question) and remember it fired. */
+    @Synchronized
     fun onAlarm(context: Context, intent: Intent) {
         val key = intent.getStringExtra(NudgeConstants.EXTRA_KEY) ?: return
         val now = System.currentTimeMillis()
@@ -374,6 +375,7 @@ object NudgeEngine {
     }
 
     /** Forget everything on sign-out. */
+    @Synchronized
     fun reset(context: Context) {
         NudgeScheduler.cancelAll(context)
         NudgeStore.readTimer(context)?.let { NudgeNotifier.cancel(context, NudgeConstants.TIMER_NOTIFICATION_ID) }

@@ -263,10 +263,11 @@ reminders natively, so they arrive and can be answered without the app.
   its anchor (the later of the day first seen and its due day; the day after
   an answer), then after 2 ignored days a single "stop?" ask, then a quiet
   nudge. Keep on the ask ends the ladder; Drop closes the task.
-- `NudgeEngine`: `replan` (stops a timer whose task is no longer open, load
-  + prune state, plan, `NudgeScheduler` reconciles exact alarms, logs
-  `reminder_scheduled`; a notification-closed task's `closedOn` entry is kept
-  only while its status write is queued, or for the day for a routine),
+- `NudgeEngine`: `replan` (stops a timer whose task is no longer open, or
+  whose routine changed on the server since it started; load + prune state,
+  plan, `NudgeScheduler` reconciles exact alarms, logs `reminder_scheduled`;
+  a notification-closed task's `closedOn` entry is kept while its status
+  write is queued or the stored list still shows it open),
   `onAlarm` (post,
   log `reminder_delivered`; ladder steps over 30 min late are skipped),
   `onAction` (Start / Done / Later → In 1 hr | Tonight | Drop / Keep /

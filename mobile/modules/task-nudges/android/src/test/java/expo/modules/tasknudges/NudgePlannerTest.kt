@@ -194,31 +194,39 @@ class NudgePlannerTest {
     }
 
     @Test
-    fun `a one-off closed from a notification is nudged again once its write is sent and it reopens`() {
+    fun `a one-off closed from a notification stays quiet until the list shows it closed, then reopens normally`() {
         val routine = item("daily", dueAt = at(18, 0, today.minusDays(1)), recurrence = "daily")
         val closed = mapOf("once" to today.toString(), "daily" to today.toString(), "old" to today.minusDays(3).toString())
-        val items = listOf(item("once"), routine, item("old", recurrence = "daily"))
+        val staleList = listOf(item("once"), routine, item("old", recurrence = "daily"))
 
-        assertEquals(closed - "old", NudgePlanner.liveClosed(closed, setOf("once"), items, today))
-        val sent = NudgePlanner.liveClosed(closed, emptySet(), items, today)
-        assertEquals(mapOf("daily" to today.toString()), sent)
+        assertEquals(closed - "old", NudgePlanner.liveClosed(closed, setOf("once"), staleList, today))
+        val sentButStale = NudgePlanner.liveClosed(closed, emptySet(), staleList, today)
+        assertEquals(closed - "old", sentButStale)
+        assertTrue(plan(staleList, now = at(8), state = PlannerState(closedOn = sentButStale)).on(today).none { it.commitmentId == "once" })
 
-        val nudges = plan(listOf(item("once")), now = at(8), state = PlannerState(closedOn = sent)).on(today)
-        assertEquals(listOf("once"), nudges.map { it.commitmentId })
+        val freshList = listOf(item("once", status = "done"), routine)
+        val caughtUp = NudgePlanner.liveClosed(sentButStale, emptySet(), freshList, today)
+        assertEquals(mapOf("daily" to today.toString()), caughtUp)
+
+        val reopened = plan(listOf(item("once")), now = at(8), state = PlannerState(closedOn = caughtUp)).on(today)
+        assertEquals(listOf("once"), reopened.map { it.commitmentId })
     }
 
     @Test
-    fun `a timer's task stays open until it is closed, deleted or rolled forward`() {
-        val timer = TimerState("t", "Task t", plannedMinutes = null, startedAtMillis = at(9))
-        fun open(vararg items: TaskItem) = NudgePlanner.timerTaskOpen(timer, items.toList(), zone)
+    fun `a timer's task stays open until it is closed, deleted, or a routine is done since the start`() {
+        val started = at(9)
+        val timer = TimerState("t", "Task t", plannedMinutes = null, startedAtMillis = started)
+        fun open(vararg items: TaskItem) = NudgePlanner.timerTaskOpen(timer, items.toList())
 
         assertTrue(open(item("t")))
-        assertTrue(open(item("t", dueAt = at(8, 0, today.plusDays(1)))))
+        assertTrue(open(item("t", dueAt = at(8, 0, today.plusDays(1)), updated = at(9, 30))))
         assertTrue(open(item("t", dueAt = at(8), recurrence = "daily")))
+        assertTrue(open(item("t", recurrence = "daily", updated = started)))
         assertFalse(open(item("t", status = "done")))
         assertFalse(open(item("t", status = "abandoned")))
         assertFalse(open(item("other")))
-        assertFalse(open(item("t", dueAt = at(8, 0, today.plusDays(1)), recurrence = "daily")))
+        assertFalse(open(item("t", recurrence = "daily", updated = at(9, 45))))
+        assertFalse(open(item("t", dueAt = at(18), recurrence = "daily", lead = 30, updated = at(9, 45))))
     }
 
     @Test

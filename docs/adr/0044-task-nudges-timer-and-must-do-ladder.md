@@ -55,9 +55,9 @@ should get louder if it is ignored, without nagging about everything.
    - The app re-plans on start, on foreground, after chat changes the plan,
      after a task is done, dropped, moved or deleted in the app, and hourly
      in the background.
-   - A task closed from a nudge stays quiet until its server write is sent;
-     after that the server's status is the truth, so reopening it brings its
-     nudges back.
+   - A task closed from a nudge stays quiet until its server write is sent
+     and the phone's copy of the list shows it closed; after that the
+     server's status is the truth, so reopening it brings its nudges back.
 5. **A live timer** (one notification, id 7400001):
    - Start shows a system-drawn countdown when the task has a length (Pause,
      +30 min, Done; "Until 9:48 AM").
@@ -66,8 +66,9 @@ should get louder if it is ignored, without nagging about everything.
      (Done, +15, +30) and counts the overtime.
    - A count-up asks "Still on it?" after 90 minutes, once per stretch.
    - The timer starts only from a nudge's Start. It stops on its own Done,
-     and also when a re-plan finds its task done, dropped, deleted or rolled
-     forward elsewhere.
+     and also when a re-plan finds its task done, dropped or deleted
+     elsewhere, or its routine changed on the server (done for today, moved
+     or edited) after the timer started.
    - While it runs, the timer writes a guarded block that the distraction
      guard merges into its plan (ADR-0034).
    - `timer_started` and `timer_stopped` record planned and actual minutes.

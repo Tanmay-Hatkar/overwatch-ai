@@ -167,10 +167,11 @@ object NudgePlanner {
 
     /**
      * The closed-from-a-notification entries still needed on [today]: recent
-     * ones whose server write is still queued ([pendingIds]), or that are for
-     * a routine (the server rolls it forward instead of saying "done today").
-     * Once a one-off's write is sent, the server's status is the truth, so a
-     * task reopened in the app is nudged again.
+     * ones whose server write is still queued ([pendingIds]), or whose task
+     * [items] still shows as open (a list from before the write, or a
+     * routine, which the server rolls forward instead of closing). Once the
+     * list shows a one-off closed, the server's status is the truth, so a
+     * task reopened later is nudged again.
      */
     fun liveClosed(
         closed: Map<String, String>,
@@ -178,22 +179,22 @@ object NudgePlanner {
         items: List<TaskItem>,
         today: LocalDate,
     ): Map<String, String> {
-        val routines = items.filter { it.isRecurring }.map { it.id }.toSet()
+        val openIds = items.filter { it.isOpen }.map { it.id }.toSet()
         val oldest = today.minusDays(2)
         return closed.filter { (id, day) ->
-            (id in pendingIds || id in routines) &&
+            (id in pendingIds || id in openIds) &&
                 runCatching { !LocalDate.parse(day).isBefore(oldest) }.getOrDefault(false)
         }
     }
 
     /**
      * Whether the task [timer] runs for is still open: not done, dropped or
-     * deleted, and (a routine) not rolled forward past the day it started.
+     * deleted, and (a routine, which stays open when done) not changed on the
+     * server since the timer started.
      */
-    fun timerTaskOpen(timer: TimerState, items: List<TaskItem>, zone: ZoneId): Boolean {
+    fun timerTaskOpen(timer: TimerState, items: List<TaskItem>): Boolean {
         val item = items.find { it.id == timer.commitmentId && it.isOpen } ?: return false
-        val due = item.dueAtMillis ?: return true
-        return !item.isRecurring || !localDate(due, zone).isAfter(localDate(timer.startedAtMillis, zone))
+        return !item.isRecurring || (item.updatedAtMillis ?: 0L) <= timer.startedAtMillis
     }
 
     private fun closedOn(item: TaskItem, day: LocalDate, state: PlannerState): Boolean {

@@ -47,7 +47,7 @@ object NudgeEngine {
         val decoded = NudgeCodec.decodeItemsOrNull(NudgeStore.readItemsJson(context))
         val items = decoded.orEmpty()
         val timer = NudgeStore.readTimer(context)
-        if (timer != null && decoded != null && !NudgePlanner.timerTaskOpen(timer, decoded, zone)) {
+        if (timer != null && decoded != null && !NudgePlanner.timerTaskOpen(timer, decoded)) {
             stopTimer(context, now, "closed")
         }
         val state = loadState(context, items, now, zone)

@@ -369,6 +369,35 @@ class NudgePlannerTest {
     }
 
     @Test
+    fun `after Keep the stop question is never delivered again, even from an alarm a re-plan re-armed`() {
+        // Found on the emulator: a re-plan just past the question's time moved it to the
+        // next slot under the same key, then the first alarm fired and Keep was tapped.
+        // The re-armed 14:00 copy still went off and asked "Should I stop?" again.
+        val must = item("must", mustDo = true)
+        val asking = PlannerState(ladderAnchors = mapOf("must" to today.minusDays(2).toString()))
+        val rearmed = plan(listOf(must), now = at(9, 0) + 5_000L, state = asking).on(today).single()
+        assertEquals(NudgeKind.LADDER_STOP, rearmed.kind)
+        assertEquals(at(14), rearmed.fireAtMillis)
+
+        val afterKeep = asking.copy(firedKeys = setOf(rearmed.key), kept = setOf("must"))
+        val replanned = plan(listOf(must), now = at(9, 1), state = afterKeep)
+        assertTrue(replanned.none { it.kind == NudgeKind.LADDER_STOP || it.kind == NudgeKind.LADDER })
+        assertTrue(NudgePlanner.dropOnFire(rearmed.key, rearmed.kind.wire, "must", afterKeep.firedKeys, afterKeep.kept))
+    }
+
+    @Test
+    fun `an alarm is dropped once its key was delivered, or when it is a kept must-do's ladder`() {
+        val none = emptySet<String>()
+        val stop = NudgePlanner.stopKey("must", today)
+        assertTrue(NudgePlanner.dropOnFire(stop, NudgeKind.LADDER_STOP.wire, "must", setOf(stop), none))
+        assertTrue(NudgePlanner.dropOnFire(stop, NudgeKind.LADDER_STOP.wire, "must", none, setOf("must")))
+        assertTrue(NudgePlanner.dropOnFire("l", NudgeKind.LADDER.wire, "must", none, setOf("must")))
+        // A kept must-do still gets its quiet nudge; an undelivered key on an un-kept task is shown.
+        assertFalse(NudgePlanner.dropOnFire("t", NudgeKind.TASK.wire, "must", none, setOf("must")))
+        assertFalse(NudgePlanner.dropOnFire(stop, NudgeKind.LADDER_STOP.wire, "must", none, none))
+    }
+
+    @Test
     fun `a Keep lasts only while the task is still the open must-do`() {
         val kept = mapOf("must" to today.toString(), "unstarred" to today.toString(), "done" to today.toString(), "gone" to today.toString())
         val items = listOf(item("must", mustDo = true), item("unstarred"), item("done", mustDo = true, status = "done"))

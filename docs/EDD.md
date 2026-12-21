@@ -273,7 +273,9 @@ reminders natively, so they arrive and can be answered without the app.
   `taskClosed` (JS `stopTimer` bridge and notification Done / Drop: stops
   that task's timer and forgets its Keep; an edit never stops a timer),
   `onAlarm` (post,
-  log `reminder_delivered`; ladder steps over 30 min late are skipped),
+  log `reminder_delivered`; ladder steps over 30 min late are skipped; a
+  key is delivered once, so an alarm a re-plan re-armed, or a kept
+  must-do's ladder step or stop question, is dropped unseen),
   `onAction` (Start / Done / Later → In 1 hr | Tonight | Drop / Keep /
   timer buttons; logs `reminder_response`).
 - `NudgeNotifier`: channels `task_nudges`, `task_nudges_urgent` (full-screen

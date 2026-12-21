@@ -2,6 +2,7 @@ package expo.modules.tasknudges
 
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import java.time.ZoneId
 
 /**
@@ -16,6 +17,7 @@ import java.time.ZoneId
  */
 object NudgeEngine {
 
+    private const val TAG = "TaskNudges"
     private const val MS_PER_MINUTE = 60_000L
     private const val MS_PER_DAY = 24 * 60 * MS_PER_MINUTE
 
@@ -129,6 +131,15 @@ object NudgeEngine {
         // the key from the stored schedule when a burst of alarms arrives.
         val fireAt = intent.getLongExtra(NudgeConstants.EXTRA_FIRE_AT, 0L).takeIf { it > 0L } ?: scheduled[key]
         val lateMs = fireAt?.let { maxOf(0L, now - it) }
+        // One key is one delivery: clear any copy of this alarm a re-plan
+        // re-armed, and drop it if it already went off or its task was kept.
+        NudgeScheduler.cancelAlarm(context, key)
+        val firedKeys = NudgeStore.readFired(context).keys
+        if (NudgePlanner.dropOnFire(key, kind, commitmentId, firedKeys, NudgeStore.readKept(context).keys)) {
+            NudgeStore.writeScheduled(context, scheduled - key)
+            Log.i(TAG, "Dropped stale alarm $key")
+            return
+        }
         NudgeStore.markFired(context, key, now)
         NudgeStore.writeScheduled(context, scheduled - key)
         val skipped = NudgePlanner.skipLate(kind, lateMs)

@@ -228,6 +228,26 @@ object NudgePlanner {
         kind == NudgeKind.LADDER.wire &&
             (lateMillis ?: 0L) > NudgeConstants.STALE_LADDER_STEP_MINUTES * MS_PER_MINUTE
 
+    /**
+     * Whether an alarm that went off no longer belongs and should be dropped
+     * unseen. A key is delivered once: if it already fired, a re-plan re-armed
+     * it while it was being delivered (found on the emulator after a clock
+     * change). A kept must-do's ladder steps and stop question are over even
+     * if an alarm for them is still pending.
+     *
+     * Args:
+     *   key: the nudge's key, as the alarm carries it.
+     *   kind: its [NudgeKind] wire value.
+     *   commitmentId: the task it is about.
+     *   firedKeys: keys that have already been delivered.
+     *   kept: must-dos the user answered Keep for.
+     *
+     * Returns: true to drop the alarm without posting anything.
+     */
+    fun dropOnFire(key: String, kind: String, commitmentId: String, firedKeys: Set<String>, kept: Set<String>): Boolean =
+        key in firedKeys ||
+            (commitmentId in kept && (kind == NudgeKind.LADDER.wire || kind == NudgeKind.LADDER_STOP.wire))
+
     /** The day's slot instants (Morning, After lunch, Evening). */
     internal fun slots(day: LocalDate, zone: ZoneId): List<Long> =
         listOf(NudgeConstants.MORNING_MINUTES, NudgeConstants.AFTER_LUNCH_MINUTES, NudgeConstants.EVENING_MINUTES)

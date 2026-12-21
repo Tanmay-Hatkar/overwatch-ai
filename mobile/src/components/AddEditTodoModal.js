@@ -274,7 +274,15 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
         </>
       )}
 
-      <View style={styles.mustDo}>
+      {/* The whole card toggles it (found on the emulator: taps on the words did nothing). */}
+      <Pressable
+        style={styles.mustDo}
+        onPress={() => setMustDo((on) => !on)}
+        accessibilityRole="switch"
+        accessibilityState={{ checked: mustDo }}
+        accessibilityHint="Star this as today's one must-do"
+        testID="must-do-card"
+      >
         <Ionicons name={mustDo ? 'star' : 'star-outline'} size={20} color={mustDo ? color.accent : color.textMuted} />
         <View style={styles.guardText}>
           <Text style={styles.mustDoTitle}>Today's must-do</Text>
@@ -290,7 +298,7 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
           activeThumbColor={color.thumbOff}
           accessibilityLabel="Today's must-do"
         />
-      </View>
+      </Pressable>
 
       {pickerMode && !IS_WEB && (
         <DateTimePicker

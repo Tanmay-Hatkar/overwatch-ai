@@ -126,7 +126,7 @@ object NudgePlanner {
             }
         }
         val budget = ctx.settings.dailyBudget - slotNudgesFired
-        out += assignSlots(pool, budget, day, ctx)
+        out += assignSlots(pool, budget, day, ctx, out.map { it.fireAtMillis })
         return out
     }
 
@@ -187,6 +187,16 @@ object NudgePlanner {
     private fun laterNudge(item: TaskItem, at: Long) =
         taskNudge(item, laterKey(item.id, at), at, NudgeCopy.later(item))
 
+    /**
+     * Whether an alarm that went off [lateMillis] after its time should be
+     * dropped instead of shown: only must-do ladder steps, and only when
+     * stale (see [NudgeConstants.STALE_LADDER_STEP_MINUTES]). A task's own
+     * nudge, or the stop-asking question, is still worth showing late.
+     */
+    fun skipLate(kind: String, lateMillis: Long?): Boolean =
+        kind == NudgeKind.LADDER.wire &&
+            (lateMillis ?: 0L) > NudgeConstants.STALE_LADDER_STEP_MINUTES * MS_PER_MINUTE
+
     /** The day's slot instants (Morning, After lunch, Evening). */
     internal fun slots(day: LocalDate, zone: ZoneId): List<Long> =
         listOf(NudgeConstants.MORNING_MINUTES, NudgeConstants.AFTER_LUNCH_MINUTES, NudgeConstants.EVENING_MINUTES)
@@ -195,12 +205,21 @@ object NudgePlanner {
     /**
      * Give pooled tasks a slot each, most urgent first, up to [budget]: each
      * takes the least-used slot still ahead of it, so three untimed tasks
-     * arrive morning, after lunch and evening rather than all at 9.
+     * arrive morning, after lunch and evening rather than all at 9. A nudge
+     * already planned near a slot ([taken], e.g. a task set for 9:00) counts
+     * as that slot's use, so an untimed task doesn't land on the same minute.
      */
-    private fun assignSlots(pool: List<PoolEntry>, budget: Int, day: LocalDate, ctx: Context): List<PlannedNudge> {
+    private fun assignSlots(
+        pool: List<PoolEntry>,
+        budget: Int,
+        day: LocalDate,
+        ctx: Context,
+        taken: List<Long>,
+    ): List<PlannedNudge> {
         if (budget <= 0 || pool.isEmpty()) return emptyList()
         val slots = slots(day, ctx.zone)
-        val load = IntArray(slots.size)
+        val near = NudgeConstants.SLOT_CLASH_MINUTES * MS_PER_MINUTE
+        val load = IntArray(slots.size) { i -> taken.count { kotlin.math.abs(it - slots[i]) < near } }
         val ordered = pool.sortedWith(
             compareBy<PoolEntry> { it.occurrence.priority }
                 .thenByDescending { it.item.createdAtMillis ?: 0L }

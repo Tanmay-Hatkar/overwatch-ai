@@ -113,10 +113,14 @@ object NudgeEngine {
         val commitmentId = intent.getStringExtra(NudgeConstants.EXTRA_COMMITMENT_ID) ?: return
         val kind = intent.getStringExtra(NudgeConstants.EXTRA_KIND) ?: NudgeKind.TASK.wire
         val scheduled = NudgeStore.readScheduled(context)
-        val lateMs = scheduled[key]?.let { maxOf(0L, now - it) }
+        // The alarm carries its own time: a replan may already have dropped
+        // the key from the stored schedule when a burst of alarms arrives.
+        val fireAt = intent.getLongExtra(NudgeConstants.EXTRA_FIRE_AT, 0L).takeIf { it > 0L } ?: scheduled[key]
+        val lateMs = fireAt?.let { maxOf(0L, now - it) }
         NudgeStore.markFired(context, key, now)
         NudgeStore.writeScheduled(context, scheduled - key)
-        val shown = NudgeNotifier.postNudge(
+        val skipped = NudgePlanner.skipLate(kind, lateMs)
+        val shown = !skipped && NudgeNotifier.postNudge(
             context,
             key = key,
             commitmentId = commitmentId,
@@ -134,6 +138,7 @@ object NudgeEngine {
                 "kind" to kind,
                 "step" to intent.getIntExtra(NudgeConstants.EXTRA_STEP, 0),
                 "shown" to shown,
+                "skipped_late" to skipped,
                 "late_ms" to lateMs,
             ),
             now,
@@ -265,7 +270,6 @@ object NudgeEngine {
         val timer = NudgeStore.readTimer(context) ?: return
         NudgeStore.writeTimer(context, null)
         NudgeNotifier.cancel(context, NudgeConstants.TIMER_NOTIFICATION_ID)
-        NudgeNotifier.cancel(context, NudgeConstants.TIMER_ASK_NOTIFICATION_ID)
         NudgeStore.enqueueEvent(
             context,
             "timer_stopped",
@@ -284,7 +288,6 @@ object NudgeEngine {
         val timer = NudgeStore.readTimer(context) ?: return
         val next = change(timer)
         NudgeStore.writeTimer(context, next)
-        NudgeNotifier.cancel(context, NudgeConstants.TIMER_ASK_NOTIFICATION_ID)
         NudgeNotifier.postTimer(context, next, now)
         syncTimer(context, now)
     }
@@ -333,7 +336,6 @@ object NudgeEngine {
     fun reset(context: Context) {
         NudgeScheduler.cancelAll(context)
         NudgeStore.readTimer(context)?.let { NudgeNotifier.cancel(context, NudgeConstants.TIMER_NOTIFICATION_ID) }
-        NudgeNotifier.cancel(context, NudgeConstants.TIMER_ASK_NOTIFICATION_ID)
         NudgeStore.clear(context)
         writeGuardBlock(context, null, System.currentTimeMillis())
     }

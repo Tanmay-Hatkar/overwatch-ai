@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -53,9 +54,14 @@ object NudgeNotifier {
                     .apply { description = "Late-day full-screen nudge for your starred must-do" },
             )
             manager.createNotificationChannel(
-                NotificationChannel(NudgeConstants.CHANNEL_TIMER, "Task timer", NotificationManager.IMPORTANCE_LOW)
+                // Default importance (shown with the alerting notifications, not
+                // folded under "Silent") but without sound or vibration: it is
+                // posted once and then ticks quietly.
+                NotificationChannel(NudgeConstants.CHANNEL_TIMER, "Task timer", NotificationManager.IMPORTANCE_DEFAULT)
                     .apply {
                         description = "The running timer for a task you started"
+                        setSound(null, null)
+                        enableVibration(false)
                         setShowBadge(false)
                     },
             )
@@ -64,10 +70,39 @@ object NudgeNotifier {
         }
     }
 
-    private fun smallIcon(context: Context): Int {
-        val id = context.resources.getIdentifier("notification_icon", "drawable", context.packageName)
-        return if (id != 0) id else android.R.drawable.ic_popup_reminder
+    /**
+     * Whether a full-screen last call can take over the screen. Android 14+
+     * lets the user (and Play policy) switch this off per app; when it is off
+     * the step still arrives as a high-priority heads-up notification.
+     */
+    fun canUseFullScreen(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < 34) return true
+        return try {
+            (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).canUseFullScreenIntent()
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not read the full-screen permission", e)
+            false
+        }
     }
+
+    /** Open the system switch for full-screen alerts (Android 14+). Returns false when there is none. */
+    fun openFullScreenSettings(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < 34) return false
+        return try {
+            val intent = Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT)
+                .setData(Uri.parse("package:${context.packageName}"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not open the full-screen setting", e)
+            false
+        }
+    }
+
+    /** The module's own white check-circle, so the status bar shows a real glyph, not a blank square. */
+    @Suppress("UNUSED_PARAMETER")
+    private fun smallIcon(context: Context): Int = R.drawable.task_nudges_icon
 
     private fun openApp(context: Context): PendingIntent {
         val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
@@ -182,6 +217,10 @@ object NudgeNotifier {
      * drawn by the system clock so it ticks without the app running.
      */
     fun postTimer(context: Context, timer: TimerState, now: Long) {
+        if (timer.isRunning && timer.isCountdown && (timer.remainingMillis(now) ?: 1L) <= 0L) {
+            postTimeUp(context, timer, now, alert = false)
+            return
+        }
         ensureChannels(context)
         val builder = NotificationCompat.Builder(context, NudgeConstants.CHANNEL_TIMER)
             .setSmallIcon(smallIcon(context))
@@ -198,16 +237,17 @@ object NudgeNotifier {
                 .setShowWhen(true)
                 .setWhen(timer.chronometerBaseMillis(now))
                 .setChronometerCountDown(timer.isCountdown)
-            val target = timer.targetMillis()
+            val end = timer.endAtMillis(now)
             builder.setContentText(
-                if (target != null) {
-                    "Left of ${NudgeCopy.duration((target / 60_000L).toInt())} · tap Done when you finish"
+                if (end != null) {
+                    NudgeCopy.countdownBody(end, java.time.ZoneId.systemDefault())
                 } else {
                     "Counting up · tap Done when you finish"
                 },
             )
             add(PAUSE, "Pause")
-            add(EXTEND, "+${NudgeConstants.EXTEND_MINUTES} min")
+            // More time only means something on a countdown (a count-up has no end).
+            if (timer.isCountdown) add(EXTEND, "+${NudgeConstants.EXTEND_MINUTES} min")
         } else {
             builder.setShowWhen(false).setUsesChronometer(false)
             val left = timer.remainingMillis(now)
@@ -224,33 +264,44 @@ object NudgeNotifier {
         notify(context, NudgeConstants.TIMER_NOTIFICATION_ID, builder)
     }
 
-    /** "Time's up: X. Done, or more time?" when a countdown reaches zero. */
-    fun postTimeUp(context: Context, timer: TimerState, now: Long) {
+    /**
+     * "Time's up: X. Done, or more time?" when a countdown reaches zero. It
+     * replaces the timer notification (one notification per running task),
+     * counts the overtime up, and alerts once unless [alert] is false (a
+     * repost after a reboot or app start).
+     */
+    fun postTimeUp(context: Context, timer: TimerState, now: Long, alert: Boolean = true) {
         ensureChannels(context)
-        val builder = askBuilder(context, NudgeCopy.timeUpTitle(timer.text), NudgeCopy.timeUpBody())
+        val builder = askBuilder(context, NudgeCopy.timeUpTitle(timer.text), NudgeCopy.timeUpBody(), alert)
+        timer.endAtMillis(now)?.let { end ->
+            builder.setUsesChronometer(true).setShowWhen(true).setWhen(end).setChronometerCountDown(false)
+        }
         builder.addAction(0, "Done", actionIntent(context, DONE, timer.commitmentId, "timer", "timer", now))
         builder.addAction(0, "+${NudgeConstants.MORE_TIME_SHORT_MINUTES} min", actionIntent(context, MORE_SHORT, timer.commitmentId, "timer", "timer", now))
         builder.addAction(0, "+${NudgeConstants.EXTEND_MINUTES} min", actionIntent(context, EXTEND, timer.commitmentId, "timer", "timer", now))
-        notify(context, NudgeConstants.TIMER_ASK_NOTIFICATION_ID, builder)
+        notify(context, NudgeConstants.TIMER_NOTIFICATION_ID, builder)
     }
 
-    /** "Still on it?" on a long count-up. */
+    /** "Still on it?" on a long count-up; replaces the timer notification. */
     fun postStillOnIt(context: Context, timer: TimerState, now: Long) {
         ensureChannels(context)
-        val builder = askBuilder(context, NudgeCopy.stillOnItTitle(timer.text), NudgeCopy.stillOnItBody(timer.elapsedMillis(now) / 60_000L))
+        val builder = askBuilder(context, NudgeCopy.stillOnItTitle(timer.text), NudgeCopy.stillOnItBody(timer.elapsedMillis(now) / 60_000L), true)
+        builder.setUsesChronometer(true).setShowWhen(true).setWhen(timer.chronometerBaseMillis(now)).setChronometerCountDown(false)
         builder.addAction(0, "Still on it", actionIntent(context, STILL_ON, timer.commitmentId, "timer", "timer", now))
         builder.addAction(0, "Pause", actionIntent(context, PAUSE, timer.commitmentId, "timer", "timer", now))
         builder.addAction(0, "Done", actionIntent(context, DONE, timer.commitmentId, "timer", "timer", now))
-        notify(context, NudgeConstants.TIMER_ASK_NOTIFICATION_ID, builder)
+        notify(context, NudgeConstants.TIMER_NOTIFICATION_ID, builder)
     }
 
-    private fun askBuilder(context: Context, title: String, body: String) =
-        NotificationCompat.Builder(context, NudgeConstants.CHANNEL_NUDGES)
+    /** A timer question: alerts on the nudge channel once, stays until answered. */
+    private fun askBuilder(context: Context, title: String, body: String, alert: Boolean) =
+        NotificationCompat.Builder(context, if (alert) NudgeConstants.CHANNEL_NUDGES else NudgeConstants.CHANNEL_TIMER)
             .setSmallIcon(smallIcon(context))
             .setContentTitle(title)
             .setContentText(body)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(openApp(context))
-            .setAutoCancel(true)
+            .setOngoing(true)
+            .setSilent(!alert)
 }

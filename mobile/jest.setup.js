@@ -120,6 +120,8 @@ jest.mock('./modules/task-nudges', () => ({
     stopTimer: jest.fn(() => Promise.resolve(null)),
     getTimer: jest.fn(() => Promise.resolve(null)),
     drainEvents: jest.fn(() => Promise.resolve([])),
+    canUseFullScreen: jest.fn(() => Promise.resolve(true)),
+    openFullScreenSettings: jest.fn(() => Promise.resolve(true)),
     addListener: jest.fn(() => ({ remove: jest.fn() })),
   },
 }))

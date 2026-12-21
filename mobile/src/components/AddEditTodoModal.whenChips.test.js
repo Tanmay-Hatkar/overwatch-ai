@@ -68,6 +68,15 @@ describe('AddEditTodoModal (When? quick picks)', () => {
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ text: 'Edit the video', must_do: true }))
   })
 
+  it('stars and unstars by tapping anywhere on the must-do card, not just the switch', async () => {
+    const screen = await render(<AddEditTodoModal visible initial={null} onSave={jest.fn()} onCancel={jest.fn()} />)
+
+    await fireEvent.press(screen.getByText("Today's must-do"))
+    expect(screen.getByLabelText("Today's must-do").props.value).toBe(true)
+    await fireEvent.press(screen.getByTestId('must-do-card'))
+    expect(screen.getByLabelText("Today's must-do").props.value).toBe(false)
+  })
+
   it('keeps an existing must-do starred when editing', async () => {
     const onSave = jest.fn()
     const initial = { id: 'c1', text: 'Edit the video', due_at: null, must_do: true, kind: 'todo' }

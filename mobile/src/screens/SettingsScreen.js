@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react'
-import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native'
+import { useCallback, useEffect, useState } from 'react'
+import { ActivityIndicator, Alert, AppState, ScrollView, Text, View } from 'react-native'
 import { useFocusEffect } from '@react-navigation/native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
@@ -12,10 +12,12 @@ import Button from '../components/Button'
 import ConfirmModal from '../components/ConfirmModal'
 import SegmentedControl from '../components/SegmentedControl'
 import {
+  canUseFullScreenAlerts,
   DEFAULT_INTENSITY,
   getNudgeIntensity,
   INTENSITIES,
   isTaskNudgesSupported,
+  openFullScreenAlertSettings,
   setNudgeIntensity,
 } from '../lib/taskNudges'
 import { font, makeStyles, radius, spacing, type, useTheme, weight } from '../theme'
@@ -41,6 +43,7 @@ export default function SettingsScreen({ navigation }) {
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState(null) // 'disconnect' | 'signout' | null
   const [intensity, setIntensity] = useState(DEFAULT_INTENSITY)
+  const [fullScreenOk, setFullScreenOk] = useState(true)
 
   const loadConnection = useCallback(async () => {
     try {
@@ -55,8 +58,18 @@ export default function SettingsScreen({ navigation }) {
     useCallback(() => {
       loadConnection()
       getNudgeIntensity().then(setIntensity)
+      canUseFullScreenAlerts().then(setFullScreenOk)
     }, [loadConnection]),
   )
+
+  // Coming back from Android's full-screen switch ("Allow" below) doesn't
+  // refocus this screen, so check again whenever the app returns.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next === 'active') canUseFullScreenAlerts().then(setFullScreenOk)
+    })
+    return () => subscription.remove()
+  }, [])
 
   function pickIntensity(value) {
     setIntensity(value)
@@ -126,6 +139,18 @@ export default function SettingsScreen({ navigation }) {
               {INTENSITIES.find((i) => i.value === intensity)?.description} Only your starred must-do escalates; other
               tasks get one quiet nudge.
             </Text>
+            {intensity !== 'chill' && !fullScreenOk && (
+              <View style={[styles.card, styles.fullScreenCard]}>
+                <View style={styles.rowText}>
+                  <Text style={styles.rowTitle}>Let the last call fill the screen</Text>
+                  <Text style={styles.rowSub}>
+                    Android has full-screen alerts off for Hyperfocus, so the late-day last call shows as a normal
+                    notification.
+                  </Text>
+                </View>
+                <Button label="Allow" variant="secondary" onPress={openFullScreenAlertSettings} />
+              </View>
+            )}
           </>
         )}
 
@@ -201,6 +226,7 @@ const useStyles = makeStyles(({ color, elevation }) => ({
     justifyContent: 'center',
   },
   rowText: { flex: 1 },
+  fullScreenCard: { marginTop: spacing.md },
   rowTitle: { color: color.textPrimary, fontSize: font.lg, ...weight('700') },
   rowSub: { color: color.textSecondary, fontSize: font.sm, marginTop: 2 },
   footnote: { color: color.textMuted, fontSize: font.sm, marginTop: spacing.sm, lineHeight: 18 },

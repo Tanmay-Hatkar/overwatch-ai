@@ -1,5 +1,11 @@
 package expo.modules.tasknudges
 
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
+
 /**
  * What nudges say (ADR-0044). Pure.
  *
@@ -43,8 +49,9 @@ object NudgeCopy {
     fun slot(item: TaskItem, dayIndex: Int): String =
         item.reminderPhrase?.takeIf { it.isNotBlank() } ?: SLOT_LINES[Math.floorMod(dayIndex, SLOT_LINES.size)]
 
-    /** Body of the nudge at the time the user pushed it to with Later. */
-    fun later(item: TaskItem): String = "You moved “${item.text}” to now. Ready to start?"
+    /** Body of the nudge at the time the user pushed it to with Later (the title names the task). */
+    @Suppress("UNUSED_PARAMETER")
+    fun later(item: TaskItem): String = "You moved this to now. Ready to start?"
 
     // Ladder steps, mildest first. Each step has two variants, picked by day.
     private val CHILL = listOf(
@@ -102,6 +109,16 @@ object NudgeCopy {
     fun timeUpTitle(text: String): String = "Time's up: $text"
 
     fun timeUpBody(): String = "Done, or more time?"
+
+    /**
+     * A running countdown's line: the clock time it ends, which stays true
+     * after "+15 min" in overtime (a length would not).
+     */
+    fun countdownBody(endAtMillis: Long, zone: ZoneId, locale: Locale = Locale.getDefault()): String {
+        val clock = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale)
+            .format(Instant.ofEpochMilli(endAtMillis).atZone(zone))
+        return "Until $clock · tap Done when you finish"
+    }
 
     fun stillOnItTitle(text: String): String = "Still on it? $text"
 

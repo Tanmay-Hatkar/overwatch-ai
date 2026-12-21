@@ -25,6 +25,12 @@ class TaskNudgesModule extends NativeModule<TaskNudgesEvents> {
   async drainEvents(): Promise<[]> {
     return []
   }
+  async canUseFullScreen(): Promise<boolean> {
+    return false
+  }
+  async openFullScreenSettings(): Promise<boolean> {
+    return false
+  }
 }
 
 export default registerWebModule(TaskNudgesModule, 'TaskNudgesModule')

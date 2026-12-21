@@ -24,6 +24,7 @@ import {
   refreshTaskNudges,
   setNudgeIntensity,
   startTaskNudges,
+  canUseFullScreenAlerts,
   syncTaskNudges,
 } from './taskNudges'
 
@@ -103,5 +104,12 @@ describe('taskNudges', () => {
     await new Promise((r) => setTimeout(r, 0))
     expect(TaskNudges.sync).toHaveBeenCalledTimes(2)
     stop()
+  })
+
+  it('reports whether the full-screen last call is allowed', async () => {
+    TaskNudges.canUseFullScreen.mockResolvedValueOnce(false)
+    expect(await canUseFullScreenAlerts()).toBe(false)
+    TaskNudges.canUseFullScreen.mockRejectedValueOnce(new Error('no module'))
+    expect(await canUseFullScreenAlerts()).toBe(true)
   })
 })

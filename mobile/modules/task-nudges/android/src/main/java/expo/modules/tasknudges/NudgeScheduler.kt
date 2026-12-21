@@ -93,6 +93,7 @@ object NudgeScheduler {
                 putExtra(NudgeConstants.EXTRA_TITLE, nudge.title)
                 putExtra(NudgeConstants.EXTRA_BODY, nudge.body)
                 putExtra(NudgeConstants.EXTRA_FULL_SCREEN, nudge.fullScreen)
+                putExtra(NudgeConstants.EXTRA_FIRE_AT, nudge.fireAtMillis)
             }
         }
         NudgeStore.writeScheduled(context, plan.associate { it.key to it.fireAtMillis })

@@ -6,7 +6,8 @@
  * arrive and can be answered without the app open. This file only hands the
  * native side what changes:
  *
- *   - the session token (sign-in / sign-out), for the background refresh;
+ *   - the session token (sign-in / sign-out), for the background refresh
+ *     (taskNudgesConfig.js, re-exported here);
  *   - the latest commitments, whenever they load or change (Today load, app
  *     start and foreground, after chat changes the plan);
  *   - the must-do ladder's intensity setting;
@@ -16,10 +17,10 @@
  *
  * Android only. Everywhere else every call is a no-op.
  */
-import { AppState, Platform } from 'react-native'
+import { AppState } from 'react-native'
 import TaskNudges from '../../modules/task-nudges'
 import { listCommitments } from '../api'
-import { apiBase } from './apiBase'
+import { clearTaskNudges, configureTaskNudges, isTaskNudgesSupported } from './taskNudgesConfig'
 import { track, trackNativeError } from './usageLog'
 
 /** The must-do ladder's intensities, mildest first. */
@@ -31,36 +32,7 @@ export const INTENSITIES = [
 
 export const DEFAULT_INTENSITY = 'normal'
 
-/** Whether task nudges run on this device. */
-export function isTaskNudgesSupported() {
-  return Platform.OS === 'android'
-}
-
-/**
- * Give the native side the session token so its background refresh and
- * notification buttons can reach the backend. Best-effort.
- *
- * Args:
- *   token: the signed-in session token.
- */
-export async function configureTaskNudges(token) {
-  if (!isTaskNudgesSupported() || !token) return
-  try {
-    await TaskNudges.configure(apiBase(), token)
-  } catch (err) {
-    trackNativeError('task_nudges', 'configure', err)
-  }
-}
-
-/** Forget the token and every scheduled nudge (sign-out). Best-effort. */
-export async function clearTaskNudges() {
-  if (!isTaskNudgesSupported()) return
-  try {
-    await TaskNudges.clear()
-  } catch (err) {
-    trackNativeError('task_nudges', 'clear', err)
-  }
-}
+export { clearTaskNudges, configureTaskNudges, isTaskNudgesSupported }
 
 /**
  * Re-plan every task nudge from these commitments. Best-effort: never
@@ -195,5 +167,33 @@ export async function setNudgeIntensity(intensity) {
     await drainNativeUsageEvents()
   } catch (err) {
     trackNativeError('task_nudges', 'setIntensity', err)
+  }
+}
+
+/**
+ * Whether the must-do's last call can take over the screen. Android 14+ has
+ * a per-app switch for this, off by default for apps that aren't alarm
+ * clocks; when off, the last call is a loud heads-up notification instead.
+ *
+ * Returns:
+ *   true when allowed (or nothing to ask), false when the switch is off.
+ */
+export async function canUseFullScreenAlerts() {
+  if (!isTaskNudgesSupported()) return true
+  try {
+    return await TaskNudges.canUseFullScreen()
+  } catch (err) {
+    trackNativeError('task_nudges', 'canUseFullScreen', err)
+    return true
+  }
+}
+
+/** Open the system switch for full-screen alerts. Best-effort. */
+export async function openFullScreenAlertSettings() {
+  if (!isTaskNudgesSupported()) return
+  try {
+    await TaskNudges.openFullScreenSettings()
+  } catch (err) {
+    trackNativeError('task_nudges', 'openFullScreenSettings', err)
   }
 }

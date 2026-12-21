@@ -5,6 +5,8 @@
 import { describe, it, expect, jest } from '@jest/globals'
 import { fireEvent, render, waitFor } from '@testing-library/react-native'
 import { NavigationContainer } from '@react-navigation/native'
+import { act } from 'react'
+import { AppState } from 'react-native'
 
 jest.mock('../api', () => ({
   getCalendarConnection: jest.fn(() => Promise.resolve({ connected: false })),
@@ -20,9 +22,11 @@ jest.mock('../lib/taskNudges', () => ({
   isTaskNudgesSupported: () => true,
   getNudgeIntensity: jest.fn(() => Promise.resolve('normal')),
   setNudgeIntensity: jest.fn(() => Promise.resolve()),
+  canUseFullScreenAlerts: jest.fn(() => Promise.resolve(true)),
+  openFullScreenAlertSettings: jest.fn(() => Promise.resolve()),
 }))
 
-import { setNudgeIntensity } from '../lib/taskNudges'
+import { canUseFullScreenAlerts, openFullScreenAlertSettings, setNudgeIntensity } from '../lib/taskNudges'
 import SettingsScreen from './SettingsScreen'
 
 describe('SettingsScreen — must-do nudge intensity', () => {
@@ -39,5 +43,29 @@ describe('SettingsScreen — must-do nudge intensity', () => {
 
     expect(setNudgeIntensity).toHaveBeenCalledWith('unhinged')
     expect(screen.getByText(/Duolingo-owl energy/)).toBeTruthy()
+  })
+
+  it('offers the system switch when Android blocks the full-screen last call', async () => {
+    const appStateSpy = jest.spyOn(AppState, 'addEventListener')
+    canUseFullScreenAlerts.mockResolvedValueOnce(false)
+    const screen = await render(
+      <NavigationContainer>
+        <SettingsScreen navigation={{ goBack: jest.fn() }} />
+      </NavigationContainer>,
+    )
+    await waitFor(() => expect(screen.getByText('Let the last call fill the screen')).toBeTruthy())
+    await fireEvent.press(screen.getByText('Allow'))
+    expect(openFullScreenAlertSettings).toHaveBeenCalled()
+
+    // Back from the system switch, now allowed: the row goes away.
+    canUseFullScreenAlerts.mockResolvedValueOnce(true)
+    const onChange = appStateSpy.mock.calls.at(-1)[1]
+    await act(async () => onChange('active'))
+    await waitFor(() => expect(screen.queryByText('Let the last call fill the screen')).toBeNull())
+    canUseFullScreenAlerts.mockResolvedValueOnce(false)
+    await act(async () => onChange('active'))
+
+    await fireEvent.press(screen.getByText('Chill')) // Chill has no full-screen step
+    expect(screen.queryByText('Let the last call fill the screen')).toBeNull()
   })
 })

@@ -11,7 +11,7 @@
 import { Platform } from 'react-native'
 import * as SecureStore from 'expo-secure-store'
 import { configureWidget, clearWidget } from './widget'
-import { configureTaskNudges, clearTaskNudges } from './taskNudges'
+import { configureTaskNudges, clearTaskNudges } from './taskNudgesConfig'
 
 const TOKEN_KEY = 'ow.session.token'
 

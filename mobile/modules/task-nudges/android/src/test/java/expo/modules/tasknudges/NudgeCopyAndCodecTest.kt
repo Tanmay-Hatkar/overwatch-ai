@@ -74,4 +74,13 @@ class NudgeCopyAndCodecTest {
         val countUp = TimerState("c2", "Read", null, 1_000L)
         assertEquals(countUp, NudgeCodec.decodeTimer(NudgeCodec.encodeTimer(countUp)))
     }
+
+    @Test
+    fun `a running countdown says when it ends, which stays true after more time`() {
+        val zone = java.time.ZoneId.of("America/Toronto")
+        val end = java.time.LocalDateTime.of(2026, 12, 21, 9, 48).atZone(zone).toInstant().toEpochMilli()
+        // Newer JDKs put a narrow no-break space before AM; compare it as a plain space.
+        val text = NudgeCopy.countdownBody(end, zone, java.util.Locale.US).replace('\u202F', ' ')
+        assertEquals("Until 9:48 AM · tap Done when you finish", text)
+    }
 }

@@ -137,6 +137,18 @@ class TaskNudgesModule : Module() {
             val context = context() ?: return@AsyncFunction emptyList<Map<String, Any?>>()
             NudgeStore.drainEvents(context)
         }
+
+        // Android 14+ gates full-screen alerts behind a per-app switch that is
+        // off by default for apps that aren't alarm clocks or dialers.
+        AsyncFunction("canUseFullScreen") {
+            val context = context()
+            if (context == null) false else NudgeNotifier.canUseFullScreen(context)
+        }
+
+        AsyncFunction("openFullScreenSettings") {
+            val context = context()
+            if (context == null) false else NudgeNotifier.openFullScreenSettings(context)
+        }
     }
 
     private fun PlannedNudge.toMap(): Map<String, Any> = mapOf(

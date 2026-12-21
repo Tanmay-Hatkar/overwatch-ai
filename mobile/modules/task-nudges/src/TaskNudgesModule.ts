@@ -18,6 +18,10 @@ declare class TaskNudgesModule extends NativeModule<TaskNudgesEvents> {
   stopTimer(done: boolean): Promise<string | null>
   getTimer(): Promise<TimerInfo | null>
   drainEvents(): Promise<NativeUsageEvent[]>
+  /** Android 14+: whether the must-do last call may take over the screen. */
+  canUseFullScreen(): Promise<boolean>
+  /** Open the system switch for full-screen alerts; false when the OS has none. */
+  openFullScreenSettings(): Promise<boolean>
 }
 
 export default requireNativeModule<TaskNudgesModule>('TaskNudges')

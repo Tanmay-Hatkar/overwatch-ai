@@ -1,6 +1,7 @@
 package expo.modules.tasknudges
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -127,6 +128,26 @@ class NudgePlannerTest {
         val nudges = plan(items, now = at(8)).on(today)
         assertEquals(NudgeConstants.DEFAULT_DAILY_BUDGET, nudges.size)
         assertEquals(listOf(at(9), at(14), at(19)), nudges.map { it.fireAtMillis })
+    }
+
+    @Test
+    fun `an untimed task does not land on the same minute as a task set for that slot`() {
+        // Found on the emulator: "Write script" at 9:00 and an untimed task both fired at 9:00.
+        val items = listOf(item("script", dueAt = at(9), duration = 30), item("landlord"))
+        val nudges = plan(items, now = at(6)).on(today).sortedBy { it.fireAtMillis }
+        assertEquals(listOf("script" to at(9), "landlord" to at(14)), nudges.map { it.commitmentId to it.fireAtMillis })
+    }
+
+    @Test
+    fun `a ladder step delivered long after its time is dropped, other nudges are not`() {
+        // Found on the emulator: a clock jump delivered a whole day's ladder at once and
+        // Android muted the app, swallowing the full-screen last call.
+        val late = 45 * 60_000L
+        assertTrue(NudgePlanner.skipLate(NudgeKind.LADDER.wire, late))
+        assertFalse(NudgePlanner.skipLate(NudgeKind.LADDER.wire, 5 * 60_000L))
+        assertFalse(NudgePlanner.skipLate(NudgeKind.TASK.wire, late))
+        assertFalse(NudgePlanner.skipLate(NudgeKind.LADDER_STOP.wire, late))
+        assertFalse(NudgePlanner.skipLate(NudgeKind.LADDER.wire, null))
     }
 
     @Test

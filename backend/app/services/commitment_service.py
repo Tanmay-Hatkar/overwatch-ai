@@ -65,21 +65,22 @@ class CommitmentService:
         kind, duration, focus = kind_fields(
             payload.kind, payload.due_at is not None, payload.duration_minutes, payload.focus
         )
-        if payload.must_do:
-            self._repo.clear_must_do(user_id)
-        return self._repo.create(
-            user_id=user_id,
-            text=payload.text,
-            due_at=payload.due_at,
-            recurrence=payload.recurrence.value,
-            reminder_lead_minutes=payload.reminder_lead_minutes,
-            reminder_phrase=payload.reminder_phrase,
-            group_name=payload.group_name,
-            duration_minutes=duration,
-            focus=focus,
-            kind=kind.value,
-            must_do=payload.must_do,
-        )
+        with self._repo.atomic():
+            if payload.must_do:
+                self._repo.clear_must_do(user_id)
+            return self._repo.create(
+                user_id=user_id,
+                text=payload.text,
+                due_at=payload.due_at,
+                recurrence=payload.recurrence.value,
+                reminder_lead_minutes=payload.reminder_lead_minutes,
+                reminder_phrase=payload.reminder_phrase,
+                group_name=payload.group_name,
+                duration_minutes=duration,
+                focus=focus,
+                kind=kind.value,
+                must_do=payload.must_do,
+            )
 
     def get(self, user_id: UUID, commitment_id: UUID) -> CommitmentResponse | None:
         """Fetch a commitment by id, scoped to its owner."""
@@ -132,7 +133,27 @@ class CommitmentService:
                 self._repo.clear_stale_check(user_id, commitment_id)
                 return rolled
 
-        # One must-do at a time (ADR-0044): starring this one unstars the rest.
+        # One must-do at a time (ADR-0044): starring this one unstars the rest,
+        # in the same transaction, and only once it is known to exist.
+        if payload.must_do and self._repo.get(user_id, commitment_id) is None:
+            return None
+        with self._repo.atomic():
+            return self._apply_update(user_id, commitment_id, payload)
+
+    def _apply_update(
+        self, user_id: UUID, commitment_id: UUID, payload: CommitmentUpdate
+    ) -> CommitmentResponse | None:
+        """
+        Write a non-completing partial update (see update()).
+
+        Args:
+            user_id: The owner.
+            commitment_id: The commitment to change.
+            payload: The PATCH body.
+
+        Returns:
+            The updated commitment, or None if it doesn't exist.
+        """
         if payload.must_do:
             self._repo.clear_must_do(user_id, except_id=commitment_id)
         clears_due = self._clears_field(payload, "due_at")

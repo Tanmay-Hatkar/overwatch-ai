@@ -53,14 +53,21 @@ should get louder if it is ignored, without nagging about everything.
    - Done and Drop are written to the server by a queued WorkManager job, so
      they work without opening the app.
    - The app re-plans on start, on foreground, after chat changes the plan,
-     and hourly in the background.
+     after a task is done, dropped, moved or deleted in the app, and hourly
+     in the background.
+   - A task closed from a nudge stays quiet until its server write is sent;
+     after that the server's status is the truth, so reopening it brings its
+     nudges back.
 5. **A live timer** (one notification, id 7400001):
    - Start shows a system-drawn countdown when the task has a length (Pause,
      +30 min, Done; "Until 9:48 AM").
    - Otherwise it shows a count-up (Pause, Done).
    - At zero the same notification becomes "Time's up: Done, or more time?"
      (Done, +15, +30) and counts the overtime.
-   - A count-up asks "Still on it?" after 90 minutes.
+   - A count-up asks "Still on it?" after 90 minutes, once per stretch.
+   - The timer starts only from a nudge's Start. It stops on its own Done,
+     and also when a re-plan finds its task done, dropped, deleted or rolled
+     forward elsewhere.
    - While it runs, the timer writes a guarded block that the distraction
      guard merges into its plan (ADR-0034).
    - `timer_started` and `timer_stopped` record planned and actual minutes.
@@ -69,9 +76,13 @@ should get louder if it is ignored, without nagging about everything.
    - Only the must-do escalates, on a ladder whose steps and copy grow
      louder with the Chill, Normal or Unhinged setting (default Normal).
    - Normal and Unhinged end the day with a full-screen last call.
-   - Any answer resets it.
+   - Its ladder starts on its first day as a must-do: the day it is starred,
+     or its own day when starred for later.
+   - Answering any of its nudges resets it (the next day starts over).
    - After two ignored days it asks once, "I'll stop bugging you about this
-     one: Keep or Drop?", and then becomes an ordinary quiet nudge.
+     one: Keep or Drop?". Keep ends the ladder: the task stays and gets the
+     ordinary quiet nudge, the same as leaving the question unanswered. Drop
+     removes it.
    - There are no streaks and no scores.
 7. **Ring escalation (ADR-0021) is for meetings and events only.** Expo
    scheduled reminders and stale checks are replaced by task nudges on

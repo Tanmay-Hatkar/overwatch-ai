@@ -48,7 +48,8 @@ class CommitmentRepository:
         Run several writes as one transaction: all are saved, or none are.
 
         Inside the block each write's commit is deferred; a clean exit
-        commits them together, and an exception rolls every one back.
+        commits them together, and an exception rolls every one back. A
+        block nested in another joins the outer transaction.
 
         Yields:
             Nothing; write through this repository inside the block.
@@ -56,6 +57,9 @@ class CommitmentRepository:
         Raises:
             Exception: Whatever the block raised, after the rollback.
         """
+        if self._deferring:
+            yield
+            return
         self._deferring = True
         try:
             yield

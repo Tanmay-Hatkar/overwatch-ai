@@ -2,7 +2,8 @@
  * ReflectionScreen.openItems.test.js — the evening's "Still open" list:
  * Move to tomorrow keeps the clock time, Let it go marks the item abandoned
  * after a confirm, and a repeating item is listed without either (it rolls
- * forward on its own; letting it go would end the series). One scenario per file; see chatScreenTestUtils.js.
+ * forward on its own; letting it go would end the series). Each change
+ * re-plans the phone's task nudges (ADR-0044). One scenario per file; see chatScreenTestUtils.js.
  */
 import { describe, it, expect, jest, beforeAll, afterAll } from '@jest/globals'
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native'
@@ -17,8 +18,10 @@ jest.mock('../api', () => ({
   listCommitments: jest.fn(),
   updateCommitment: jest.fn(() => Promise.resolve({})),
 }))
+jest.mock('../lib/taskNudges', () => ({ refreshTaskNudges: jest.fn(() => Promise.resolve([])) }))
 
 import { listCommitments, updateCommitment } from '../api'
+import { refreshTaskNudges } from '../lib/taskNudges'
 import ReflectionScreen from './ReflectionScreen'
 
 beforeAll(() => {
@@ -59,6 +62,7 @@ describe('ReflectionScreen — still open', () => {
     })
     expect(updateCommitment).toHaveBeenCalledWith('a', { due_at: new Date(2026, 9, 10, 16, 30).toISOString() })
     expect(screen.queryByLabelText('Move Send invoice to tomorrow')).toBeNull()
+    expect(refreshTaskNudges).toHaveBeenCalledTimes(1)
 
     await act(async () => {
       fireEvent.press(screen.getByLabelText('Let Call mom go'))
@@ -69,5 +73,6 @@ describe('ReflectionScreen — still open', () => {
       fireEvent.press(screen.getByRole('button', { name: 'Let it go' }))
     })
     expect(updateCommitment).toHaveBeenCalledWith('b', { status: 'abandoned' })
+    expect(refreshTaskNudges).toHaveBeenCalledTimes(2)
   })
 })

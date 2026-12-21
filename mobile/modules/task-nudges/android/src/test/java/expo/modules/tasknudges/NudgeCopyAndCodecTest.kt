@@ -57,6 +57,9 @@ class NudgeCopyAndCodecTest {
         assertNull(items[1].dueAtMillis)
         assertNull(items[1].durationMinutes)
         assertEquals(emptyList<TaskItem>(), NudgeCodec.decodeItems("not json"))
+        assertNull(NudgeCodec.decodeItemsOrNull("not json"))
+        assertNull(NudgeCodec.decodeItemsOrNull(null))
+        assertEquals(emptyList<TaskItem>(), NudgeCodec.decodeItemsOrNull("[]"))
     }
 
     @Test

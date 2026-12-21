@@ -56,6 +56,15 @@ class TaskTimerTest {
     }
 
     @Test
+    fun `a still-on-it check that was asked is not due again until another stretch has run`() {
+        val askedAt = t0 + NudgeConstants.STILL_ON_IT_MINUTES * min
+        val unanswered = countUp()
+        assertEquals(askedAt + 30 * min, unanswered.checkAtMillis(askedAt + 30 * min))
+        val asked = unanswered.stillOnIt(askedAt)
+        assertEquals(askedAt + NudgeConstants.STILL_ON_IT_MINUTES * min, asked.checkAtMillis(askedAt + 30 * min))
+    }
+
+    @Test
     fun `actual minutes exclude pauses`() {
         val timer = countUp().pause(t0 + 25 * min).resume(t0 + 60 * min)
         assertEquals(40, timer.actualMinutes(t0 + 75 * min))

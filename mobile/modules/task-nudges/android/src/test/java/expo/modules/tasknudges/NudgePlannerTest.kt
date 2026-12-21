@@ -194,6 +194,34 @@ class NudgePlannerTest {
     }
 
     @Test
+    fun `a one-off closed from a notification is nudged again once its write is sent and it reopens`() {
+        val routine = item("daily", dueAt = at(18, 0, today.minusDays(1)), recurrence = "daily")
+        val closed = mapOf("once" to today.toString(), "daily" to today.toString(), "old" to today.minusDays(3).toString())
+        val items = listOf(item("once"), routine, item("old", recurrence = "daily"))
+
+        assertEquals(closed - "old", NudgePlanner.liveClosed(closed, setOf("once"), items, today))
+        val sent = NudgePlanner.liveClosed(closed, emptySet(), items, today)
+        assertEquals(mapOf("daily" to today.toString()), sent)
+
+        val nudges = plan(listOf(item("once")), now = at(8), state = PlannerState(closedOn = sent)).on(today)
+        assertEquals(listOf("once"), nudges.map { it.commitmentId })
+    }
+
+    @Test
+    fun `a timer's task stays open until it is closed, deleted or rolled forward`() {
+        val timer = TimerState("t", "Task t", plannedMinutes = null, startedAtMillis = at(9))
+        fun open(vararg items: TaskItem) = NudgePlanner.timerTaskOpen(timer, items.toList(), zone)
+
+        assertTrue(open(item("t")))
+        assertTrue(open(item("t", dueAt = at(8, 0, today.plusDays(1)))))
+        assertTrue(open(item("t", dueAt = at(8), recurrence = "daily")))
+        assertFalse(open(item("t", status = "done")))
+        assertFalse(open(item("t", status = "abandoned")))
+        assertFalse(open(item("other")))
+        assertFalse(open(item("t", dueAt = at(8, 0, today.plusDays(1)), recurrence = "daily")))
+    }
+
+    @Test
     fun `a task with a running timer gets no nudges`() {
         val nudges = plan(listOf(item("busy"), item("other")), now = at(8), state = PlannerState(timerCommitmentId = "busy"))
         assertTrue(nudges.none { it.commitmentId == "busy" })
@@ -269,6 +297,30 @@ class NudgePlannerTest {
         assertTrue(nudges.on(today).all { it.kind == NudgeKind.LADDER })
         assertTrue(nudges.on(today.plusDays(1)).all { it.kind == NudgeKind.LADDER })
         assertEquals(listOf(NudgeKind.LADDER_STOP), nudges.on(today.plusDays(2)).map { it.kind })
+    }
+
+    @Test
+    fun `a must-do starred for a later day starts its ladder on that day`() {
+        val dueDay = today.plusDays(2)
+        val must = item("must", dueAt = at(10, 0, dueDay), mustDo = true)
+        val starredYesterday = PlannerState(ladderAnchors = mapOf("must" to today.minusDays(1).toString()))
+        for (state in listOf(PlannerState(), starredYesterday)) {
+            val nudges = plan(listOf(must), now = at(8), state = state)
+            assertTrue(nudges.on(today).isEmpty() && nudges.on(today.plusDays(1)).isEmpty())
+            val onDay = nudges.on(dueDay)
+            assertEquals(listOf(at(10, 0, dueDay), at(12, 0, dueDay), at(17, 0, dueDay), at(20, 0, dueDay), at(21, 30, dueDay)), onDay.map { it.fireAtMillis })
+            assertTrue(onDay.all { it.kind == NudgeKind.LADDER })
+        }
+    }
+
+    @Test
+    fun `a ladder anchor moved by an answer is kept, but never before the must-do's own day`() {
+        val untimed = item("must", mustDo = true)
+        assertEquals(today.plusDays(1), NudgePlanner.ladderAnchor(untimed, today.plusDays(1).toString(), today, zone))
+        assertEquals(today.minusDays(2), NudgePlanner.ladderAnchor(untimed, today.minusDays(2).toString(), today, zone))
+        assertEquals(today, NudgePlanner.ladderAnchor(untimed, null, today, zone))
+        val later = item("must", dueAt = at(10, 0, today.plusDays(3)), mustDo = true)
+        assertEquals(today.plusDays(3), NudgePlanner.ladderAnchor(later, today.toString(), today, zone))
     }
 
     @Test

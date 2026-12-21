@@ -4,7 +4,7 @@
  * scheduled, anything scheduled before is cancelled, and the commitments go
  * to the native planner, which covers tasks with no time.
  */
-import { describe, it, expect, jest } from '@jest/globals'
+import { beforeEach, describe, it, expect, jest } from '@jest/globals'
 
 jest.mock('react-native', () => ({ Platform: { OS: 'android' } }))
 jest.mock('expo-notifications', () => ({
@@ -17,7 +17,10 @@ jest.mock('./apiBase', () => ({ apiBase: () => '' }))
 
 import * as Notifications from 'expo-notifications'
 import TaskNudges from '../../modules/task-nudges'
-import { syncCommitmentReminders } from './notifications'
+import { listCommitments, updateCommitment } from '../api'
+import { applyReminderAction, syncCommitmentReminders } from './notifications'
+
+beforeEach(() => jest.clearAllMocks())
 
 describe('syncCommitmentReminders on Android', () => {
   it('hands every commitment, timed or not, to the native task nudges', async () => {
@@ -30,5 +33,24 @@ describe('syncCommitmentReminders on Android', () => {
     expect(Notifications.cancelAllScheduledNotificationsAsync).toHaveBeenCalled()
     expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled()
     expect(JSON.parse(TaskNudges.sync.mock.calls[0][0]).map((c) => c.id)).toEqual(['xyz', 'mtg'])
+  })
+})
+
+describe('applyReminderAction on Android', () => {
+  it('re-plans the task nudges from the server after Done on a ring alarm', async () => {
+    const order = []
+    updateCommitment.mockImplementation(async () => order.push('update'))
+    listCommitments.mockImplementation(async () => {
+      order.push('list')
+      return [{ id: 'gym', text: 'Gym', status: 'done', due_at: null }]
+    })
+
+    await applyReminderAction('DONE', { id: 'reminder:gym', commitmentId: 'gym' })
+
+    expect(updateCommitment).toHaveBeenCalledWith('gym', { status: 'done' })
+    expect(order).toEqual(['update', 'list'])
+    expect(JSON.parse(TaskNudges.sync.mock.calls[0][0])).toEqual([
+      { id: 'gym', text: 'Gym', status: 'done', due_at: null },
+    ])
   })
 })

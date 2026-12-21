@@ -71,3 +71,15 @@ def test_a_must_do_routine_keeps_its_star_when_done_for_today(authed_client: Tes
 
     assert body["status"] == "open"
     assert body["must_do"] is True
+
+
+def test_starring_an_unknown_task_keeps_the_current_must_do(authed_client: TestClient) -> None:
+    """PATCH must_do=true on a missing id is a 404 that leaves the star where it was."""
+    _create(authed_client, "Edit the video", must_do=True)
+
+    response = authed_client.patch(
+        "/commitments/00000000-0000-0000-0000-000000000000", json={"must_do": True}
+    )
+
+    assert response.status_code == 404
+    assert _must_dos(authed_client) == ["Edit the video"]

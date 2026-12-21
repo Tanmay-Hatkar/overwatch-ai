@@ -17,12 +17,15 @@ import java.time.ZoneOffset
 object NudgeCodec {
 
     /** Parse a GET /commitments body into tasks; bad rows are skipped. */
-    fun decodeItems(json: String?): List<TaskItem> {
-        if (json.isNullOrBlank()) return emptyList()
+    fun decodeItems(json: String?): List<TaskItem> = decodeItemsOrNull(json).orEmpty()
+
+    /** As [decodeItems], but null when there is no list or it isn't a JSON array. */
+    fun decodeItemsOrNull(json: String?): List<TaskItem>? {
+        if (json.isNullOrBlank()) return null
         val array = try {
             JSONArray(json)
         } catch (e: Exception) {
-            return emptyList()
+            return null
         }
         return (0 until array.length()).mapNotNull { i -> decodeItem(array.optJSONObject(i)) }
     }

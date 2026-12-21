@@ -15,8 +15,7 @@ import expo.modules.kotlin.modules.ModuleDefinition
  *
  *  - configure / clear: API base URL + session token (sign-in / sign-out);
  *  - sync: the latest commitments, after any load or change;
- *  - getSettings / setSettings: intensity and daily budget;
- *  - startTimer / stopTimer / getTimer: the in-app Start;
+ *  - getSettings / setIntensity: intensity and daily budget;
  *  - drainEvents: usage-log events recorded natively, for upload.
  *
  * Event "changed" fires when a notification answer or a background refresh
@@ -81,11 +80,6 @@ class TaskNudgesModule : Module() {
             NudgeEngine.replan(context).map { it.toMap() }
         }
 
-        AsyncFunction("replan") {
-            val context = context() ?: return@AsyncFunction emptyList<Map<String, Any>>()
-            NudgeEngine.replan(context).map { it.toMap() }
-        }
-
         AsyncFunction("getSettings") {
             val settings = context()?.let { NudgeStore.readSettings(it) } ?: NudgeSettings()
             mapOf("intensity" to settings.intensity.wire, "dailyBudget" to settings.dailyBudget)
@@ -97,40 +91,6 @@ class TaskNudgesModule : Module() {
                 NudgeEngine.replan(context)
             }
             true
-        }
-
-        AsyncFunction("startTimer") { commitmentId: String ->
-            context()?.let { context ->
-                val now = System.currentTimeMillis()
-                NudgeEngine.apply(context, NudgeNotifier.START, commitmentId, now, source = "app")
-                NudgeEngine.replan(context, now)
-            }
-            true
-        }
-
-        AsyncFunction("stopTimer") { done: Boolean ->
-            val context = context()
-            val timer = context?.let { NudgeStore.readTimer(it) }
-            if (context != null && timer != null) {
-                val now = System.currentTimeMillis()
-                // Done in the app is saved through the API by JS; only the timer stops here.
-                NudgeEngine.stopTimer(context, now, if (done) "done" else "stopped")
-                NudgeEngine.replan(context, now)
-            }
-            timer?.commitmentId
-        }
-
-        AsyncFunction("getTimer") {
-            val context = context() ?: return@AsyncFunction null
-            val timer = NudgeStore.readTimer(context) ?: return@AsyncFunction null
-            val now = System.currentTimeMillis()
-            mapOf(
-                "commitmentId" to timer.commitmentId,
-                "plannedMinutes" to timer.plannedMinutes,
-                "running" to timer.isRunning,
-                "elapsedMs" to timer.elapsedMillis(now).toDouble(),
-                "remainingMs" to timer.remainingMillis(now)?.toDouble(),
-            )
         }
 
         AsyncFunction("drainEvents") {

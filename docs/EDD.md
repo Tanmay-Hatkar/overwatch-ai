@@ -259,10 +259,15 @@ reminders natively, so they arrive and can be answered without the app.
   19:00, least-used first, a slot near a planned nudge counts as used, daily
   budget 3); carried-over one-offs for 3 days; untimed rest after 7 days;
   Later replaces the day's nudge; closed or running tasks are skipped. The
-  newest open `must_do` gets the ladder (`LadderSteps`, per intensity), then
-  after 2 ignored days a single "stop?" ask, then a quiet nudge.
-- `NudgeEngine`: `replan` (load + prune state, plan, `NudgeScheduler`
-  reconciles exact alarms, logs `reminder_scheduled`), `onAlarm` (post,
+  newest open `must_do` gets the ladder (`LadderSteps`, per intensity) from
+  its anchor (the later of the day first seen and its due day; the day after
+  an answer), then after 2 ignored days a single "stop?" ask, then a quiet
+  nudge. Keep on the ask ends the ladder; Drop closes the task.
+- `NudgeEngine`: `replan` (stops a timer whose task is no longer open, load
+  + prune state, plan, `NudgeScheduler` reconciles exact alarms, logs
+  `reminder_scheduled`; a notification-closed task's `closedOn` entry is kept
+  only while its status write is queued, or for the day for a routine),
+  `onAlarm` (post,
   log `reminder_delivered`; ladder steps over 30 min late are skipped),
   `onAction` (Start / Done / Later → In 1 hr | Tonight | Drop / Keep /
   timer buttons; logs `reminder_response`).
@@ -279,7 +284,9 @@ reminders natively, so they arrive and can be answered without the app.
   queued `PATCH` status changes from notification buttons. Token and API
   base live in `noBackupFilesDir` (`NudgeConfigStore`). Boot, app update and
   clock/time-zone changes re-plan.
-- JS: `lib/taskNudges.js` (sync, refresh on start/foreground/chat change,
+- JS: `lib/taskNudges.js` (sync, refresh on start/foreground/chat change
+  and after a task is closed, moved or deleted on Today, Reflection or a
+  ring alarm,
   intensity, full-screen permission check, drains native usage events),
   `lib/taskNudgesConfig.js` (token hand-off from `lib/auth.js`). On Android
   `syncCommitmentReminders` hands off to it instead of expo-notifications;

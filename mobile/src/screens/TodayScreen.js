@@ -15,7 +15,7 @@ import { daySummary, pickNowNext, planToday, todaySections } from '../lib/today'
 import { formatDuration } from '../lib/duration'
 import { useNow } from '../lib/useNow'
 import { syncCommitmentReminders } from '../lib/notifications'
-import { onTaskNudgesChanged } from '../lib/taskNudges'
+import { onTaskNudgesChanged, refreshTaskNudges } from '../lib/taskNudges'
 import { track, trackOnce } from '../lib/usageLog'
 import { blockPhaseEvents, changedFields, isTimedBlock, minutesMoved, planProps } from '../lib/usageEvents'
 import { reconcileRingAlarms } from '../lib/ringAlarm'
@@ -168,6 +168,7 @@ export default function TodayScreen({ navigation }) {
     )
     try {
       await updateCommitment(commitment.id, { status: newStatus })
+      refreshTaskNudges()
     } catch (err) {
       Alert.alert("Couldn't update", err.message || 'Try again.')
       load()
@@ -191,6 +192,7 @@ export default function TodayScreen({ navigation }) {
     logDelete(commitment, now)
     try {
       await deleteCommitment(commitment.id)
+      refreshTaskNudges()
     } catch (err) {
       Alert.alert("Couldn't delete", err.message || 'Try again.')
       load()

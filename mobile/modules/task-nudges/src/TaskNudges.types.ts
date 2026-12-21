@@ -1,4 +1,4 @@
-/** One scheduled nudge, as sync() and replan() return it (for debugging and tests). */
+/** One scheduled nudge, as sync() returns it (for debugging and tests). */
 export type PlannedNudge = {
   key: string
   commitmentId: string
@@ -11,14 +11,6 @@ export type PlannedNudge = {
 export type Intensity = 'chill' | 'normal' | 'unhinged'
 
 export type NudgeSettings = { intensity: Intensity; dailyBudget: number }
-
-export type TimerInfo = {
-  commitmentId: string
-  plannedMinutes: number | null
-  running: boolean
-  elapsedMs: number
-  remainingMs: number | null
-}
 
 /** A usage-log event recorded natively (ADR-0036): ids and numbers only. */
 export type NativeUsageEvent = {

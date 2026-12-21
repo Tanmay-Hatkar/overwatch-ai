@@ -76,7 +76,8 @@ data class PlannedNudge(
  *  - [closedOn]: commitment id -> local day it was marked done or dropped from
  *    a notification, until the server's copy catches up;
  *  - [ladderAnchors]: must-do id -> first local day that counts toward
- *    "ignored" (moves to tomorrow whenever the user answers a ladder nudge);
+ *    "ignored" (moves to tomorrow whenever the user answers one of its nudges,
+ *    except Keep, which ends the ladder; never before its own due day);
  *  - [timerCommitmentId]: the task whose timer is running, which gets no nudges.
  */
 data class PlannerState(

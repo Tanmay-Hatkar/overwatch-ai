@@ -165,6 +165,37 @@ object NudgePlanner {
         return saved >= atMillis - MS_PER_MINUTE
     }
 
+    /**
+     * The closed-from-a-notification entries still needed on [today]: recent
+     * ones whose server write is still queued ([pendingIds]), or that are for
+     * a routine (the server rolls it forward instead of saying "done today").
+     * Once a one-off's write is sent, the server's status is the truth, so a
+     * task reopened in the app is nudged again.
+     */
+    fun liveClosed(
+        closed: Map<String, String>,
+        pendingIds: Set<String>,
+        items: List<TaskItem>,
+        today: LocalDate,
+    ): Map<String, String> {
+        val routines = items.filter { it.isRecurring }.map { it.id }.toSet()
+        val oldest = today.minusDays(2)
+        return closed.filter { (id, day) ->
+            (id in pendingIds || id in routines) &&
+                runCatching { !LocalDate.parse(day).isBefore(oldest) }.getOrDefault(false)
+        }
+    }
+
+    /**
+     * Whether the task [timer] runs for is still open: not done, dropped or
+     * deleted, and (a routine) not rolled forward past the day it started.
+     */
+    fun timerTaskOpen(timer: TimerState, items: List<TaskItem>, zone: ZoneId): Boolean {
+        val item = items.find { it.id == timer.commitmentId && it.isOpen } ?: return false
+        val due = item.dueAtMillis ?: return true
+        return !item.isRecurring || !localDate(due, zone).isAfter(localDate(timer.startedAtMillis, zone))
+    }
+
     private fun closedOn(item: TaskItem, day: LocalDate, state: PlannerState): Boolean {
         val closedDay = state.closedOn[item.id] ?: return false
         return !item.isRecurring || closedDay == day.toString()
@@ -240,9 +271,20 @@ object NudgePlanner {
     // -- Must-do ladder -----------------------------------------------------------
 
     /**
+     * The must-do's ladder anchor: the [stored] one (else [today]), but never
+     * before its own day, so a must-do starred for a later day starts its
+     * ladder on that day.
+     */
+    fun ladderAnchor(item: TaskItem, stored: String?, today: LocalDate, zone: ZoneId): LocalDate {
+        val anchor = stored?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: today
+        val dueDay = item.dueAtMillis?.let { localDate(it, zone) } ?: return anchor
+        return if (dueDay.isAfter(anchor)) dueDay else anchor
+    }
+
+    /**
      * Days in a row the must-do went unanswered before [day], counting from
-     * its ladder anchor (the day it was starred, or the day after the user
-     * last answered one of its nudges).
+     * its ladder anchor (its first day as a must-do, or the day after the
+     * user last answered one of its nudges).
      */
     internal fun ignoredDaysBefore(anchor: LocalDate, day: LocalDate): Long =
         maxOf(0L, ChronoUnit.DAYS.between(anchor, day))
@@ -252,7 +294,7 @@ object NudgePlanner {
      * should be nudged like any other task.
      */
     private fun ladderNudges(item: TaskItem, occ: Occurrence, day: LocalDate, ctx: Context): List<PlannedNudge>? {
-        val anchor = ctx.state.ladderAnchors[item.id]?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: ctx.today
+        val anchor = ladderAnchor(item, ctx.state.ladderAnchors[item.id], ctx.today, ctx.zone)
         val ignored = ignoredDaysBefore(anchor, day)
         if (ignored > NudgeConstants.LADDER_IGNORED_DAYS_BEFORE_ASK) return null
         val base = ladderBase(occ, day, ctx.zone) ?: return emptyList()

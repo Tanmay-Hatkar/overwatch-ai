@@ -2,12 +2,11 @@ package expo.modules.tasknudges
 
 import android.content.Context
 import android.content.Intent
-import java.time.LocalDate
 import java.time.ZoneId
 
 /**
  * Where everything that changes task nudges goes through (ADR-0044): a
- * re-plan, an alarm going off, a notification button, the in-app Start.
+ * re-plan, an alarm going off, a notification button.
  *
  * Each entry point updates [NudgeStore], then re-plans with
  * [NudgePlanner] and reconciles alarms with [NudgeScheduler], so the
@@ -45,7 +44,12 @@ object NudgeEngine {
     @Synchronized
     fun replan(context: Context, now: Long = System.currentTimeMillis()): List<PlannedNudge> {
         val zone = zone()
-        val items = items(context)
+        val decoded = NudgeCodec.decodeItemsOrNull(NudgeStore.readItemsJson(context))
+        val items = decoded.orEmpty()
+        val timer = NudgeStore.readTimer(context)
+        if (timer != null && decoded != null && !NudgePlanner.timerTaskOpen(timer, decoded, zone)) {
+            stopTimer(context, now, "closed")
+        }
         val state = loadState(context, items, now, zone)
         val plan = NudgePlanner.plan(items, now, zone, NudgeStore.readSettings(context), state)
             .take(NudgeScheduler.MAX_ALARMS)
@@ -68,20 +72,19 @@ object NudgeEngine {
         return plan
     }
 
-    /** Prune the planner's memory and give a new must-do its ladder anchor (today). */
+    /** Prune the planner's memory and give each must-do its ladder anchor. */
     private fun loadState(context: Context, items: List<TaskItem>, now: Long, zone: ZoneId): PlannerState {
         val today = NudgePlanner.localDate(now, zone)
         val fired = NudgeStore.readFired(context).filterValues { it > now - 3 * MS_PER_DAY }
         NudgeStore.writeFired(context, fired)
         val deferred = NudgeStore.readDeferred(context).filterValues { it > now - MS_PER_DAY }
         NudgeStore.writeDeferred(context, deferred)
-        val closed = NudgeStore.readClosed(context).filterValues { day ->
-            runCatching { !LocalDate.parse(day).isBefore(today.minusDays(2)) }.getOrDefault(false)
-        }
+        val pendingIds = NudgeStore.readOps(context).map { it.first }.toSet()
+        val closed = NudgePlanner.liveClosed(NudgeStore.readClosed(context), pendingIds, items, today)
         NudgeStore.writeClosed(context, closed)
-        val mustDoIds = items.filter { it.isOpen && it.mustDo }.map { it.id }.toSet()
-        val anchors = NudgeStore.readAnchors(context).filterKeys { it in mustDoIds }.toMutableMap()
-        mustDoIds.forEach { id -> anchors.putIfAbsent(id, today.toString()) }
+        val stored = NudgeStore.readAnchors(context)
+        val anchors = items.filter { it.isOpen && it.mustDo }
+            .associate { it.id to NudgePlanner.ladderAnchor(it, stored[it.id], today, zone).toString() }
         NudgeStore.writeAnchors(context, anchors)
         return PlannerState(
             firedKeys = fired.keys,
@@ -106,7 +109,11 @@ object NudgeEngine {
             }
             NudgeConstants.KEY_TIMER_CHECK -> {
                 val timer = NudgeStore.readTimer(context) ?: return
-                if (timer.isRunning && !timer.isCountdown) NudgeNotifier.postStillOnIt(context, timer, now)
+                if (timer.isRunning && !timer.isCountdown) {
+                    NudgeStore.writeTimer(context, timer.stillOnIt(now))
+                    syncTimer(context, now)
+                    NudgeNotifier.postStillOnIt(context, timer, now)
+                }
                 return
             }
         }
@@ -161,7 +168,7 @@ object NudgeEngine {
             NudgeNotifier.postLaterMenu(context, commitmentId, key, kind, items(context).find { it.id == commitmentId }?.text, postedAt)
             return
         }
-        apply(context, action, commitmentId, now, source = "nudge")
+        apply(context, action, commitmentId, now)
         if (action in ANSWERS) {
             NudgeStore.enqueueEvent(
                 context,
@@ -181,16 +188,15 @@ object NudgeEngine {
     }
 
     /**
-     * Apply one answer or timer control to the stored state.
-     *
-     * @param source where it came from, for the timer's usage events: "nudge" or "app".
+     * Apply one answer or timer control to the stored state. Keep on the
+     * stop question ends the must-do's ladder, so it doesn't count as engaging.
      */
     @Synchronized
-    fun apply(context: Context, action: String, commitmentId: String, now: Long, source: String) {
+    private fun apply(context: Context, action: String, commitmentId: String, now: Long) {
         val zone = zone()
-        if (action in ANSWERS) engage(context, commitmentId, now, zone)
+        if (action in ANSWERS && action != NudgeNotifier.KEEP) engage(context, commitmentId, now, zone)
         when (action) {
-            NudgeNotifier.START -> startTimer(context, commitmentId, now, source)
+            NudgeNotifier.START -> startTimer(context, commitmentId, now)
             NudgeNotifier.DONE -> close(context, commitmentId, "done", now, zone)
             NudgeNotifier.DROP -> close(context, commitmentId, "abandoned", now, zone)
             NudgeNotifier.LATER_1H -> defer(context, commitmentId, now + NudgeConstants.LATER_MINUTES * MS_PER_MINUTE)
@@ -238,7 +244,7 @@ object NudgeEngine {
 
     /** Start the task's timer: a countdown when it has a length, else a count-up. */
     @Synchronized
-    fun startTimer(context: Context, commitmentId: String, now: Long, source: String) {
+    private fun startTimer(context: Context, commitmentId: String, now: Long) {
         val existing = NudgeStore.readTimer(context)
         if (existing?.commitmentId == commitmentId) {
             updateTimer(context, now) { it.resume(now) }
@@ -258,7 +264,7 @@ object NudgeEngine {
         NudgeStore.enqueueEvent(
             context,
             "timer_started",
-            mapOf("commitment_id" to commitmentId, "planned_minutes" to timer.plannedMinutes, "source" to source),
+            mapOf("commitment_id" to commitmentId, "planned_minutes" to timer.plannedMinutes, "source" to "nudge"),
             now,
         )
         syncTimer(context, now)
@@ -266,7 +272,7 @@ object NudgeEngine {
 
     /** Stop the timer, recording actual against planned time. */
     @Synchronized
-    fun stopTimer(context: Context, now: Long, outcome: String) {
+    private fun stopTimer(context: Context, now: Long, outcome: String) {
         val timer = NudgeStore.readTimer(context) ?: return
         NudgeStore.writeTimer(context, null)
         NudgeNotifier.cancel(context, NudgeConstants.TIMER_NOTIFICATION_ID)

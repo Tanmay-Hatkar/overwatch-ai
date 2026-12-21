@@ -301,3 +301,23 @@ def test_rolling_forward_a_recurring_block_keeps_its_length_and_guard(
     assert rolled is not None
     assert rolled.duration_minutes == 45
     assert rolled.focus is True
+
+
+# ---------------------------------------------------------------------------
+# must-do (ADR-0044)
+# ---------------------------------------------------------------------------
+
+
+def test_moving_the_star_rolls_back_with_the_transaction_around_it(
+    service: CommitmentService,
+) -> None:
+    """A must-do created inside a failed atomic() block leaves the old star in place."""
+    old = service.create(UID, CommitmentCreate(text="Old must-do", must_do=True))
+
+    with pytest.raises(RuntimeError), service.atomic():
+        service.create(UID, CommitmentCreate(text="New must-do", must_do=True))
+        raise RuntimeError("the rest of the batch failed")
+
+    starred = [c.text for c in service.list(UID) if c.must_do]
+    assert starred == ["Old must-do"]
+    assert service.get(UID, old.id).must_do is True

@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.text.TextUtils
@@ -85,6 +86,14 @@ class FocusGuardModule : Module() {
         AsyncFunction("openAccessibilitySettings") {
             val context = appContext.reactContext ?: throw MissingContextException()
             val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        }
+
+        /** App info page: sideloaded builds unlock the accessibility toggle via its menu. */
+        AsyncFunction("openAppSettings") {
+            val context = appContext.reactContext ?: throw MissingContextException()
+            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(intent)
         }
 

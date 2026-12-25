@@ -42,6 +42,9 @@ import * as SecureStore from 'expo-secure-store'
 import FocusGuard from '../../modules/focus-guard'
 import { addFocusTarget, deleteFocusTarget, getFocusToday, postFocusEvent } from '../api'
 import {
+  addDefaultDistractions,
+  startGuardTest,
+  subscribeGuardTestAnswers,
   clearFocusPlan,
   DISCLOSURE_VERSION,
   MOVE_FRESH_MS,
@@ -331,5 +334,62 @@ describe('initFocusGuard', () => {
     await flushAnsweredNudges()
     expect(postFocusEvent).toHaveBeenCalledWith(expect.objectContaining({ block_id: 'b1', outcome: 'went_back' }))
     unsubscribe()
+  })
+})
+
+describe('guard test and defaults (ADR-0034)', () => {
+  beforeEach(async () => {
+    jest.clearAllMocks()
+    __resetForTests()
+    SecureStore.getItemAsync.mockImplementation((k) =>
+      Promise.resolve(k === 'ow.focusGuard.consent' ? DISCLOSURE_VERSION : null),
+    )
+    getFocusToday.mockResolvedValue({ blocks: [], targets: [] })
+  })
+
+  it('startGuardTest hands the native guard a running test block, kept by later syncs', async () => {
+    expect(await startGuardTest()).toBe(true)
+    await syncFocusPlan()
+    const plan = JSON.parse(FocusGuard.setPlan.mock.calls.at(-1)[0])
+    expect(plan.blocks).toHaveLength(1)
+    expect(plan.blocks[0].id).toMatch(/^guard-test-/)
+  })
+
+  it('drops the test when the plan is cleared (sign-out)', async () => {
+    await startGuardTest()
+    await clearFocusPlan()
+    await syncFocusPlan()
+    expect(JSON.parse(FocusGuard.setPlan.mock.calls.at(-1)[0]).blocks).toEqual([])
+  })
+
+  it('startGuardTest reports failure when the plan cannot be fetched', async () => {
+    getFocusToday.mockRejectedValue(new TypeError('offline'))
+    expect(await startGuardTest()).toBe(false)
+  })
+
+  it('reports a test answer to the card, but never posts it or opens an edit sheet', async () => {
+    const onAnswer = jest.fn()
+    const onMove = jest.fn()
+    subscribeGuardTestAnswers(onAnswer)
+    subscribeMoveRequests(onMove)
+    FocusGuard.drainAnsweredNudges.mockResolvedValueOnce([
+      { blockId: 'guard-test-1', outcome: 'moved', occurredAt: Date.now() },
+    ])
+    await flushAnsweredNudges()
+    expect(onAnswer).toHaveBeenCalledWith('moved')
+    expect(onMove).not.toHaveBeenCalled()
+    expect(postFocusEvent).not.toHaveBeenCalled()
+  })
+
+  it('addDefaultDistractions adds installed defaults only', async () => {
+    FocusGuard.listLaunchableApps.mockResolvedValueOnce([
+      { packageName: 'com.google.android.youtube', label: 'YouTube' },
+      { packageName: 'com.notes', label: 'Notes' },
+    ])
+    addFocusTarget.mockResolvedValue({ id: 'n1', kind: 'android_package', value: 'com.google.android.youtube' })
+    const next = await addDefaultDistractions([])
+    expect(addFocusTarget).toHaveBeenCalledTimes(1)
+    expect(addFocusTarget).toHaveBeenCalledWith({ kind: 'android_package', value: 'com.google.android.youtube' })
+    expect(next).toHaveLength(1)
   })
 })

@@ -21,6 +21,7 @@ import { Platform } from 'react-native'
 import * as SecureStore from 'expo-secure-store'
 import FocusGuard from '../../modules/focus-guard'
 import { addFocusTarget, deleteFocusTarget, getFocusToday, postFocusEvent } from '../api'
+import { defaultsToAdd, isTestBlockId, testBlock } from './guardReadiness'
 import { flushUsageEvents, track, trackNativeError, trackPermission } from './usageLog'
 
 /** Bump when the disclosure text changes materially, so users see it again. */
@@ -106,6 +107,7 @@ let planGeneration = 0
  */
 export async function clearFocusPlan() {
   planGeneration += 1
+  activeTest = null
   if (!isFocusGuardSupported()) return
   try {
     await FocusGuard.clearPlan()
@@ -145,23 +147,65 @@ export function androidTargets(targets) {
  * Fetch today's plan and hand it to the native guard. No-op without
  * consent. Best-effort: a failed sync leaves the previous plan in force.
  * Dropped if the plan is cleared (sign-out, withdrawn consent) mid-fetch.
+ *
+ * @returns {Promise<boolean>} true when the native guard now holds the fresh plan
  */
 export async function syncFocusPlan() {
   const generation = planGeneration
-  if (!(await hasConsent())) return
+  if (!(await hasConsent())) return false
   let today
   try {
     today = await getFocusToday()
   } catch {
     // offline or server error (api.js logs it) -- keep guarding with the cached plan
-    return
+    return false
   }
-  if (generation !== planGeneration) return
+  if (generation !== planGeneration) return false
   try {
-    await FocusGuard.setPlan(JSON.stringify(toNativePlan(today)))
+    await FocusGuard.setPlan(JSON.stringify(withTestBlock(toNativePlan(today))))
+    return true
   } catch (err) {
     trackNativeError('focus_guard', 'setPlan', err)
+    return false
   }
+}
+
+// ---------------------------------------------------------------------------
+// Guard test ("Test the guard" on the Today card)
+// ---------------------------------------------------------------------------
+
+let activeTest = null
+const testAnswerListeners = new Set()
+
+/**
+ * Hear how a guard test's popup was answered (its outcome string), which is
+ * also proof that it appeared. Returns an unsubscribe function.
+ */
+export function subscribeGuardTestAnswers(fn) {
+  testAnswerListeners.add(fn)
+  return () => testAnswerListeners.delete(fn)
+}
+
+/** Add a still-running test block to a plan, so a plan sync never cancels the test. */
+function withTestBlock(plan, now = Date.now()) {
+  if (!activeTest || activeTest.endMillis <= now) return plan
+  return { ...plan, blocks: [...plan.blocks, activeTest] }
+}
+
+/**
+ * Start a short guarded block on this phone only: opening any app on the
+ * distraction list now shows the nudge. Nothing is sent to the server.
+ *
+ * @param {number} [now]
+ * @returns {Promise<boolean>} true if the test plan was handed to the guard
+ */
+export async function startGuardTest(now = Date.now()) {
+  if (!isFocusGuardSupported()) return false
+  const previous = activeTest
+  activeTest = testBlock(now)
+  const ok = await syncFocusPlan()
+  if (!ok) activeTest = previous
+  return ok
 }
 
 // ---------------------------------------------------------------------------
@@ -177,6 +221,25 @@ export async function listLaunchableApps() {
     trackNativeError('focus_guard', 'listLaunchableApps', err)
     return []
   }
+}
+
+/**
+ * Add the common distraction apps (guardReadiness.js) that are
+ * installed and not yet chosen. Editable afterwards on the guard screen.
+ *
+ * @param {Array<{id: string, kind: string, value: string}>} targets current targets
+ * @returns {Promise<Array>} the updated targets list; unchanged when none
+ *   of them is installed
+ */
+export async function addDefaultDistractions(targets) {
+  const installed = await listLaunchableApps()
+  const chosen = androidTargets(targets).map((t) => t.value)
+  let next = targets
+  for (const pkg of defaultsToAdd(installed, chosen)) {
+    next = await setAppDistracting(pkg, true, next)
+  }
+  await syncFocusPlan()
+  return next
 }
 
 /**
@@ -214,6 +277,16 @@ export async function isServiceEnabled() {
   } catch (err) {
     trackNativeError('focus_guard', 'isServiceEnabled', err)
     return false
+  }
+}
+
+/** Open this app's Android App info page (where "Allow restricted settings" lives). */
+export async function openAppSettings() {
+  if (!isFocusGuardSupported()) return
+  try {
+    await FocusGuard.openAppSettings()
+  } catch (err) {
+    trackNativeError('focus_guard', 'openAppSettings', err)
   }
 }
 
@@ -313,14 +386,21 @@ async function flushOnce(now) {
     trackNativeError('focus_guard', 'drainAnsweredNudges', err)
     drained = []
   }
-  const fresh = drained.filter((a) => a.outcome === 'moved' && now - a.occurredAt <= MOVE_FRESH_MS)
+  // The guard test's block isn't a real commitment: its answers only tell the
+  // Today card the popup worked. They are never posted and open no edit sheet.
+  const real = drained.filter((a) => !isTestBlockId(a.blockId))
+  drained
+    .filter((a) => isTestBlockId(a.blockId))
+    .forEach((a) => testAnswerListeners.forEach((fn) => fn(a.outcome)))
+
+  const fresh = real.filter((a) => a.outcome === 'moved' && now - a.occurredAt <= MOVE_FRESH_MS)
   if (fresh.length) requestMove(fresh[fresh.length - 1].blockId)
 
-  const queue = [...(await readOutbox()), ...drained.map(toFocusEvent)]
+  const queue = [...(await readOutbox()), ...real.map(toFocusEvent)]
   if (!queue.length) return
   // Persist before posting, so answers just drained from native survive the
   // app being killed mid-flush.
-  if (drained.length) await writeOutbox(queue)
+  if (real.length) await writeOutbox(queue)
   const keep = []
   for (const event of queue) {
     try {
@@ -353,6 +433,8 @@ export function initFocusGuard() {
 /** Test hook: reset module state between tests. */
 export function __resetForTests() {
   pendingMove = null
+  activeTest = null
   moveListeners.clear()
+  testAnswerListeners.clear()
   flushing = Promise.resolve()
 }

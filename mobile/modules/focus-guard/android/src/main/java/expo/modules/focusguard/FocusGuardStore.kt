@@ -185,11 +185,11 @@ object FocusGuardStore {
         }
     }
 
-    /** Queue one usage-log entry (see [UsageEvents]) if the usage log is on. */
+    /** Queue one usage-log entry (see [UsageEvents]) if the usage log is on; guard tests are skipped. */
     @Synchronized
     fun enqueueUsage(context: Context, entry: JSONObject) {
         try {
-            if (!isUsageLogEnabled(context)) return
+            if (!isUsageLogEnabled(context) || UsageEvents.isGuardTest(entry)) return
             val p = prefs(context)
             val queue = UsageEvents.append(
                 p.getString(FocusConstants.PREFS_KEY_USAGE_QUEUE, null),

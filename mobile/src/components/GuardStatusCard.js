@@ -104,6 +104,10 @@ export default function GuardStatusCard() {
           onPress={test.start}
         />
         <Text style={styles.note}>{test.note ?? 'The popup shows during your focus blocks.'}</Text>
+        <View style={styles.row}>
+          <Text style={[styles.note, styles.grow]}>{`${state.appCount} ${state.appCount === 1 ? 'app' : 'apps'} on your list`}</Text>
+          <LinkButton label="Edit apps" onPress={openPicker} />
+        </View>
       </View>
     )
   }
@@ -230,16 +234,16 @@ function useGuardTest() {
 function RestrictedHelp() {
   const styles = useStyles()
   const [open, setOpen] = useState(false)
-  if (!open) return <LinkButton label="Greyed out or “Restricted setting”?" onPress={() => setOpen(true)} />
+  if (!open) return <LinkButton label="Android won’t let you turn it on?" onPress={() => setOpen(true)} />
   return (
     <View style={styles.unlock}>
       <Text style={styles.body}>
         Android locks this switch for apps installed outside the Play Store. To unlock it:
       </Text>
-      <Text style={styles.stepLine}>1. Tap the greyed-out guard once and close the “Restricted setting” message</Text>
+      <Text style={styles.stepLine}>1. In Accessibility, tap the locked guard once and close Android’s message</Text>
       <Text style={styles.stepLine}>2. Open App info below and tap ⋮ (top right)</Text>
       <Text style={styles.stepLine}>3. Tap “Allow restricted settings”</Text>
-      <Text style={styles.stepLine}>4. Come back here and open Accessibility settings again</Text>
+      <Text style={styles.stepLine}>4. Come back here, open Accessibility settings and switch it on</Text>
       <LinkButton label="Open App info" onPress={openAppSettings} />
     </View>
   )
@@ -295,6 +299,7 @@ const useStyles = makeStyles(({ color }) => ({
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   rowText: { flex: 1, color: color.textPrimary, fontSize: font.md, ...weight('600') },
+  grow: { flex: 1 },
   title: { flex: 1, color: color.textPrimary, fontSize: font.lg, ...weight('700') },
   step: { color: color.textPrimary, fontSize: font.md, ...weight('600') },
   body: { color: color.textSecondary, fontSize: font.md, lineHeight: 20 },

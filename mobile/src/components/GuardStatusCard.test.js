@@ -65,6 +65,9 @@ describe('GuardStatusCard', () => {
     const { findByLabelText, findByText } = await render(<GuardStatusCard />)
     fireEvent.press(await findByLabelText('Use this list'))
     expect(await findByText('Guard ready')).toBeTruthy()
+    expect(await findByText('1 app on your list')).toBeTruthy()
+    fireEvent.press(await findByLabelText('Edit apps'))
+    expect(mockNavigate).toHaveBeenCalledWith('FocusGuard')
     expect(guard.addDefaultDistractions).toHaveBeenCalledWith([])
   })
 
@@ -91,7 +94,7 @@ describe('GuardStatusCard', () => {
     const { findByLabelText, findByText } = await render(<GuardStatusCard />)
     fireEvent.press(await findByLabelText('Open Accessibility settings'))
     expect(guard.openAccessibilitySettings).toHaveBeenCalled()
-    fireEvent.press(await findByLabelText('Greyed out or “Restricted setting”?'))
+    fireEvent.press(await findByLabelText('Android won’t let you turn it on?'))
     expect(await findByText('3. Tap “Allow restricted settings”')).toBeTruthy()
     fireEvent.press(await findByLabelText('Open App info'))
     expect(guard.openAppSettings).toHaveBeenCalled()

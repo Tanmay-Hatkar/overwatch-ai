@@ -98,6 +98,10 @@ export async function withdrawConsent() {
 /** Bumped by every clear, so a sync started before it never writes its plan back. */
 let planGeneration = 0
 
+/** Order in which syncs started, so a slow response never replaces a newer plan. */
+let lastSyncStarted = 0
+let lastSyncApplied = 0
+
 let syncedPlan = null
 const planListeners = new Set()
 
@@ -166,30 +170,34 @@ export function androidTargets(targets) {
 /**
  * Fetch today's plan and hand it to the native guard. No-op without
  * consent. Best-effort: a failed sync leaves the previous plan in force.
- * Dropped if the plan is cleared (sign-out, withdrawn consent) mid-fetch.
+ * Dropped if the plan is cleared (sign-out, withdrawn consent) mid-fetch, or
+ * if a sync started later has already handed over its plan.
  *
- * @returns {Promise<boolean>} true when the native guard now holds the fresh plan
+ * @returns {Promise<boolean>} true when the native guard now holds this plan or a newer one
  */
 export async function syncFocusPlan() {
   const generation = planGeneration
+  const order = ++lastSyncStarted
   if (!(await hasConsent())) return false
   let today
   try {
     today = await getFocusToday()
   } catch {
     // offline or server error (api.js logs it) -- keep guarding with the cached plan
-    if (generation === planGeneration) publishPlan(null)
+    if (generation === planGeneration && order > lastSyncApplied) publishPlan(null)
     return false
   }
   if (generation !== planGeneration) return false
+  if (order < lastSyncApplied) return true
+  lastSyncApplied = order
   const plan = toNativePlan(today)
   try {
     await FocusGuard.setPlan(JSON.stringify(withTestBlock(plan)))
-    if (generation === planGeneration) publishPlan({ day: today.day, blocks: plan.blocks })
+    if (generation === planGeneration && order === lastSyncApplied) publishPlan({ day: today.day, blocks: plan.blocks })
     return true
   } catch (err) {
     trackNativeError('focus_guard', 'setPlan', err)
-    if (generation === planGeneration) publishPlan(null)
+    if (generation === planGeneration && order === lastSyncApplied) publishPlan(null)
     return false
   }
 }

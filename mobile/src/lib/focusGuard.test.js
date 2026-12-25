@@ -222,6 +222,22 @@ describe('subscribeFocusPlan', () => {
     expect(seen).toHaveBeenLastCalledWith(null)
   })
 
+  it('ignores an older sync that answers after a newer one', async () => {
+    let answerOld
+    getFocusToday
+      .mockReturnValueOnce(new Promise((resolve) => (answerOld = resolve)))
+      .mockResolvedValueOnce({ ...TODAY, blocks: [] })
+    const seen = jest.fn()
+    subscribeFocusPlan(seen)
+    const old = syncFocusPlan()
+    await new Promise((r) => setTimeout(r, 0))
+    await syncFocusPlan()
+    answerOld(TODAY)
+    await old
+    expect(seen).toHaveBeenLastCalledWith({ day: '2026-11-30', blocks: [] })
+    expect(JSON.parse(FocusGuard.setPlan.mock.calls.at(-1)[0]).blocks).toEqual([])
+  })
+
   it('leaves the guard test out', async () => {
     getFocusToday.mockResolvedValue({ ...TODAY, blocks: [] })
     const seen = jest.fn()

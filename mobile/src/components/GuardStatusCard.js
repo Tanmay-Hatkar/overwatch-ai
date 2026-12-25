@@ -198,10 +198,10 @@ function useGuardState() {
       isServiceEnabled(),
       listFocusTargets().then(
         (targets) => androidTargets(targets).length,
-        () => null, // offline: don't claim the list is empty
+        () => null, // offline: keep the last known count, never claim the list is empty
       ),
     ])
-    setState({ consent, serviceOn, appCount })
+    setState((prev) => ({ consent, serviceOn, appCount: appCount ?? prev?.appCount ?? null }))
   }, [])
 
   useFocusEffect(

@@ -164,6 +164,7 @@ export default function TodayScreen({ navigation }) {
     )
     try {
       await updateCommitment(commitment.id, { status: newStatus })
+      syncFocusPlan()
     } catch (err) {
       Alert.alert("Couldn't update", err.message || 'Try again.')
       load()
@@ -187,6 +188,7 @@ export default function TodayScreen({ navigation }) {
     logDelete(commitment, now)
     try {
       await deleteCommitment(commitment.id)
+      syncFocusPlan()
     } catch (err) {
       Alert.alert("Couldn't delete", err.message || 'Try again.')
       load()

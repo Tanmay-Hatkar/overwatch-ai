@@ -109,6 +109,21 @@ describe('GuardStatusCard', () => {
     expect(await findByText(/Couldn't save the list/)).toBeTruthy()
   })
 
+  it.each([true, false])('stays on the apps step with the error when offline (service on: %s)', async (serviceOn) => {
+    setup({ targets: [], serviceOn })
+    guard.addDefaultDistractions.mockImplementation(async () => {
+      listFocusTargets.mockRejectedValue(new Error('offline'))
+      throw new Error('offline')
+    })
+    const { findByLabelText, findByText, getByLabelText, queryByText } = await render(<GuardStatusCard now={NOW} />)
+    fireEvent.press(await findByLabelText('Use this list'))
+    expect(await findByText(/Couldn't save the list/)).toBeTruthy()
+    await waitFor(() => expect(getByLabelText('Use this list')).toBeEnabled())
+    expect(queryByText(/Couldn't save the list/)).toBeTruthy()
+    await refocus()
+    expect(getByLabelText('Use this list')).toBeTruthy()
+  })
+
   it('keeps the save error when a partly saved list makes the guard ready', async () => {
     setup({ targets: [] })
     guard.addDefaultDistractions.mockImplementation(async () => {

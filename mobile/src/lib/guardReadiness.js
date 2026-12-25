@@ -3,6 +3,7 @@
  * able to nudge?" (ADR-0034). If any part is missing the guard is silent,
  * so the Today card names what is missing.
  */
+import { isSameDay } from './today'
 
 /**
  * The seven apps offered as a one-tap starting list. TikTok ships under two
@@ -52,8 +53,7 @@ export function blockers({ consent, appCount, serviceOn }) {
 }
 
 /**
- * Which default apps to add: those installed (when the installed list is
- * known), else all of them; never ones already chosen.
+ * Which default apps to add: those installed and not already chosen.
  *
  * @param {Array<{packageName: string}>} installed launchable apps ([] if unknown)
  * @param {Set<string>|string[]} chosen packages already on the list
@@ -62,9 +62,28 @@ export function blockers({ consent, appCount, serviceOn }) {
 export function defaultsToAdd(installed, chosen) {
   const have = new Set(chosen)
   const present = new Set(installed.map((a) => a.packageName))
-  const pool = DEFAULT_DISTRACTION_APPS.map((a) => a.packageName)
-  const wanted = present.size ? pool.filter((p) => present.has(p)) : pool
-  return wanted.filter((p) => !have.has(p))
+  return DEFAULT_DISTRACTION_APPS.map((a) => a.packageName).filter((p) => present.has(p) && !have.has(p))
+}
+
+/**
+ * When the popup can show today, from the plan the guard holds. Back-to-back
+ * and overlapping blocks count as one stretch.
+ *
+ * @param {{day: string, blocks: Array<{startMillis: number, endMillis: number}>}|null} plan
+ *   the synced plan (day is YYYY-MM-DD), or null when it couldn't be loaded
+ * @param {Date} now
+ * @returns {{phase: 'active'|'next', at: Date}|{phase: 'none'}|null} `at` is
+ *   the end of the running stretch or the start of the next block; null when
+ *   unknown (no plan, or nothing left in a plan from another day)
+ */
+export function guardWindow(plan, now) {
+  if (!plan) return null
+  const time = now.getTime()
+  const left = plan.blocks.filter((b) => b.endMillis > time).sort((a, b) => a.startMillis - b.startMillis)
+  if (!left.length) return isSameDay(new Date(`${plan.day}T00:00:00`), now) ? { phase: 'none' } : null
+  if (left[0].startMillis > time) return { phase: 'next', at: new Date(left[0].startMillis) }
+  const end = left.reduce((until, b) => (b.startMillis <= until ? Math.max(until, b.endMillis) : until), time)
+  return { phase: 'active', at: new Date(end) }
 }
 
 /**

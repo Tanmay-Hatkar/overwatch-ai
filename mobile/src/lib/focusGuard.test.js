@@ -55,6 +55,7 @@ import {
   initFocusGuard,
   isFocusGuardSupported,
   setAppDistracting,
+  subscribeFocusPlan,
   subscribeMoveRequests,
   syncFocusPlan,
   toFocusEvent,
@@ -191,6 +192,42 @@ describe('syncFocusPlan', () => {
     await syncFocusPlan()
     expect(FocusGuard.setPlan).not.toHaveBeenCalled()
     expect(FocusGuard.clearPlan).not.toHaveBeenCalled()
+  })
+})
+
+describe('subscribeFocusPlan', () => {
+  beforeEach(() => useMemoryStore(CONSENTED))
+
+  it('delivers the synced plan, also to a late subscriber, and null once cleared', async () => {
+    getFocusToday.mockResolvedValue(TODAY)
+    const early = jest.fn()
+    subscribeFocusPlan(early)
+    expect(early).toHaveBeenLastCalledWith(null)
+    await syncFocusPlan()
+    const plan = { day: '2026-11-30', blocks: [expect.objectContaining({ id: 'b1' })] }
+    expect(early).toHaveBeenLastCalledWith(plan)
+    const late = jest.fn()
+    subscribeFocusPlan(late)
+    expect(late).toHaveBeenLastCalledWith(plan)
+    await clearFocusPlan()
+    expect(late).toHaveBeenLastCalledWith(null)
+  })
+
+  it('goes back to unknown when a later sync fails', async () => {
+    getFocusToday.mockResolvedValueOnce(TODAY).mockRejectedValueOnce(new TypeError('Network request failed'))
+    const seen = jest.fn()
+    subscribeFocusPlan(seen)
+    await syncFocusPlan()
+    await syncFocusPlan()
+    expect(seen).toHaveBeenLastCalledWith(null)
+  })
+
+  it('leaves the guard test out', async () => {
+    getFocusToday.mockResolvedValue({ ...TODAY, blocks: [] })
+    const seen = jest.fn()
+    subscribeFocusPlan(seen)
+    expect(await startGuardTest()).toBe(true)
+    expect(seen).toHaveBeenLastCalledWith({ day: '2026-11-30', blocks: [] })
   })
 })
 
@@ -379,6 +416,24 @@ describe('guard test and defaults (ADR-0034)', () => {
     expect(onAnswer).toHaveBeenCalledWith('moved')
     expect(onMove).not.toHaveBeenCalled()
     expect(postFocusEvent).not.toHaveBeenCalled()
+  })
+
+  it('addDefaultDistractions saves nothing when the installed list cannot be read', async () => {
+    FocusGuard.listLaunchableApps.mockRejectedValueOnce(new Error('boom'))
+    expect(await addDefaultDistractions([])).toEqual([])
+    expect(addFocusTarget).not.toHaveBeenCalled()
+  })
+
+  it('addDefaultDistractions still syncs the apps saved before a failure', async () => {
+    const saved = { id: 'n1', kind: 'android_package', value: 'com.instagram.android' }
+    FocusGuard.listLaunchableApps.mockResolvedValueOnce([
+      { packageName: 'com.instagram.android', label: 'Instagram' },
+      { packageName: 'com.google.android.youtube', label: 'YouTube' },
+    ])
+    addFocusTarget.mockResolvedValueOnce(saved).mockRejectedValueOnce(new TypeError('Network request failed'))
+    getFocusToday.mockResolvedValue({ blocks: [], targets: [saved] })
+    await expect(addDefaultDistractions([])).rejects.toThrow('Network request failed')
+    expect(JSON.parse(FocusGuard.setPlan.mock.calls.at(-1)[0]).packages).toEqual(['com.instagram.android'])
   })
 
   it('addDefaultDistractions adds installed defaults only', async () => {

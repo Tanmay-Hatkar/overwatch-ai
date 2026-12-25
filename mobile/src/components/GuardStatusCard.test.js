@@ -7,9 +7,15 @@ import { describe, it, expect, jest, beforeEach } from '@jest/globals'
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native'
 
 const mockNavigate = jest.fn()
+const mockFocusEffects = new Set()
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({ navigate: mockNavigate }),
-  useFocusEffect: (cb) => require('react').useEffect(cb, [cb]),
+  useFocusEffect: (cb) =>
+    require('react').useEffect(() => {
+      mockFocusEffects.add(cb)
+      cb()
+      return () => mockFocusEffects.delete(cb)
+    }, [cb]),
 }))
 jest.mock('../api', () => ({ listFocusTargets: jest.fn() }))
 jest.mock('../lib/focusGuard', () => {
@@ -23,17 +29,31 @@ jest.mock('../lib/focusGuard', () => {
     openAccessibilitySettings: jest.fn(() => Promise.resolve()),
     openAppSettings: jest.fn(() => Promise.resolve()),
     startGuardTest: jest.fn(() => Promise.resolve(true)),
+    subscribeFocusPlan: jest.fn(),
     subscribeGuardTestAnswers: jest.fn(() => () => {}),
   }
 })
 
 import { listFocusTargets } from '../api'
 import * as guard from '../lib/focusGuard'
+import { clockTime } from '../lib/today'
 import GuardStatusCard from './GuardStatusCard'
+
+const NOW = new Date(2026, 10, 30, 12, 0)
+const at = (h) => new Date(2026, 10, 30, h, 0)
+const planWith = (...spans) => ({
+  day: '2026-11-30',
+  blocks: spans.map(([from, to]) => ({ startMillis: at(from).getTime(), endMillis: at(to).getTime() })),
+})
+const refocus = () => act(async () => mockFocusEffects.forEach((cb) => cb()))
 
 const YT = { id: 't1', kind: 'android_package', value: 'com.google.android.youtube' }
 
-function setup({ consent = true, targets = [YT], serviceOn = true } = {}) {
+function setup({ consent = true, targets = [YT], serviceOn = true, plan = null } = {}) {
+  guard.subscribeFocusPlan.mockImplementation((fn) => {
+    fn(plan)
+    return () => {}
+  })
   guard.hasConsent.mockResolvedValue(consent)
   guard.isServiceEnabled.mockResolvedValue(serviceOn)
   listFocusTargets.mockResolvedValue(targets)
@@ -48,7 +68,7 @@ describe('GuardStatusCard', () => {
 
   it('lists everything missing and sends the user to the disclosure first', async () => {
     setup({ consent: false, targets: [], serviceOn: false })
-    const { findByLabelText, getByText, queryByLabelText } = await render(<GuardStatusCard />)
+    const { findByLabelText, getByText, queryByLabelText } = await render(<GuardStatusCard now={NOW} />)
     fireEvent.press(await findByLabelText('See what it reads'))
     expect(mockNavigate).toHaveBeenCalledWith('FocusDisclosure', { returnTo: 'Today' })
     expect(getByText('Then: Choose your distracting apps')).toBeTruthy()
@@ -62,7 +82,7 @@ describe('GuardStatusCard', () => {
       listFocusTargets.mockResolvedValue([YT])
       return [YT]
     })
-    const { findByLabelText, findByText } = await render(<GuardStatusCard />)
+    const { findByLabelText, findByText } = await render(<GuardStatusCard now={NOW} />)
     fireEvent.press(await findByLabelText('Use this list'))
     expect(await findByText('Guard ready')).toBeTruthy()
     expect(await findByText('1 app on your list')).toBeTruthy()
@@ -74,7 +94,7 @@ describe('GuardStatusCard', () => {
   it('says why when none of the common apps is installed', async () => {
     setup({ targets: [] })
     guard.addDefaultDistractions.mockResolvedValue([])
-    const { findByLabelText, findByText, getByLabelText } = await render(<GuardStatusCard />)
+    const { findByLabelText, findByText, getByLabelText } = await render(<GuardStatusCard now={NOW} />)
     fireEvent.press(await findByLabelText('Use this list'))
     expect(await findByText(/None of these apps is on this phone/)).toBeTruthy()
     fireEvent.press(getByLabelText('Choose apps myself'))
@@ -84,14 +104,63 @@ describe('GuardStatusCard', () => {
   it('says when the list could not be saved', async () => {
     setup({ targets: [] })
     guard.addDefaultDistractions.mockRejectedValue(new Error('offline'))
-    const { findByLabelText, findByText } = await render(<GuardStatusCard />)
+    const { findByLabelText, findByText } = await render(<GuardStatusCard now={NOW} />)
     fireEvent.press(await findByLabelText('Use this list'))
     expect(await findByText(/Couldn't save the list/)).toBeTruthy()
   })
 
+  it('keeps the save error when a partly saved list makes the guard ready', async () => {
+    setup({ targets: [] })
+    guard.addDefaultDistractions.mockImplementation(async () => {
+      listFocusTargets.mockResolvedValue([YT])
+      throw new Error('offline')
+    })
+    const { findByLabelText, findByText, queryByText } = await render(<GuardStatusCard now={NOW} />)
+    fireEvent.press(await findByLabelText('Use this list'))
+    expect(await findByText('Guard ready')).toBeTruthy()
+    expect(await findByText(/Some apps may not have been saved/)).toBeTruthy()
+    await refocus()
+    expect(queryByText(/Some apps may not have been saved/)).toBeNull()
+  })
+
+  it('drops the app list note once the apps are chosen elsewhere', async () => {
+    setup({ targets: [], serviceOn: false })
+    guard.addDefaultDistractions.mockResolvedValue([])
+    const { findByLabelText, findByText, queryByText } = await render(<GuardStatusCard now={NOW} />)
+    fireEvent.press(await findByLabelText('Use this list'))
+    expect(await findByText(/None of these apps is on this phone/)).toBeTruthy()
+    listFocusTargets.mockResolvedValue([YT])
+    await refocus()
+    expect(await findByLabelText('Open Accessibility settings')).toBeTruthy()
+    expect(queryByText(/None of these apps is on this phone/)).toBeNull()
+  })
+
+  it.each([
+    ['running', planWith([11, 13]), `The popup is active until ${clockTime(at(13))}.`],
+    ['coming up', planWith([15, 16]), `The popup is active from ${clockTime(at(15))}, when your next focus block starts.`],
+    ['over', planWith([9, 10]), /^No focus blocks left today, so the popup won't show\. Add a task/],
+    ['unknown', null, 'The popup shows during your focus blocks.'],
+  ])('ready, says when the popup is active: focus block %s', async (_, plan, text) => {
+    setup({ plan })
+    const { findByText } = await render(<GuardStatusCard now={NOW} />)
+    expect(await findByText('Guard ready')).toBeTruthy()
+    expect(await findByText(text)).toBeTruthy()
+  })
+
+  it('does not say the popup is off while a test is running', async () => {
+    setup({ plan: planWith() })
+    const { findByText, findByLabelText, queryByText } = await render(<GuardStatusCard now={NOW} />)
+    fireEvent.press(await findByLabelText('Test the guard'))
+    expect(await findByText(/Now open one of your distracting apps/)).toBeTruthy()
+    expect(queryByText(/No focus blocks left today/)).toBeNull()
+    await act(async () => guard.subscribeGuardTestAnswers.mock.calls[0][0]('went_back'))
+    expect(await findByText(/It works: the popup opened/)).toBeTruthy()
+    expect(await findByText(/No focus blocks left today/)).toBeTruthy()
+  })
+
   it('points at Accessibility settings and explains restricted settings', async () => {
     setup({ serviceOn: false })
-    const { findByLabelText, findByText } = await render(<GuardStatusCard />)
+    const { findByLabelText, findByText } = await render(<GuardStatusCard now={NOW} />)
     fireEvent.press(await findByLabelText('Open Accessibility settings'))
     expect(guard.openAccessibilitySettings).toHaveBeenCalled()
     fireEvent.press(await findByLabelText('Android won’t let you turn it on?'))
@@ -102,7 +171,7 @@ describe('GuardStatusCard', () => {
 
   it('runs the test and reports that the popup opened', async () => {
     setup()
-    const { findByText, findByLabelText } = await render(<GuardStatusCard />)
+    const { findByText, findByLabelText } = await render(<GuardStatusCard now={NOW} />)
     fireEvent.press(await findByLabelText('Test the guard'))
     expect(await findByText(/Now open one of your distracting apps/)).toBeTruthy()
     expect(await findByLabelText('Test again')).toBeTruthy()
@@ -113,7 +182,7 @@ describe('GuardStatusCard', () => {
   it('says when the test could not start', async () => {
     setup()
     guard.startGuardTest.mockResolvedValue(false)
-    const { findByText, findByLabelText } = await render(<GuardStatusCard />)
+    const { findByText, findByLabelText } = await render(<GuardStatusCard now={NOW} />)
     fireEvent.press(await findByLabelText('Test the guard'))
     expect(await findByText(/Couldn't start the test/)).toBeTruthy()
   })
@@ -121,12 +190,12 @@ describe('GuardStatusCard', () => {
   it('offline, still reports the switch but never claims the list is empty', async () => {
     setup({ serviceOn: false })
     listFocusTargets.mockRejectedValue(new Error('offline'))
-    const first = await render(<GuardStatusCard />)
+    const first = await render(<GuardStatusCard now={NOW} />)
     expect(await first.findByLabelText('Open Accessibility settings')).toBeTruthy()
     await first.unmount()
 
     guard.isServiceEnabled.mockResolvedValue(true)
-    const { findByText, getByLabelText, queryByText } = await render(<GuardStatusCard />)
+    const { findByText, getByLabelText, queryByText } = await render(<GuardStatusCard now={NOW} />)
     expect(await findByText("Couldn't check your app list")).toBeTruthy()
     expect(queryByText('Guard ready')).toBeNull()
     listFocusTargets.mockResolvedValue([YT])
@@ -137,7 +206,7 @@ describe('GuardStatusCard', () => {
   it('renders nothing where the guard is unsupported', async () => {
     guard.isFocusGuardSupported.mockReturnValue(false)
     setup()
-    const { toJSON } = await render(<GuardStatusCard />)
+    const { toJSON } = await render(<GuardStatusCard now={NOW} />)
     expect(toJSON()).toBeNull()
   })
 })

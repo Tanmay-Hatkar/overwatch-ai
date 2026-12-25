@@ -12,9 +12,11 @@ import {
   openAccessibilitySettings,
   openAppSettings,
   startGuardTest,
+  subscribeFocusPlan,
   subscribeGuardTestAnswers,
 } from '../lib/focusGuard'
-import { BLOCKER, DEFAULT_APP_NAMES, TEST_BLOCK_MS, blockers } from '../lib/guardReadiness'
+import { BLOCKER, DEFAULT_APP_NAMES, TEST_BLOCK_MS, blockers, guardWindow } from '../lib/guardReadiness'
+import { clockTime } from '../lib/today'
 import { font, makeStyles, radius, spacing, useTheme, weight } from '../theme'
 
 const TEST_MINUTES = TEST_BLOCK_MS / 60_000
@@ -37,6 +39,13 @@ const COPY = {
   },
 }
 
+const SAVE = { FAILED: 'failed', NONE_INSTALLED: 'none_installed' }
+
+const SAVE_NOTE = {
+  [SAVE.FAILED]: "Couldn't save the list. Check your connection and try again.",
+  [SAVE.NONE_INSTALLED]: 'None of these apps is on this phone. Tap “Choose apps myself” to pick others.',
+}
+
 const TEST_RESULT = {
   went_back: 'You tapped Go now.',
   moved: 'You tapped Move it. On a real block that opens its time.',
@@ -51,31 +60,36 @@ const TEST_RESULT = {
  * apps and Android's accessibility service on, and stays silent without
  * any of them. The card lists what is missing and gives the first item a
  * button that opens the right screen; consent always comes first. With all
- * in place it shrinks to a "Guard ready" row with "Test the guard".
- * Android-only; renders nothing elsewhere.
+ * in place it shrinks to a "Guard ready" row that says when the popup is
+ * active today, with "Test the guard". Android-only; renders nothing elsewhere.
+ *
+ * @param {{now: Date}} props the screen's ticking clock
  */
-export default function GuardStatusCard() {
+export default function GuardStatusCard({ now }) {
   const navigation = useNavigation()
   const styles = useStyles()
   const { color } = useTheme()
   const { state, refresh } = useGuardState()
   const test = useGuardTest()
+  const [plan, setPlan] = useState(null)
   const [saving, setSaving] = useState(false)
-  const [note, setNote] = useState(null)
+  const [saveProblem, setSaveProblem] = useState(null)
+
+  useEffect(() => subscribeFocusPlan(setPlan), [])
+
+  useFocusEffect(useCallback(() => setSaveProblem(null), []))
 
   if (!state) return null
 
   async function useCommonApps() {
     setSaving(true)
-    setNote(null)
+    setSaveProblem(null)
     try {
       const before = await listFocusTargets()
       const after = await addDefaultDistractions(before)
-      if (after.length === before.length) {
-        setNote('None of these apps is on this phone. Tap “Choose apps myself” to pick others.')
-      }
+      if (after.length === before.length) setSaveProblem(SAVE.NONE_INSTALLED)
     } catch {
-      setNote("Couldn't save the list. Check your connection and try again.")
+      setSaveProblem(SAVE.FAILED)
     } finally {
       await refresh()
       setSaving(false)
@@ -103,7 +117,11 @@ export default function GuardStatusCard() {
           busy={test.starting}
           onPress={test.start}
         />
-        <Text style={styles.note}>{test.note ?? 'The popup shows during your focus blocks.'}</Text>
+        {test.note && <Text style={styles.note}>{test.note}</Text>}
+        {!test.running && <Text style={styles.note}>{windowText(guardWindow(plan, now))}</Text>}
+        {saveProblem === SAVE.FAILED && (
+          <Text style={styles.note}>Some apps may not have been saved. Tap “Edit apps” to check your list.</Text>
+        )}
         <View style={styles.row}>
           <Text style={[styles.note, styles.grow]}>{`${state.appCount} ${state.appCount === 1 ? 'app' : 'apps'} on your list`}</Text>
           <LinkButton label="Edit apps" onPress={openPicker} />
@@ -139,7 +157,7 @@ export default function GuardStatusCard() {
       >
         {saving ? <ActivityIndicator color={color.onAccent} /> : <Text style={styles.primaryText}>{copy.action}</Text>}
       </Pressable>
-      {note && <Text style={styles.note}>{note}</Text>}
+      {current === BLOCKER.APPS && saveProblem && <Text style={styles.note}>{SAVE_NOTE[saveProblem]}</Text>}
       {current === BLOCKER.APPS && <LinkButton label="Choose apps myself" onPress={openPicker} />}
       {current === BLOCKER.SERVICE && <RestrictedHelp />}
       {later.map((b) => (
@@ -147,6 +165,20 @@ export default function GuardStatusCard() {
       ))}
     </View>
   )
+}
+
+/** When the popup is active, from guardWindow's answer. */
+function windowText(window) {
+  switch (window?.phase) {
+    case 'active':
+      return `The popup is active until ${clockTime(window.at)}.`
+    case 'next':
+      return `The popup is active from ${clockTime(window.at)}, when your next focus block starts.`
+    case 'none':
+      return "No focus blocks left today, so the popup won't show. Add a task with a time, a length and focus on."
+    default:
+      return 'The popup shows during your focus blocks.'
+  }
 }
 
 /**
@@ -202,6 +234,7 @@ function useGuardTest() {
   useEffect(() => {
     const unsubscribe = subscribeGuardTestAnswers((outcome) => {
       clearTimeout(timer.current)
+      setRunning(false)
       setNote(`It works: the popup opened. ${TEST_RESULT[outcome] ?? ''}`.trim())
     })
     return () => {

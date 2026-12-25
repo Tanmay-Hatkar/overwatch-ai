@@ -98,6 +98,25 @@ export async function withdrawConsent() {
 /** Bumped by every clear, so a sync started before it never writes its plan back. */
 let planGeneration = 0
 
+let syncedPlan = null
+const planListeners = new Set()
+
+function publishPlan(plan) {
+  syncedPlan = plan
+  planListeners.forEach((fn) => fn(plan))
+}
+
+/**
+ * Follow the plan from the latest sync: {day, blocks} without any guard test,
+ * or null while it isn't known (not synced yet, last sync failed, cleared).
+ * The current value is delivered at once. Returns an unsubscribe function.
+ */
+export function subscribeFocusPlan(fn) {
+  planListeners.add(fn)
+  fn(syncedPlan)
+  return () => planListeners.delete(fn)
+}
+
 /**
  * Forget the cached plan so the guard stops nudging, e.g. on sign-out.
  * Consent stays: it belongs to the device, and the next sign-in syncs that
@@ -108,6 +127,7 @@ let planGeneration = 0
 export async function clearFocusPlan() {
   planGeneration += 1
   activeTest = null
+  publishPlan(null)
   if (!isFocusGuardSupported()) return
   try {
     await FocusGuard.clearPlan()
@@ -158,14 +178,18 @@ export async function syncFocusPlan() {
     today = await getFocusToday()
   } catch {
     // offline or server error (api.js logs it) -- keep guarding with the cached plan
+    if (generation === planGeneration) publishPlan(null)
     return false
   }
   if (generation !== planGeneration) return false
+  const plan = toNativePlan(today)
   try {
-    await FocusGuard.setPlan(JSON.stringify(withTestBlock(toNativePlan(today))))
+    await FocusGuard.setPlan(JSON.stringify(withTestBlock(plan)))
+    if (generation === planGeneration) publishPlan({ day: today.day, blocks: plan.blocks })
     return true
   } catch (err) {
     trackNativeError('focus_guard', 'setPlan', err)
+    if (generation === planGeneration) publishPlan(null)
     return false
   }
 }
@@ -230,15 +254,19 @@ export async function listLaunchableApps() {
  * @param {Array<{id: string, kind: string, value: string}>} targets current targets
  * @returns {Promise<Array>} the updated targets list; unchanged when none
  *   of them is installed
+ * @throws when an app can't be saved; the ones saved before it are still synced
  */
 export async function addDefaultDistractions(targets) {
   const installed = await listLaunchableApps()
   const chosen = androidTargets(targets).map((t) => t.value)
   let next = targets
-  for (const pkg of defaultsToAdd(installed, chosen)) {
-    next = await setAppDistracting(pkg, true, next)
+  try {
+    for (const pkg of defaultsToAdd(installed, chosen)) {
+      next = await setAppDistracting(pkg, true, next)
+    }
+  } finally {
+    await syncFocusPlan()
   }
-  await syncFocusPlan()
   return next
 }
 
@@ -434,6 +462,8 @@ export function initFocusGuard() {
 export function __resetForTests() {
   pendingMove = null
   activeTest = null
+  syncedPlan = null
+  planListeners.clear()
   moveListeners.clear()
   testAnswerListeners.clear()
   flushing = Promise.resolve()

@@ -237,7 +237,8 @@ private usage log does, while it is switched on (ADR-0036).
   (`lib/guardReadiness.js`: consent, chosen apps, accessibility service),
   one action at a time, including Android's "Allow restricted settings"
   steps for sideloaded builds. It offers a seven-app starting list, saved
-  through `POST /focus/targets`, and shrinks to one row once ready. "Test
+  through `POST /focus/targets`, and shrinks to one row once ready, saying
+  when the popup is active today or that no focus block is left. "Test
   the guard" adds a 3-minute block to the cached plan on the phone only;
   its answers go to neither `/focus/events` nor the usage log.
 - Usage log (ADR-0036): while JS has switched it on

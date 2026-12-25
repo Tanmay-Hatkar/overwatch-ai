@@ -10,6 +10,7 @@ import {
   DEFAULT_APP_NAMES,
   blockers,
   defaultsToAdd,
+  guardWindow,
   isTestBlockId,
   testBlock,
 } from './guardReadiness'
@@ -36,13 +37,37 @@ describe('defaultsToAdd', () => {
     const installed = [{ packageName: 'com.google.android.youtube' }, { packageName: 'com.instagram.android' }, { packageName: 'com.other' }]
     expect(defaultsToAdd(installed, ['com.instagram.android'])).toEqual(['com.google.android.youtube'])
   })
-  it('offers every default when the installed list is unknown', () => {
-    expect(defaultsToAdd([], [])).toHaveLength(DEFAULT_DISTRACTION_APPS.length)
+  it('offers nothing when the installed list is empty or unknown', () => {
+    expect(defaultsToAdd([], [])).toEqual([])
   })
   it('is exactly the seven agreed apps, with unique package names', () => {
     expect(DEFAULT_APP_NAMES).toEqual(['Instagram', 'YouTube', 'TikTok', 'Reddit', 'X', 'Facebook', 'Snapchat'])
     const pkgs = DEFAULT_DISTRACTION_APPS.map((a) => a.packageName)
     expect(new Set(pkgs).size).toBe(pkgs.length)
+  })
+})
+
+describe('guardWindow', () => {
+  const at = (h, m = 0) => new Date(2026, 10, 30, h, m)
+  const block = (from, to) => ({ startMillis: from.getTime(), endMillis: to.getTime() })
+  const plan = (...blocks) => ({ day: '2026-11-30', blocks })
+
+  it('is active until the end of the running block, exclusive', () => {
+    const p = plan(block(at(9), at(10)))
+    expect(guardWindow(p, at(9))).toEqual({ phase: 'active', at: at(10) })
+    expect(guardWindow(p, at(10))).toEqual({ phase: 'none' })
+  })
+  it('joins back-to-back and overlapping blocks but not later ones', () => {
+    const p = plan(block(at(14), at(15)), block(at(10), at(11)), block(at(9), at(10)), block(at(9, 15), at(9, 30)))
+    expect(guardWindow(p, at(9, 20))).toEqual({ phase: 'active', at: at(11) })
+  })
+  it('gives the start of the next block', () => {
+    expect(guardWindow(plan(block(at(16), at(17)), block(at(14), at(15))), at(12))).toEqual({ phase: 'next', at: at(14) })
+  })
+  it('says none only for a plan of the same day', () => {
+    expect(guardWindow(plan(), at(12))).toEqual({ phase: 'none' })
+    expect(guardWindow(plan(), new Date(2026, 11, 1, 8))).toBeNull()
+    expect(guardWindow(null, at(12))).toBeNull()
   })
 })
 

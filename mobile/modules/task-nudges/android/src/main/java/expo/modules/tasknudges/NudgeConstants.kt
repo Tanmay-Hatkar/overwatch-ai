@@ -111,6 +111,9 @@ object NudgeConstants {
     const val TIMER_BLOCK_PREFS = "hyperfocus_task_timer"
     const val TIMER_BLOCK_KEY = "block"
 
+    /** In the same file: the closed-from-a-notification days, so the guard drops those tasks' blocks (ADR-0045). */
+    const val GUARD_CLOSED_KEY = "closedOn"
+
     /** WorkManager unique names. */
     const val WORK_PERIODIC = "task_nudges_refresh"
     const val WORK_NOW = "task_nudges_refresh_now"

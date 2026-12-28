@@ -642,7 +642,7 @@ function ChatBubble({ turn, isLatest, onChipTap, onUndo, speaking, onReadAloud, 
       )}
       {!!turn.receipt && <Receipt receipt={turn.receipt} onUndo={() => onUndo(turn.receipt)} />}
       {!!turn.receipt?.quickPlan && turn.receipt.undoState !== 'done' && (
-        <QuickPlanChips plan={turn.receipt.quickPlan} onChanged={refreshTaskNudges} />
+        <QuickPlanChips plan={turn.receipt.quickPlan} onChanged={replanTask} />
       )}
       {showChips && (
         <View style={styles.chipRow}>
@@ -744,6 +744,12 @@ export function changesPlan(result) {
   if (!result) return false
   if (['add_commitment', 'modify_commitment', 'close_commitment'].includes(result.intent)) return true
   return result.intent === 'confirm_plan' && !!result.locked_in
+}
+
+/** A one-tap When? / How long? moved a task: its nudges and the distraction guard both follow. */
+function replanTask() {
+  syncFocusPlan()
+  refreshTaskNudges()
 }
 
 /** Stop the timer of each task chat finished, dropped or deleted. */

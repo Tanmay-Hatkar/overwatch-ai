@@ -35,9 +35,28 @@ object NudgeCopy {
         }
     }
 
-    /** Body of a task's one nudge at the time the user chose. */
-    fun chosenTime(item: TaskItem): String =
-        item.reminderPhrase?.takeIf { it.isNotBlank() } ?: "You said you'd do this now. Start?"
+    /** A clock time as the user reads it, e.g. "9:05 PM". */
+    fun clock(atMillis: Long, zone: ZoneId, locale: Locale = Locale.getDefault()): String =
+        DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale)
+            .format(Instant.ofEpochMilli(atMillis).atZone(zone))
+
+    /** "9:05 PM – 9:20 PM", or just "9:05 PM" when no length is known. */
+    fun timeRange(startMillis: Long, minutes: Int?, zone: ZoneId): String {
+        val start = clock(startMillis, zone)
+        return if (minutes == null) start else "$start – ${clock(startMillis + minutes * 60_000L, zone)}"
+    }
+
+    /**
+     * Body of a task's one nudge at the time the user chose: its current time
+     * range, worked out from the task itself. The saved reminder phrase is
+     * never used here. It is a sentence written once for the time the task
+     * had then ("You said you'd study at 9:15"), and nothing on the phone can
+     * tell whether the task has moved since.
+     */
+    fun chosenTime(item: TaskItem, startMillis: Long, zone: ZoneId): String {
+        val ask = if (item.leadMinutes > 0) "Coming up soon. Ready?" else "You said you'd do this now. Start?"
+        return "${timeRange(startMillis, item.durationMinutes, zone)} · $ask"
+    }
 
     private val SLOT_LINES = listOf(
         "You planned this for today. Got a few minutes now?",
@@ -45,9 +64,21 @@ object NudgeCopy {
         "Still on for today? Start now, or pick a later time.",
     )
 
-    /** Body of a task's nudge at a slot the app picked (no time of its own). */
+    /** "3pm", "7 a.m.", "9:15", "at 6", "till 9", "noon": a phrase naming a clock time. */
+    private val CLOCK_TIME = Regex(
+        """\d\s*[ap]\.?m\b|\d:\d\d|\b(at|by|till|until|from|before|after)\s+\d|\b(noon|midnight|o['’]clock)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /**
+     * Body of a task's nudge at a slot the app picked. The user's own words
+     * are used only for a task with no time, and only when they name none: a
+     * missed task's phrase, or one left over from a time since cleared, is
+     * about a moment that is no longer the plan.
+     */
     fun slot(item: TaskItem, dayIndex: Int): String =
-        item.reminderPhrase?.takeIf { it.isNotBlank() } ?: SLOT_LINES[Math.floorMod(dayIndex, SLOT_LINES.size)]
+        item.reminderPhrase?.takeIf { item.dueAtMillis == null && it.isNotBlank() && !CLOCK_TIME.containsMatchIn(it) }
+            ?: SLOT_LINES[Math.floorMod(dayIndex, SLOT_LINES.size)]
 
     /** Body of the nudge at the time the user pushed it to with Later (the title names the task). */
     @Suppress("UNUSED_PARAMETER")
@@ -114,11 +145,8 @@ object NudgeCopy {
      * A running countdown's line: the clock time it ends, which stays true
      * after "+15 min" in overtime (a length would not).
      */
-    fun countdownBody(endAtMillis: Long, zone: ZoneId, locale: Locale = Locale.getDefault()): String {
-        val clock = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale)
-            .format(Instant.ofEpochMilli(endAtMillis).atZone(zone))
-        return "Until $clock · tap Done when you finish"
-    }
+    fun countdownBody(endAtMillis: Long, zone: ZoneId, locale: Locale = Locale.getDefault()): String =
+        "Until ${clock(endAtMillis, zone, locale)} · tap Done when you finish"
 
     fun stillOnItTitle(text: String): String = "Still on it? $text"
 

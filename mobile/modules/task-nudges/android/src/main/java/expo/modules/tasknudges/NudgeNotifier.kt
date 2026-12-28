@@ -213,6 +213,20 @@ object NudgeNotifier {
     }
 
     /**
+     * Make [this] the task's live card, like a ride's trip card (ADR-0045):
+     * Android 16+ keeps it open at the top of the shade and the lock screen,
+     * with a chip in the status bar while other apps are open. The chip shows
+     * the running clock from the chronometer. Older versions ignore the
+     * request and show the ordinary ongoing notification. PUBLIC, so the lock
+     * screen shows the task and its clock even when the phone hides sensitive
+     * notification content there.
+     */
+    private fun NotificationCompat.Builder.asLiveTimer(): NotificationCompat.Builder =
+        setOngoing(true)
+            .setRequestPromotedOngoing(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+
+    /**
      * The ongoing timer: a live countdown to the planned end, or a count-up,
      * drawn by the system clock so it ticks without the app running.
      */
@@ -225,7 +239,7 @@ object NudgeNotifier {
         val builder = NotificationCompat.Builder(context, NudgeConstants.CHANNEL_TIMER)
             .setSmallIcon(smallIcon(context))
             .setContentTitle(timer.text)
-            .setOngoing(true)
+            .asLiveTimer()
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
@@ -249,7 +263,8 @@ object NudgeNotifier {
             // More time only means something on a countdown (a count-up has no end).
             if (timer.isCountdown) add(EXTEND, "+${NudgeConstants.EXTEND_MINUTES} min")
         } else {
-            builder.setShowWhen(false).setUsesChronometer(false)
+            // No running clock for the chip to show, so it says why.
+            builder.setShowWhen(false).setUsesChronometer(false).setShortCriticalText("Paused")
             val left = timer.remainingMillis(now)
             builder.setContentText(
                 if (left != null) {
@@ -302,6 +317,6 @@ object NudgeNotifier {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(openApp(context))
-            .setOngoing(true)
+            .asLiveTimer()
             .setSilent(!alert)
 }

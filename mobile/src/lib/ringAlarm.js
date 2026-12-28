@@ -16,6 +16,7 @@ import { Platform } from 'react-native'
 import * as SecureStore from 'expo-secure-store'
 import RingAlarm from '../../modules/ring-alarm'
 import { notifId, applyReminderAction } from './notifications'
+import { clockTime } from './today'
 import { track } from './usageLog'
 
 /** Minutes after due_at that Tier 2 rings, if the commitment is still open. */
@@ -129,6 +130,17 @@ export async function openFullScreenIntentSettings() {
 }
 
 /**
+ * What the ring says: the task and its current time ("Still pending: Study
+ * (9:05 PM – 9:20 PM)"). Never the stored reminder_phrase, which was written
+ * for the time the task had then and may name another one (ADR-0045).
+ */
+function ringBody({ text, due_at: dueAt, duration_minutes: minutes }) {
+  const start = new Date(dueAt)
+  const range = [start, ...(minutes > 0 ? [new Date(start.getTime() + minutes * 60_000)] : [])]
+  return `Still pending: ${text} (${range.map(clockTime).join(' – ')})`
+}
+
+/**
  * Reconcile Tier-2 ring alarms with the current open commitments -- the
  * Tier-2 counterpart of syncCommitmentReminders(). Fires
  * ESCALATE_AFTER_MINUTES after each commitment's due_at (deliberately not
@@ -141,7 +153,7 @@ export async function openFullScreenIntentSettings() {
  * uses), so previously scheduled ids are tracked in SecureStore and
  * anything not in the new set gets cancelled.
  *
- * @param {Array<{id: string, status: string, due_at: string|null, text: string, reminder_phrase: string|null}>} commitments
+ * @param {Array<{id: string, status: string, due_at: string|null, text: string, duration_minutes?: number|null}>} commitments
  */
 export async function reconcileRingAlarms(commitments) {
   if (!isSupported()) return
@@ -155,7 +167,7 @@ export async function reconcileRingAlarms(commitments) {
           id: numericRingId(c.id),
           commitmentId: c.id,
           title: 'Hyperfocus',
-          body: c.reminder_phrase || `Still pending: ${c.text}`,
+          body: ringBody(c),
           atMillis: new Date(c.due_at).getTime() + ESCALATE_AFTER_MINUTES * 60_000,
         }))
       : []

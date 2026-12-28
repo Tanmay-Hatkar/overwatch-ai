@@ -16,6 +16,8 @@ import org.json.JSONObject
  */
 object FocusPlanCodec {
 
+    private val LOCAL_DAY = Regex("""\d{4}-\d{2}-\d{2}""")
+
     /** Parse a plan; never throws. */
     fun decode(json: String?): FocusPlan {
         if (json.isNullOrBlank()) return FocusPlan.EMPTY
@@ -55,6 +57,17 @@ object FocusPlanCodec {
         } catch (e: Exception) {
             null
         }
+
+    /** Tasks closed on a notification (see FocusConstants.CLOSED_ON_KEY); unreadable entries are skipped. */
+    fun decodeClosedOn(json: String?): Map<String, String> {
+        if (json.isNullOrBlank()) return emptyMap()
+        return try {
+            val obj = JSONObject(json)
+            obj.keys().asSequence().associateWith { obj.optString(it) }.filterValues { LOCAL_DAY.matches(it) }
+        } catch (e: Exception) {
+            emptyMap()
+        }
+    }
 
     private fun decodeBlocks(array: JSONArray?): List<GuardedBlock> {
         if (array == null) return emptyList()

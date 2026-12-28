@@ -121,7 +121,7 @@ object NudgePlanner {
             val at = occ.atMillis
             when {
                 at == null -> pool += PoolEntry(item, occ)
-                at > ctx.now -> out += taskNudge(item, key, at, NudgeCopy.chosenTime(item))
+                at > ctx.now -> out += taskNudge(item, key, at, NudgeCopy.chosenTime(item, at + leadMillis(item), ctx.zone))
                 savedAfter(item, at) -> pool += PoolEntry(item, occ.copy(atMillis = null, availableFrom = at, priority = PRIORITY_MISSED_TIME))
             }
         }
@@ -137,7 +137,7 @@ object NudgePlanner {
         val dayStart = day.atStartOfDay(zone).toInstant().toEpochMilli()
         val created = item.createdAtMillis ?: dayStart
         val availableFrom = maxOf(dayStart, created + NudgeConstants.FRESH_TASK_GRACE_MINUTES * MS_PER_MINUTE)
-        val lead = maxOf(0, item.leadMinutes) * MS_PER_MINUTE
+        val lead = leadMillis(item)
         val due = item.dueAtMillis
         if (due == null) {
             val age = ChronoUnit.DAYS.between(localDate(created, zone), day)
@@ -158,6 +158,9 @@ object NudgePlanner {
             else -> null
         }
     }
+
+    /** How long before its time a task's nudge fires. */
+    private fun leadMillis(item: TaskItem): Long = maxOf(0, item.leadMinutes) * MS_PER_MINUTE
 
     /** Was the task saved after (or just before) [atMillis], so its time was already gone? */
     private fun savedAfter(item: TaskItem, atMillis: Long): Boolean {

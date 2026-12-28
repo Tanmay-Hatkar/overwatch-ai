@@ -313,6 +313,30 @@ class CommitmentRepository:
         self._commit()
         return self.get(user_id, commitment_id)
 
+    def clear_reminder_phrase(
+        self, user_id: UUID, commitment_id: UUID
+    ) -> CommitmentResponse | None:
+        """
+        Remove the reminder phrase, so reminders fall back to their template.
+
+        Separate from update() for the same reason as set_due_at(): update()
+        treats None as "leave unchanged".
+
+        Args:
+            user_id: Owner of the commitment.
+            commitment_id: The commitment to change.
+
+        Returns:
+            The updated commitment, or None if no such commitment for this user.
+        """
+        self._conn.execute(
+            "UPDATE commitments SET reminder_phrase = NULL, updated_at = %s "
+            "WHERE id = %s AND user_id = %s",
+            (datetime.now(UTC), commitment_id, user_id),
+        )
+        self._commit()
+        return self.get(user_id, commitment_id)
+
     def latest_update_time(self, user_id: UUID) -> datetime | None:
         """Most recent updated_at across this user's commitments, or None."""
         row = self._conn.execute(

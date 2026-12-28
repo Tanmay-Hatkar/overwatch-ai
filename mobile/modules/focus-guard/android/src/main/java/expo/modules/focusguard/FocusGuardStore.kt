@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.TimeZone
 
 /**
  * SharedPreferences-backed state for the distraction guard, private to the
@@ -52,29 +53,42 @@ object FocusGuardStore {
 
     // -- plan ---------------------------------------------------------------
 
-    /** The cached plan, plus the running task timer's block (ADR-0044) when one runs. */
+    /**
+     * The cached plan without tasks since closed on a notification
+     * (ADR-0045), plus the running task timer's block (ADR-0044) when one runs.
+     */
     @Synchronized
     fun readPlan(context: Context): FocusPlan =
         try {
             FocusPlanCodec.decode(prefs(context).getString(FocusConstants.PREFS_KEY_PLAN, null))
+                .withoutClosed(readClosedOn(context), TimeZone.getDefault())
                 .withBlock(readTimerBlock(context))
         } catch (e: Exception) {
             FocusPlan.EMPTY
         }
 
+    private fun timerPrefs(context: Context): SharedPreferences =
+        context.getSharedPreferences(FocusConstants.TIMER_BLOCK_PREFS, Context.MODE_PRIVATE)
+
     private fun readTimerBlock(context: Context): GuardedBlock? =
         try {
-            val timer = context.getSharedPreferences(FocusConstants.TIMER_BLOCK_PREFS, Context.MODE_PRIVATE)
-            FocusPlanCodec.decodeTimerBlock(timer.getString(FocusConstants.TIMER_BLOCK_KEY, null))
+            FocusPlanCodec.decodeTimerBlock(timerPrefs(context).getString(FocusConstants.TIMER_BLOCK_KEY, null))
         } catch (e: Exception) {
             null
         }
 
-    /** Store [plan] and drop nudge memory for occurrences no longer in it. */
+    private fun readClosedOn(context: Context): Map<String, String> =
+        try {
+            FocusPlanCodec.decodeClosedOn(timerPrefs(context).getString(FocusConstants.CLOSED_ON_KEY, null))
+        } catch (e: Exception) {
+            emptyMap()
+        }
+
+    /** Store [plan] and drop nudge memory for occurrences neither in it nor on the running timer. */
     @Synchronized
     fun writePlan(context: Context, plan: FocusPlan) {
         try {
-            val keep = plan.blocks.map { it.key }.toSet()
+            val keep = plan.withBlock(readTimerBlock(context)).blocks.map { it.key }.toSet()
             val states = readStates(context).filterKeys { it in keep }
             prefs(context).edit()
                 .putString(FocusConstants.PREFS_KEY_PLAN, FocusPlanCodec.encode(plan))

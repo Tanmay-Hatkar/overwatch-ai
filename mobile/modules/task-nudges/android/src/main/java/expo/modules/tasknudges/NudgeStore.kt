@@ -77,8 +77,21 @@ object NudgeStore {
 
     @Synchronized fun readClosed(context: Context): Map<String, String> = NudgeCodec.decodeStringMap(read(context, KEY_CLOSED))
 
-    @Synchronized fun writeClosed(context: Context, closed: Map<String, String>) =
-        write(context, KEY_CLOSED, NudgeCodec.encodeStringMap(closed))
+    /** Also hands the days to the focus guard, whose cached plan still lists these tasks. */
+    @Synchronized fun writeClosed(context: Context, closed: Map<String, String>) {
+        val json = NudgeCodec.encodeStringMap(closed)
+        write(context, KEY_CLOSED, json)
+        shareClosedWithGuard(context, json)
+    }
+
+    private fun shareClosedWithGuard(context: Context, json: String?) {
+        try {
+            context.getSharedPreferences(NudgeConstants.TIMER_BLOCK_PREFS, Context.MODE_PRIVATE)
+                .edit().putString(NudgeConstants.GUARD_CLOSED_KEY, json).apply()
+        } catch (e: Exception) {
+            // best-effort: the guard then waits for the app's next plan sync
+        }
+    }
 
     @Synchronized fun readAnchors(context: Context): Map<String, String> = NudgeCodec.decodeStringMap(read(context, KEY_ANCHORS))
 
@@ -183,6 +196,7 @@ object NudgeStore {
     fun clear(context: Context) {
         try {
             prefs(context).edit().clear().apply()
+            shareClosedWithGuard(context, null)
         } catch (e: Exception) {
             // best-effort
         }

@@ -152,6 +152,14 @@ and parser prompts emit `duration_minutes` and `focus` as structured JSON
 fields, and `services/timed_block_fields.py` validates them without failing
 the capture.
 
+### Reminder phrase
+
+`reminder_phrase` is a sentence written for the time the commitment had when
+it was written. `CommitmentService.update` clears it when `due_at` changes and
+the update brings no new phrase (ADR-0045). A recurring commitment moved by
+whole periods (roll-forward, Undo) keeps its clock time and weekday, and so
+its phrase.
+
 ### Today's must-do (ADR-0044)
 
 - `must_do` — `BOOLEAN NOT NULL DEFAULT FALSE` (migration 019). At most one
@@ -295,11 +303,19 @@ reminders natively, so they arrive and can be answered without the app.
   timer buttons; logs `reminder_response`).
 - `NudgeNotifier`: channels `task_nudges`, `task_nudges_urgent` (full-screen
   last call, `NudgeAlertActivity`), `task_timer_live`; one notification per
-  task, one for the timer.
+  task, one for the timer. The timer is public on the lock screen and asks to
+  be a Live Update (ADR-0045): on Android 16+ it is also a status bar chip
+  with the running clock; older versions show an ordinary ongoing
+  notification.
+- `NudgeCopy`: a timed nudge's body states the task's current time range from
+  `due_at` + `duration_minutes`, never the stored `reminder_phrase`; an
+  untimed task uses its phrase unless it names a clock time.
 - `TaskTimer` (pure): countdown with planned length or count-up; pause,
   +30/+15 min, time-up and "Still on it?" alarms. While running it writes a
   guarded block to `hyperfocus_task_timer` prefs, which `FocusGuardStore`
-  merges into the focus plan. `timer_started` / `timer_stopped` carry
+  merges into the focus plan. The same file lists tasks closed on a
+  notification, whose cached blocks the guard then skips, so the popup stops
+  without the app running (ADR-0045). `timer_started` / `timer_stopped` carry
   planned and actual minutes.
 - `NudgeSyncWorker` (WorkManager): hourly fetch of
   `GET /commitments?status_filter=open` + replan, and a one-off flush of

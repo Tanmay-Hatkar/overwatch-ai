@@ -45,6 +45,13 @@ object FocusConstants {
      */
     const val TIMER_BLOCK_PREFS = "hyperfocus_task_timer"
     const val TIMER_BLOCK_KEY = "block"
+
+    /**
+     * In the same file (ADR-0045): {task id: "YYYY-MM-DD"} for tasks finished
+     * or dropped on a notification, so the popup stops before the app next
+     * runs and syncs a new plan.
+     */
+    const val CLOSED_ON_KEY = "closedOn"
     const val PREFS_KEY_PLAN = "plan"
     const val PREFS_KEY_ENABLED = "enabled"
     const val PREFS_KEY_NUDGE_STATE = "nudgeState"

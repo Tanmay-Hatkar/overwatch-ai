@@ -18,7 +18,8 @@ android {
 }
 
 dependencies {
-  implementation "androidx.core:core-ktx:1.13.1"
+  // 1.17.0 is the first with setRequestPromotedOngoing (Live Updates, ADR-0045).
+  implementation "androidx.core:core-ktx:1.17.0"
   implementation "androidx.work:work-runtime-ktx:2.9.1"
   // Already in every React Native app (its networking uses it); needed here
   // because HttpURLConnection can't send PATCH.

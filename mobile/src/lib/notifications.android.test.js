@@ -12,10 +12,22 @@ jest.mock('expo-notifications', () => ({
   cancelAllScheduledNotificationsAsync: jest.fn(() => Promise.resolve()),
   SchedulableTriggerInputTypes: { DATE: 'date' },
 }))
-jest.mock('../api', () => ({ updateCommitment: jest.fn(), listCommitments: jest.fn() }))
+jest.mock('../api', () => ({
+  updateCommitment: jest.fn(),
+  listCommitments: jest.fn(),
+  getFocusToday: jest.fn(() => Promise.resolve({ day: '2026-12-28', blocks: [], targets: [] })),
+}))
+jest.mock('expo-secure-store', () => ({
+  getItemAsync: jest.fn((key) => Promise.resolve(key === 'ow.focusGuard.consent' ? '1' : null)),
+}))
+jest.mock('../../modules/focus-guard', () => ({
+  __esModule: true,
+  default: { setPlan: jest.fn(() => Promise.resolve()) },
+}))
 jest.mock('./apiBase', () => ({ apiBase: () => '' }))
 
 import * as Notifications from 'expo-notifications'
+import FocusGuard from '../../modules/focus-guard'
 import TaskNudges from '../../modules/task-nudges'
 import { listCommitments, updateCommitment } from '../api'
 import { applyReminderAction, syncCommitmentReminders } from './notifications'
@@ -51,7 +63,9 @@ describe('applyReminderAction on Android', () => {
     // A routine stays open when done, so the re-plan can't see it closed:
     // its running timer is stopped explicitly.
     expect(TaskNudges.stopTimer).toHaveBeenCalledWith('gym', 'done')
-    expect(order).toEqual(['update', 'list'])
+    // Both the nudges and the distraction guard re-read the list, after the write.
+    expect(order).toEqual(['update', 'list', 'list'])
+    expect(FocusGuard.setPlan).toHaveBeenCalledTimes(1)
     expect(JSON.parse(TaskNudges.sync.mock.calls[0][0])).toEqual([
       { id: 'gym', text: 'Gym', status: 'done', due_at: null },
     ])

@@ -33,6 +33,7 @@ class NudgePlannerTest {
         mustDo: Boolean = false,
         duration: Int? = null,
         status: String = "open",
+        phrase: String? = null,
     ) = TaskItem(
         id = id,
         text = "Task $id",
@@ -40,7 +41,7 @@ class NudgePlannerTest {
         dueAtMillis = dueAt,
         durationMinutes = duration,
         recurrence = recurrence,
-        reminderPhrase = null,
+        reminderPhrase = phrase,
         leadMinutes = lead,
         mustDo = mustDo,
         createdAtMillis = created,
@@ -86,6 +87,51 @@ class NudgePlannerTest {
     fun `a timed task gets one nudge at its time minus its lead`() {
         val nudges = plan(listOf(item("m", dueAt = at(15), lead = 15)), now = at(10)).on(today)
         assertEquals(listOf(at(14, 45)), nudges.map { it.fireAtMillis })
+    }
+
+    /** The body with the narrow no-break space newer JDKs put before AM/PM made plain. */
+    private fun List<PlannedNudge>.bodyOn(day: LocalDate) = on(day).single().body.replace('\u202F', ' ')
+
+    @Test
+    fun `a moved task's nudge states its real time, not the one its saved phrase names`() {
+        // The owner's case: made in chat for 9:15 PM, moved to 9:05 PM, phrase unchanged.
+        val study = item("study", dueAt = at(21, 5), duration = 15, phrase = "You said you would study till 9:15")
+        val body = plan(listOf(study), now = at(21, 2)).bodyOn(today)
+        assertTrue(body, body.contains("9:05 PM – 9:20 PM"))
+        assertFalse(body, body.contains("9:15"))
+    }
+
+    @Test
+    fun `a nudge with a lead states when the task starts, not when the nudge fires`() {
+        val call = item("call", dueAt = at(15), lead = 15, duration = 30)
+        val body = plan(listOf(call), now = at(10)).bodyOn(today)
+        assertTrue(body, body.contains("3:00 PM – 3:30 PM"))
+        assertFalse(body, body.contains("now"))
+    }
+
+    @Test
+    fun `a timed task with no length states its start`() {
+        val body = plan(listOf(item("m", dueAt = at(15))), now = at(10)).bodyOn(today)
+        assertTrue(body, body.startsWith("3:00 PM"))
+        assertFalse(body, body.contains("–"))
+    }
+
+    @Test
+    fun `a carried-over task doesn't repeat the phrase written for its old time`() {
+        val report = item("report", dueAt = at(10, 0, today.minusDays(1)), phrase = "You said you'd do it at 9 — starting?")
+        val body = plan(listOf(report), now = at(8)).bodyOn(today)
+        assertFalse(body, body.contains("at 9"))
+    }
+
+    @Test
+    fun `an untimed task keeps its own words unless they name a clock time`() {
+        val keep = "You said you'd apply to 3 jobs today — how's it going?"
+        assertEquals(keep, plan(listOf(item("a", phrase = keep)), now = at(8)).bodyOn(today))
+        // Its time was cleared, but the phrase saved for that time stayed.
+        for (stale in listOf("Calling mom at 3pm?", "Study till 9:15?", "Gym at 6 — going?", "Lunch at noon?", "Up by 7 a.m.?")) {
+            val body = plan(listOf(item("b", phrase = stale)), now = at(8)).bodyOn(today)
+            assertFalse(body, body == stale)
+        }
     }
 
     @Test

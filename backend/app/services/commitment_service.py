@@ -157,6 +157,7 @@ class CommitmentService:
         if payload.must_do:
             self._repo.clear_must_do(user_id, except_id=commitment_id)
         clears_due = self._clears_field(payload, "due_at")
+        before = self._repo.get(user_id, commitment_id)
         if payload.kind is not None and not clears_due:
             payload = self._with_kind_fields(user_id, commitment_id, payload)
         updated = self._repo.update(
@@ -178,7 +179,39 @@ class CommitmentService:
             updated = self._repo.set_due_at(user_id, commitment_id, None)
         if updated is not None and (clears_due or self._clears_field(payload, "duration_minutes")):
             updated = self._repo.set_duration_minutes(user_id, commitment_id, None)
+        if (
+            before is not None
+            and updated is not None
+            and payload.reminder_phrase is None
+            and self._outdates_phrase(before, updated)
+        ):
+            updated = self._repo.clear_reminder_phrase(user_id, commitment_id)
         return updated
+
+    @staticmethod
+    def _outdates_phrase(before: CommitmentResponse, after: CommitmentResponse) -> bool:
+        """
+        Whether an update moved the commitment away from its phrase's time.
+
+        The phrase is a sentence written for the time the commitment had then
+        ("You said you'd study at 9:15"), so it must not outlive that time. A
+        recurring commitment moved by whole periods (undoing a roll-forward)
+        keeps its time of day and weekday, and so its phrase.
+
+        Args:
+            before: The commitment as it was.
+            after: The commitment as updated.
+
+        Returns:
+            True when the phrase was written for a time that no longer holds.
+        """
+        if before.due_at is None or after.due_at is None:
+            return before.due_at != after.due_at
+        moved_by = after.due_at - before.due_at
+        if before.recurrence == Recurrence.NONE:
+            return moved_by != timedelta(0)
+        period = timedelta(days=7 if before.recurrence == Recurrence.WEEKLY else 1)
+        return moved_by % period != timedelta(0)
 
     def _with_kind_fields(
         self, user_id: UUID, commitment_id: UUID, payload: CommitmentUpdate

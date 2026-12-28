@@ -35,6 +35,12 @@ jest.mock('../contexts/AuthContext', () => {
   return { useAuth: () => auth, useOptionalAuth: () => auth }
 })
 jest.mock('../lib/notifications', () => ({ syncCommitmentReminders: () => {} }))
+// The nudge re-plan fetches the full list too; its own tests are in TodayScreen.nudgeResync.
+jest.mock('../lib/taskNudges', () => ({
+  onTaskNudgesChanged: () => () => {},
+  refreshTaskNudges: () => Promise.resolve([]),
+  stopTaskTimer: () => Promise.resolve(),
+}))
 jest.mock('../lib/ringAlarm', () => ({ reconcileRingAlarms: () => {} }))
 jest.mock('../onboarding/onboardingStore', () => ({
   hasSeenOnboarding: () => Promise.resolve(true),

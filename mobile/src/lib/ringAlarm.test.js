@@ -46,6 +46,7 @@ import {
   cancelRing,
   initRingActionListener,
 } from './ringAlarm'
+import { clockTime } from './today'
 
 function commitment(overrides = {}) {
   return {
@@ -92,16 +93,21 @@ describe('reconcileRingAlarms', () => {
     const [, commitmentId, title, body, atMillis] = RingAlarm.ring.mock.calls[0]
     expect(commitmentId).toBe('c1')
     expect(title).toBe('Hyperfocus')
-    expect(body).toBe('Still pending: Call mom')
+    expect(body).toBe(`Still pending: Call mom (${clockTime(dueAt)})`)
     expect(atMillis).toBe(dueAt.getTime() + ESCALATE_AFTER_MINUTES * 60_000)
   })
 
-  it('uses reminder_phrase as the body when present', async () => {
+  it("states a moved task's real time range, not the one its saved phrase names", async () => {
     await reconcileRingAlarms([
-      commitment({ due_at: new Date().toISOString(), reminder_phrase: "You said you'd call mom" }),
+      commitment({
+        due_at: new Date(2026, 11, 23, 21, 5).toISOString(),
+        duration_minutes: 15,
+        reminder_phrase: 'You said you would study till 9:15',
+      }),
     ])
     const [, , , body] = RingAlarm.ring.mock.calls[0]
-    expect(body).toBe("You said you'd call mom")
+    const range = `${clockTime(new Date(2026, 11, 23, 21, 5))} – ${clockTime(new Date(2026, 11, 23, 21, 20))}`
+    expect(body).toBe(`Still pending: Call mom (${range})`)
   })
 
   it('skips commitments with no due date', async () => {

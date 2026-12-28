@@ -124,6 +124,14 @@ describe('ChatScreen — guard plan', () => {
     expect(handedOver(FocusGuard)).toEqual([[], ['a']])
   })
 
+  it('guards the new time a one-tap When? gives a block', async () => {
+    const block = focusBlock('a', { due_at: null })
+    const server = fakeServer(api)
+    const screen = await chat({ intent: 'add_commitment', commitment: block }, () => server.add(block))
+    await press(screen, 'Tomorrow')
+    expect(handedOver(FocusGuard)).toEqual([[], ['a']])
+  })
+
   it('follows the part of an Undo that went through before it failed', async () => {
     const blocks = [focusBlock('a'), focusBlock('b')]
     const server = fakeServer(api)

@@ -319,11 +319,16 @@ class DayPlanService:
         return blocks
 
     def unscheduled(self, user_id: UUID) -> list[CommitmentResponse]:
-        """Open one-off commitments with no time yet: the ones a plan may schedule."""
+        """
+        Open one-off commitments with no time yet: the ones a plan may schedule.
+
+        A day task (a follow-up, ADR-0047) is left out: giving it a time would
+        turn on a reminder the user didn't ask for.
+        """
         return [
             c
             for c in self._commitments.list(user_id, status=CommitmentStatus.OPEN)
-            if c.due_at is None and c.recurrence == Recurrence.NONE
+            if c.due_at is None and c.due_on is None and c.recurrence == Recurrence.NONE
         ]
 
     # ------------------------------------------------------------------

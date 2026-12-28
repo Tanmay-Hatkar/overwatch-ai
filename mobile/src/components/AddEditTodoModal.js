@@ -8,6 +8,7 @@ import { font, makeStyles, radius, spacing, type, useTheme, weight } from '../th
 import { DURATION_PRESETS, formatDuration, parseDurationInput } from '../lib/duration'
 import { presetTime, WHEN_PRESETS } from '../lib/when'
 import { clockTime } from '../lib/today'
+import { dayStart, localDay } from '../lib/dayTasks'
 import { guardForKind, kindMeta, KINDS } from '../lib/kinds'
 
 // The date/time picker and the focus guard are native-only; the web preview
@@ -24,9 +25,14 @@ const IS_WEB = Platform.OS === 'web'
  * shape (text, due_at, duration_minutes, focus, kind) from
  * backend/app/models/commitment.py.
  *
+ * A follow-up (ADR-0047) is for a day: with no time picked, the date button
+ * stays and the time button reads "Any time", and it saves as `due_on`.
+ * Tomorrow then means the day; the other quick picks and the time button
+ * give it a time, and with it a reminder.
+ *
  * Kind (ADR-0041): a "What is it?" chip row — Todo, Meeting, Event,
  * Reminder, Focus, Routine. Picking Focus turns the guard on; Meeting,
- * Event and Reminder turn it off (the server applies the same rule).
+ * Event, Reminder and Follow-up turn it off (the server applies the same rule).
  *
  * Timed blocks (ADR-0027): once a due time is set, the item can get a
  * length (minutes field + quick-pick chips) and a "Guard this block" toggle
@@ -69,7 +75,7 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
     if (initial) {
       setText(initial.text)
       setHasDueDate(!!initial.due_at)
-      setDueAt(initial.due_at ? new Date(initial.due_at) : new Date())
+      setDueAt(initial.due_at ? new Date(initial.due_at) : (dayStart(initial.due_on) ?? new Date()))
       setDurationText(initial.duration_minutes ? String(initial.duration_minutes) : '')
       setFocus(!!initial.focus)
       setPreset(null)
@@ -85,10 +91,15 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
     }
   }, [visible, initial])
 
+  // With no time picked, this one belongs to a day (ADR-0047).
+  const isDayTask = kind === 'follow_up' || !!initial?.due_on
+
   function pickKind(value) {
     setKind(value)
     const guard = guardForKind(value)
     if (guard !== null) setFocus(guard)
+    // "Tomorrow" is a day for a follow-up and 9 AM for anything else.
+    if (preset === 'tomorrow') setHasDueDate(value !== 'follow_up')
   }
 
   function pickWhen(key) {
@@ -97,7 +108,7 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
       setPreset(null)
       return
     }
-    setHasDueDate(true)
+    setHasDueDate(!(isDayTask && key === 'tomorrow'))
     setDueAt(presetTime(key, new Date()))
     setPreset(key)
   }
@@ -111,6 +122,7 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
       duration_minutes: hasDueDate ? parseDurationInput(durationText) : null,
       focus: hasDueDate && focus,
       kind,
+      ...(isDayTask && !hasDueDate ? { due_on: localDay(dueAt) } : {}),
     })
   }
 
@@ -126,6 +138,7 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
       next.setFullYear(selected.getFullYear(), selected.getMonth(), selected.getDate())
     } else {
       next.setHours(selected.getHours(), selected.getMinutes())
+      setHasDueDate(true)
     }
     setDueAt(next)
     setPreset(null)
@@ -165,13 +178,13 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
           <Chip
             key={key}
             label={label}
-            active={key === 'anytime' ? !hasDueDate : hasDueDate && preset === key}
+            active={key === 'anytime' ? !hasDueDate && !preset : preset === key}
             onPress={() => pickWhen(key)}
           />
         ))}
       </View>
 
-      {hasDueDate && (
+      {(hasDueDate || isDayTask) && (
         <View style={styles.dueButtons}>
           <Pressable
             style={({ pressed }) => [styles.dueBtn, pressed && styles.dueBtnPressed]}
@@ -193,11 +206,11 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
             accessibilityLabel="Pick the time"
           >
             <Ionicons name="time-outline" size={16} color={color.textSecondary} />
-            <Text style={styles.dueBtnText}>{clockTime(dueAt)}</Text>
+            <Text style={styles.dueBtnText}>{hasDueDate ? clockTime(dueAt) : 'Any time'}</Text>
           </Pressable>
         </View>
       )}
-      {hasDueDate && IS_WEB && <Text style={styles.note}>Picking an exact date and time is in the Android app.</Text>}
+      {(hasDueDate || isDayTask) && IS_WEB && <Text style={styles.note}>Picking an exact date and time is in the Android app.</Text>}
 
       {hasDueDate && (
         <>

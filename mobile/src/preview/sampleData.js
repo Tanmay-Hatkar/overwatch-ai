@@ -9,6 +9,8 @@
  * exactly as they would against the real API.
  */
 
+import { localDay } from '../lib/dayTasks'
+
 const MINUTE_MS = 60 * 1000
 const HOUR_MS = 60 * MINUTE_MS
 const DAY_MS = 24 * HOUR_MS
@@ -89,6 +91,7 @@ export function sampleCommitments(now = new Date()) {
     commitment(7, { text: 'Send invoice to the design client', due_at: at(-DAY_MS - 2 * HOUR_MS) }, now),
     commitment(8, { text: 'Dentist appointment', due_at: at(2 * DAY_MS + HOUR_MS), duration_minutes: 45, reminder_lead_minutes: 60 }, now),
     commitment(9, { text: 'Weekly review', due_at: at(3 * DAY_MS), recurrence: 'weekly' }, now),
+    commitment(11, { text: 'Follow up with Acme', kind: 'follow_up', due_on: localDay(now), recurrence: 'every_n_days', repeat_every_days: 4, times_done: 1 }, now),
     commitment(10, { text: 'Book flights for the wedding', status: 'done' }, now),
   ]
 }

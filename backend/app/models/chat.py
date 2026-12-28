@@ -101,6 +101,14 @@ class ChatResponse(BaseModel):
             "If intent='modify_commitment', the updated commitment record."
         ),
     )
+    follow_ups: list[CommitmentResponse] = Field(
+        default_factory=list,
+        description=(
+            "Follow-ups this turn added or finished that have something to "
+            "ask (follow_up_questions, ADR-0047). The first question is also "
+            "the end of `reply`; the client shows its answers as buttons."
+        ),
+    )
     closed: list[CommitmentResponse] | None = Field(
         default=None,
         description=(
@@ -169,6 +177,11 @@ class CommitmentDraft(BaseModel):
     text: str
     due_at: str | None = None  # ISO 8601 datetime or null
     recurrence: str | None = None  # 'daily' | 'weekly' | 'none' / null
+    # Day tasks (ADR-0047): a 'YYYY-MM-DD' day with no time, and N for "every N
+    # days". Raw LLM values (Any), read leniently by day_task_fields. For
+    # modify_commitment, None means "leave unchanged".
+    due_on: Any = None
+    repeat_every_days: Any = None
     # Minutes before due_at to nudge: 0 = exact (alarm), >0 = heads-up.
     reminder_lead_minutes: int = 0
     # Natural-recall check-in line (ADR-0021), generated in the same call.
@@ -193,6 +206,11 @@ class _ChatIntentResult(BaseModel):
     text: str | None = None
     due_at: str | None = None  # ISO 8601 datetime or null
     recurrence: str | None = None  # 'daily' | 'weekly' | 'none' / null
+    # Day tasks (ADR-0047): a 'YYYY-MM-DD' day with no time, and N for "every N
+    # days". Raw LLM values (Any), read leniently by day_task_fields. For
+    # modify_commitment, None means "leave unchanged".
+    due_on: Any = None
+    repeat_every_days: Any = None
     # Minutes before due_at to nudge: 0 = exact (alarm), >0 = heads-up.
     reminder_lead_minutes: int | None = 0
     # Natural-recall check-in line (ADR-0021). For add_commitment, always

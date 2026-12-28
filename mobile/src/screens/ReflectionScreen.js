@@ -6,6 +6,7 @@ import { getEveningReflection, listCommitments, updateCommitment } from '../api'
 import DailyNote, { statsFor } from '../components/DailyNote'
 import ConfirmModal from '../components/ConfirmModal'
 import { planToday } from '../lib/today'
+import { localDay } from '../lib/dayTasks'
 import { tomorrowFor } from '../lib/when'
 import { contentMaxWidth, font, makeStyles, radius, spacing, type, useTheme, weight } from '../theme'
 
@@ -22,7 +23,7 @@ export const OPEN_ITEMS_LIMIT = 5
  *
  * Under the note, "Still open" lists what's open from today and earlier
  * days (Stitch "journal" design), each with two calm choices: Move to
- * tomorrow (same clock time, or 9 AM if it had none) or Let it go, which
+ * tomorrow (same clock time, or 9 AM if it had none; a day task gets no time) or Let it go, which
  * marks it abandoned after a confirm — a choice, never a failure
  * (PRD §5 principle 3). Recurring items are listed without those two
  * choices: they roll forward on their own.
@@ -85,7 +86,9 @@ export default function ReflectionScreen({ navigation }) {
   }
 
   function moveToTomorrow(commitment) {
-    change(commitment, { due_at: tomorrowFor(commitment, new Date()).toISOString() })
+    const tomorrow = tomorrowFor(commitment, new Date())
+    // A follow-up moves to the day, not to 9 AM, so it still won't buzz (ADR-0047).
+    change(commitment, commitment.due_on ? { due_on: localDay(tomorrow) } : { due_at: tomorrow.toISOString() })
   }
 
   function confirmLetGo() {

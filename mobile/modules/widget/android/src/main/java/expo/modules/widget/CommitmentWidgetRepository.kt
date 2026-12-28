@@ -6,6 +6,7 @@ import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeParseException
@@ -76,11 +77,22 @@ class CommitmentWidgetRepository(private val context: Context) {
             val id = obj.optString("id", "")
             val text = obj.optString("text", "")
             if (id.isEmpty() || text.isEmpty()) continue
+            if (isForLaterDay(obj.optString("due_on", ""))) continue
             val dueAtRaw = if (obj.isNull("due_at")) "" else obj.optString("due_at", "")
             val dueAtMillis = if (dueAtRaw.isNotEmpty()) parseBackendTimestamp(dueAtRaw) else null
             items.add(WidgetCommitment(id = id, text = text, dueAtEpochMillis = dueAtMillis))
         }
         return items
+    }
+
+    /**
+     * True for a day task (a follow-up, ADR-0047) whose day hasn't come: it has
+     * no time to show, so it would read as something to do now.
+     */
+    private fun isForLaterDay(dueOn: String): Boolean = try {
+        LocalDate.parse(dueOn).isAfter(LocalDate.now())
+    } catch (e: DateTimeParseException) {
+        false // no day ("" or "null")
     }
 
     /**

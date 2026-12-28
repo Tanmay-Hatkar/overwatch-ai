@@ -3,6 +3,7 @@
  */
 import { describe, it, expect, jest } from '@jest/globals'
 import { fireEvent, render } from '@testing-library/react-native'
+import { localDay } from '../lib/dayTasks'
 import AddEditTodoModal from './AddEditTodoModal'
 
 const MEETING = {
@@ -51,5 +52,29 @@ describe('AddEditTodoModal (kind)', () => {
     expect(screen.getByLabelText('Guard this block').props.value).toBe(true)
     await fireEvent.press(screen.getByLabelText('Kind: Meeting'))
     expect(screen.getByLabelText('Guard this block').props.value).toBe(false)
+  })
+
+  it('keeps a follow-up on its day with no time, and moves it by day (ADR-0047)', async () => {
+    const onSave = jest.fn()
+    const followUp = { id: 'f1', text: 'Follow up with Acme', kind: 'follow_up', due_at: null, due_on: '2027-01-01' }
+    const screen = await renderModal({ initial: followUp, onSave })
+
+    expect(screen.getByText('Any time')).toBeTruthy()
+    await fireEvent.press(screen.getByText('Save'))
+    expect(onSave).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: 'follow_up', due_at: null, due_on: '2027-01-01' }),
+    )
+
+    await fireEvent.press(screen.getByText('Tomorrow'))
+    await fireEvent.press(screen.getByText('Save'))
+    const tomorrow = new Date()
+    tomorrow.setDate(tomorrow.getDate() + 1)
+    expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ due_at: null, due_on: localDay(tomorrow) }))
+
+    await fireEvent.press(screen.getByText('In 1 hr'))
+    await fireEvent.press(screen.getByText('Save'))
+    const timed = onSave.mock.calls.at(-1)[0]
+    expect(timed.due_at).toEqual(expect.any(String))
+    expect(timed.due_on).toBeUndefined()
   })
 })

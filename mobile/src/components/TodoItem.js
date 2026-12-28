@@ -3,10 +3,11 @@ import { Ionicons } from '@react-native-vector-icons/ionicons'
 import { font, makeStyles, radius, spacing, type, useTheme, weight } from '../theme'
 import { formatDuration } from '../lib/duration'
 import { kindMeta } from '../lib/kinds'
+import { dayStart, localDay, repeatLabel } from '../lib/dayTasks'
 
 /**
  * Single commitment row: checkbox, text, and a quiet meta line (time and
- * length as text; guard, reminder lead and repeat as labelled icons, so no
+ * length as text, and the gap of an every-N-days one; guard, reminder lead and repeat as labelled icons, so no
  * word repeats on every row — ADR-0033). Tap the row to edit; delete lives
  * in the edit sheet rather than as an always-visible × on every row, so a
  * stray tap can't open a destructive dialog.
@@ -33,12 +34,12 @@ export default function TodoItem({ commitment, onToggle, onPress, phase = null, 
   const isDone = commitment.status === 'done'
   const onTimeline = phase !== null
   const isNow = onTimeline && phase === 'now' && !isDone
-  const dueInfo = formatDueAt(commitment.due_at, isDone)
+  const dueInfo = commitment.due_on ? formatDueOn(commitment.due_on, isDone) : formatDueAt(commitment.due_at, isDone)
   const isEarlier = !isDone && (onTimeline ? phase === 'past' : !!dueInfo?.earlier)
   const dueLabel = onTimeline ? (isEarlier ? 'from earlier' : null) : dueInfo?.label
   const hasLength = !onTimeline && commitment.duration_minutes > 0 && !!commitment.due_at
   const isGuarded = !!commitment.focus && !!commitment.due_at
-  const hasRecurrence = !!commitment.recurrence && commitment.recurrence !== 'none'
+  const repeats = repeatLabel(commitment)
   const hasLead = commitment.reminder_lead_minutes > 0
   const hasIcons = true // the kind tag is always shown
   const hasMeta = !!dueLabel || hasLength || (!timeChip && hasIcons)
@@ -62,9 +63,8 @@ export default function TodoItem({ commitment, onToggle, onPress, phase = null, 
           accessibilityLabel={`Reminder ${formatLead(commitment.reminder_lead_minutes)}`}
         />
       )}
-      {hasRecurrence && (
-        <Ionicons name="repeat" size={14} color={iconColor} accessibilityLabel={`Repeats ${commitment.recurrence}`} />
-      )}
+      {!!repeats && <Ionicons name="repeat" size={14} color={iconColor} accessibilityLabel={`Repeats ${repeats}`} />}
+      {!!commitment.repeat_every_days && <Text style={[styles.kindText, isNow && { color: iconColor }]}>{repeats}</Text>}
     </>
   )
 
@@ -132,6 +132,15 @@ function formatDueAt(dueAt, isDone) {
   if (earlier) return { label: sameDay ? `from earlier · ${time}` : `from ${shortDay(due)}`, earlier }
   if (sameDay) return { label: `today · ${time}`, earlier }
   return { label: `${shortDay(due)} · ${time}`, earlier }
+}
+
+/** A day task's label (ADR-0047): its day, or nothing on the day itself. */
+function formatDueOn(dueOn, isDone) {
+  const today = localDay(new Date())
+  if (dueOn === today) return null
+  const earlier = !isDone && dueOn < today
+  const day = shortDay(dayStart(dueOn))
+  return { label: earlier ? `from ${day}` : day, earlier }
 }
 
 function shortDay(date) {

@@ -51,11 +51,12 @@ def _occurrence_days(commitment: CommitmentResponse, day: date, tz: ZoneInfo) ->
     yesterday or today can reach into today. A one-off has one start date.
     A recurring block repeats from its due date on (daily, or on the same
     weekday). It keeps repeating while it stays open, because recurring
-    items only roll forward when completed (ADR-0015).
+    items only roll forward when completed (ADR-0015). Every N days counts
+    from when it was done (ADR-0047), so only its set date is known.
     """
     assert commitment.due_at is not None
     first = _aware(commitment.due_at).astimezone(tz).date()
-    if commitment.recurrence is Recurrence.NONE:
+    if commitment.recurrence in (Recurrence.NONE, Recurrence.EVERY_N_DAYS):
         return [first]
     candidates = [day - timedelta(days=1), day]
     if commitment.recurrence is Recurrence.WEEKLY:

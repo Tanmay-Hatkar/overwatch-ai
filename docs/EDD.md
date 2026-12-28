@@ -132,7 +132,8 @@ A commitment with a `due_at` can also be a **timed block**:
 
 ### Commitment kinds (ADR-0041)
 
-- `kind` — `todo | meeting | event | reminder | focus | routine`, `NOT NULL`
+- `kind` — `todo | meeting | event | reminder | focus | routine | follow_up`
+  (the last added by migration 020, ADR-0047), `NOT NULL`
   default `todo` (migration 018 back-filled: focus → focus, a length →
   event, else todo). `services/commitment_kinds.py` holds the rules that
   `CommitmentService` applies on create and on a kind change: a timed
@@ -151,6 +152,34 @@ needs a start, also clears `duration_minutes` and sets `focus` false. The chat
 and parser prompts emit `duration_minutes` and `focus` as structured JSON
 fields, and `services/timed_block_fields.py` validates them without failing
 the capture.
+
+### Day tasks and follow-ups (ADR-0047)
+
+A task can belong to a day without having a time, and can repeat every N days:
+
+- `due_on` — a local calendar day (`DATE`), for a task with no clock time. A
+  commitment has `due_at` or `due_on`, never both (a CHECK; setting one clears
+  the other). **Nothing buzzes for a `due_on` task**: everything that schedules
+  works from `due_at`, and the stale-plan check-in (server and phone) skips it.
+- `recurrence = 'every_n_days'` with `repeat_every_days` (2..60). Finishing one
+  moves the same row to N days after the user's local day it was done, at the
+  same local time if it has one. Daily and weekly items keep their rhythm.
+- `times_done` — how often a repeating item has been finished.
+
+A `follow_up` with no time always gets a day: one interval from today if it
+repeats, else today. "Today" comes from the client's timezone
+(`?timezone=` on `POST`/`PATCH /commitments`, the body's `timezone` in chat).
+
+`services/follow_up_rules.py` holds the pure rules, including the two
+questions: the counted day is a Sunday, and the `FOLLOW_UP_ASK_AFTER`-th
+(3rd) one was finished. They come back once, as `follow_up_questions` on the
+commitment in the response that added or finished it (and as `follow_ups` on
+`POST /chat`, whose reply ends with the first one). Each answer carries the
+PATCH body it stands for; `components/FollowUpQuestion.js` sends it if the
+user picks it. They aren't stored: unanswered, nothing changes.
+
+"Acme replied" ends the series through `close_commitment` (`abandoned`), with
+the usual Undo. The day planner never schedules a day task.
 
 ### Goal (weekly rate goal, ADR-0026)
 

@@ -240,6 +240,13 @@ class Settings(BaseSettings):
     )
 
     # =========================================================================
+    # Follow-ups (ADR-0047)
+    # =========================================================================
+    follow_up_ask_after: int = Field(
+        default=3, description="Finished follow-ups with no reply before asking whether to go on"
+    )
+
+    # =========================================================================
     # Private usage log (ADR-0036)
     # =========================================================================
     # The global on/off switch. Even when on, only the owner account

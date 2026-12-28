@@ -155,6 +155,9 @@ describe('api.js — briefings & reflections', () => {
   })
 })
 
+// Which local day a day task lands on depends on it (ADR-0047).
+const TZ = `?timezone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`
+
 describe('api.js — commitments (timed blocks, ADR-0027)', () => {
   beforeEach(() => jest.clearAllMocks())
 
@@ -167,7 +170,7 @@ describe('api.js — commitments (timed blocks, ADR-0027)', () => {
       focus: true,
     })
     const [url, options] = global.fetch.mock.calls[0]
-    expect(url).toBe('https://api.test/commitments')
+    expect(url).toBe(`https://api.test/commitments${TZ}`)
     expect(options.method).toBe('POST')
     expect(JSON.parse(options.body)).toEqual({
       text: 'Interview prep',
@@ -189,7 +192,7 @@ describe('api.js — commitments (timed blocks, ADR-0027)', () => {
     mockFetchOnce({ id: 'c1' })
     await updateCommitment('c1', { duration_minutes: null, focus: false })
     const [url, options] = global.fetch.mock.calls[0]
-    expect(url).toBe('https://api.test/commitments/c1')
+    expect(url).toBe(`https://api.test/commitments/c1${TZ}`)
     expect(options.method).toBe('PATCH')
     expect(JSON.parse(options.body)).toEqual({ duration_minutes: null, focus: false })
   })
@@ -278,7 +281,7 @@ describe('api.js — usage log (ADR-0036)', () => {
     await expect(updateCommitment('c1', { status: 'done' })).rejects.toMatchObject({ status: 500 })
     expect(trackApiError).toHaveBeenCalledWith({
       method: 'PATCH',
-      path: '/commitments/c1',
+      path: `/commitments/c1${TZ}`,
       status: 500,
       latencyMs: expect.any(Number),
       network: false,

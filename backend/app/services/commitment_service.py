@@ -14,13 +14,15 @@ the builtin `list` within this class body) aren't evaluated eagerly.
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from app.models.commitment import (
     CommitmentCreate,
+    CommitmentKind,
     CommitmentResponse,
     CommitmentStatus,
     CommitmentUpdate,
@@ -28,15 +30,34 @@ from app.models.commitment import (
 )
 from app.repositories.commitment_repository import CommitmentRepository
 from app.services.commitment_kinds import kind_fields
+from app.services.follow_up_rules import first_day, interval_days, next_due, questions_after
+from app.services.timezone_utils import resolve_timezone, to_user_date
 
 logger = logging.getLogger(__name__)
+
+
+def _utc_now() -> datetime:
+    """The current moment, tz-aware in UTC."""
+    return datetime.now(UTC)
 
 
 class CommitmentService:
     """Business logic for Commitments (scoped by user_id)."""
 
-    def __init__(self, repo: CommitmentRepository) -> None:
+    def __init__(
+        self, repo: CommitmentRepository, *, clock: Callable[[], datetime] = _utc_now
+    ) -> None:
+        """
+        Args:
+            repo: Data access.
+            clock: The current moment (tz-aware); injectable for tests.
+        """
         self._repo = repo
+        self._clock = clock
+
+    def _today(self, user_tz: ZoneInfo) -> date:
+        """The user's local date right now."""
+        return self._clock().astimezone(user_tz).date()
 
     @contextmanager
     def atomic(self) -> Iterator[None]:
@@ -52,7 +73,9 @@ class CommitmentService:
         with self._repo.atomic():
             yield
 
-    def create(self, user_id: UUID, payload: CommitmentCreate) -> CommitmentResponse:
+    def create(
+        self, user_id: UUID, payload: CommitmentCreate, user_tz: ZoneInfo | None = None
+    ) -> CommitmentResponse:
         """
         Create a new commitment owned by user_id.
 
@@ -60,23 +83,59 @@ class CommitmentService:
         meeting/event/reminder is not, and a timed meeting, event or focus
         block with no length gets its kind's default length. No kind means
         one is inferred.
+
+        A follow-up, or anything repeating every N days, that was given no
+        time is a day task (ADR-0047): it gets a day, and no reminder.
+
+        Args:
+            user_id: The owner.
+            payload: What to create.
+            user_tz: The user's timezone, for "today" (UTC if unknown).
+
+        Returns:
+            The commitment, with any follow-up questions worth asking now.
         """
+        tz = user_tz or resolve_timezone(None)
         logger.info("Creating commitment for user %s: %r", user_id, payload.text[:50])
         kind, duration, focus = kind_fields(
             payload.kind, payload.due_at is not None, payload.duration_minutes, payload.focus
         )
-        return self._repo.create(
+        recurrence, every = self._repeat(payload.recurrence, payload.repeat_every_days)
+        due_on = payload.due_on if payload.due_at is None else None
+        if payload.due_at is None and due_on is None and self._is_day_task(kind, every):
+            due_on = first_day(kind, interval_days(recurrence, every), self._today(tz))
+        created = self._repo.create(
             user_id=user_id,
             text=payload.text,
             due_at=payload.due_at,
-            recurrence=payload.recurrence.value,
-            reminder_lead_minutes=payload.reminder_lead_minutes,
-            reminder_phrase=payload.reminder_phrase,
+            due_on=due_on,
+            recurrence=recurrence.value,
+            repeat_every_days=every,
+            reminder_lead_minutes=0 if due_on else payload.reminder_lead_minutes,
+            reminder_phrase=None if due_on else payload.reminder_phrase,
             group_name=payload.group_name,
             duration_minutes=duration,
             focus=focus,
             kind=kind.value,
         )
+        return self._with_questions(created, tz)
+
+    @staticmethod
+    def _is_day_task(kind: CommitmentKind | None, repeat_every_days: int | None) -> bool:
+        """Whether an item with no time belongs to a day rather than to 'anytime'."""
+        return kind is CommitmentKind.FOLLOW_UP or repeat_every_days is not None
+
+    @staticmethod
+    def _repeat(recurrence: Recurrence, every: int | None) -> tuple[Recurrence, int | None]:
+        """(recurrence, N) made consistent: N means every N days, and without N it is a one-off."""
+        if every is not None:
+            return Recurrence.EVERY_N_DAYS, every
+        return (Recurrence.NONE if recurrence is Recurrence.EVERY_N_DAYS else recurrence), None
+
+    def _with_questions(self, commitment: CommitmentResponse, tz: ZoneInfo) -> CommitmentResponse:
+        """The commitment, carrying what is worth asking about it right now."""
+        questions = questions_after(commitment, self._today(tz), tz)
+        return commitment.model_copy(update={"follow_up_questions": questions})
 
     def get(self, user_id: UUID, commitment_id: UUID) -> CommitmentResponse | None:
         """Fetch a commitment by id, scoped to its owner."""
@@ -93,12 +152,24 @@ class CommitmentService:
         user_id: UUID,
         commitment_id: UUID,
         payload: CommitmentUpdate,
+        user_tz: ZoneInfo | None = None,
     ) -> CommitmentResponse | None:
         """
         Apply a partial update, scoped to the owner. Only non-None fields in
         the payload change — so the edit UI can reschedule (new due_at), rename
         (new text), or mark done (new status).
+
+        Args:
+            user_id: The owner.
+            commitment_id: The commitment to change.
+            payload: The fields to change.
+            user_tz: The user's timezone, for the day it was done on (UTC if
+                unknown).
+
+        Returns:
+            The updated commitment, or None if this user has no such one.
         """
+        tz = user_tz or resolve_timezone(None)
         logger.info("Updating commitment %s (user %s)", commitment_id, user_id)
 
         # Completing a RECURRING commitment doesn't close it — it rolls forward
@@ -111,34 +182,31 @@ class CommitmentService:
         if payload.status == CommitmentStatus.DONE:
             existing = self._repo.get(user_id, commitment_id)
             if existing is not None and existing.recurrence != Recurrence.NONE:
-                next_due = (
-                    self._next_occurrence(existing.due_at, existing.recurrence)
-                    if existing.due_at is not None
-                    else None
-                )
-                logger.info("Recurring commitment %s rolled forward to %s", commitment_id, next_due)
-                rolled = self._repo.update(
-                    user_id,
-                    commitment_id,
-                    due_at=next_due,
-                    status=CommitmentStatus.OPEN,
-                )
-                # A rolled-forward occurrence is a new instance, not the same
-                # dormant plan — clear any stale-check state so the new
-                # occurrence starts fresh (ADR-0017).
-                self._repo.clear_stale_check(user_id, commitment_id)
-                return rolled
+                return self._roll_forward(user_id, existing, tz)
 
-        clears_due = self._clears_field(payload, "due_at")
-        if payload.kind is not None and not clears_due:
+        clears_due = self._clears_field(payload, "due_at") and payload.due_on is None
+        if payload.due_at is None and payload.due_on is not None:
+            payload = self._as_day_task(payload)
+        elif self._may_need_day(payload):
+            payload = self._with_day(user_id, commitment_id, payload, tz)
+            clears_due = clears_due and payload.due_on is None
+        if payload.kind is not None and not clears_due and payload.due_on is None:
             payload = self._with_kind_fields(user_id, commitment_id, payload)
+        recurrence, every = payload.recurrence, payload.repeat_every_days
+        if every is not None:
+            recurrence = Recurrence.EVERY_N_DAYS
+        elif recurrence is Recurrence.EVERY_N_DAYS:
+            recurrence = None  # no N given: leave how it repeats alone
         updated = self._repo.update(
             user_id,
             commitment_id,
             text=payload.text,
             due_at=payload.due_at,
+            due_on=payload.due_on,
             status=payload.status,
-            recurrence=payload.recurrence.value if payload.recurrence is not None else None,
+            recurrence=recurrence.value if recurrence is not None else None,
+            repeat_every_days=every,
+            times_done=payload.times_done,
             reminder_lead_minutes=payload.reminder_lead_minutes,
             reminder_phrase=payload.reminder_phrase,
             group_name=payload.group_name,
@@ -151,6 +219,72 @@ class CommitmentService:
         if updated is not None and (clears_due or self._clears_field(payload, "duration_minutes")):
             updated = self._repo.set_duration_minutes(user_id, commitment_id, None)
         return updated
+
+    def _roll_forward(
+        self, user_id: UUID, existing: CommitmentResponse, tz: ZoneInfo
+    ) -> CommitmentResponse | None:
+        """
+        Finish one occurrence of a repeating commitment: the same row moves to
+        its next time or day and stays open, so there is never a second copy.
+        """
+        due_at, due_on = None, None
+        if existing.recurrence is Recurrence.EVERY_N_DAYS or existing.due_on is not None:
+            due_at, due_on = next_due(existing, self._today(tz), tz)
+        elif existing.due_at is not None:
+            due_at = self._next_occurrence(existing.due_at, existing.recurrence)
+        logger.info("Recurring commitment %s rolled forward to %s", existing.id, due_at or due_on)
+        rolled = self._repo.update(
+            user_id,
+            existing.id,
+            due_at=due_at,
+            due_on=due_on,
+            status=CommitmentStatus.OPEN,
+            times_done=existing.times_done + 1,
+        )
+        # A rolled-forward occurrence is a new instance, not the same
+        # dormant plan — clear any stale-check state so the new
+        # occurrence starts fresh (ADR-0017).
+        self._repo.clear_stale_check(user_id, existing.id)
+        return self._with_questions(rolled, tz) if rolled is not None else None
+
+    @staticmethod
+    def _as_day_task(payload: CommitmentUpdate) -> CommitmentUpdate:
+        """The update with what needs a time (length, guard, lead) cleared, as it now has a day."""
+        return payload.model_copy(
+            update={"duration_minutes": None, "focus": False, "reminder_lead_minutes": 0}
+        )
+
+    @staticmethod
+    def _may_need_day(payload: CommitmentUpdate) -> bool:
+        """Whether this update could leave a follow-up or every-N-days item with no day."""
+        return payload.due_at is None and (
+            "due_at" in payload.model_fields_set
+            or payload.repeat_every_days is not None
+            or payload.kind is CommitmentKind.FOLLOW_UP
+        )
+
+    def _with_day(
+        self, user_id: UUID, commitment_id: UUID, payload: CommitmentUpdate, tz: ZoneInfo
+    ) -> CommitmentUpdate:
+        """
+        The update, with a day added when a follow-up or every-N-days item
+        would otherwise have neither a time nor a day (ADR-0047): the day its
+        cleared time was on, else the day a new one would start.
+        """
+        existing = self._repo.get(user_id, commitment_id)
+        if existing is None or existing.due_on is not None:
+            return payload
+        if existing.due_at is not None and "due_at" not in payload.model_fields_set:
+            return payload
+        kind = payload.kind or existing.kind
+        every = payload.repeat_every_days or existing.repeat_every_days
+        if not self._is_day_task(kind, every):
+            return payload
+        if existing.due_at is not None:
+            day = to_user_date(existing.due_at, tz)
+        else:
+            day = first_day(kind, every, self._today(tz))
+        return self._as_day_task(payload.model_copy(update={"due_on": day}))
 
     def _with_kind_fields(
         self, user_id: UUID, commitment_id: UUID, payload: CommitmentUpdate

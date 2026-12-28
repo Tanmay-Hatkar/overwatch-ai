@@ -39,6 +39,7 @@ describe('ReflectionScreen — still open', () => {
       { id: 'a', text: 'Send invoice', status: 'open', due_at: at(16, 30, -1) },
       { id: 'b', text: 'Call mom', status: 'open', due_at: at(18) },
       { id: 'c', text: 'Run', status: 'done', due_at: at(7) },
+      { id: 'e', text: 'Follow up with Acme', status: 'open', kind: 'follow_up', due_at: null, due_on: '2026-10-09' },
       { id: 'd', text: 'Stretch', status: 'open', due_at: at(8), recurrence: 'daily' },
     ])
     const screen = await render(
@@ -59,6 +60,12 @@ describe('ReflectionScreen — still open', () => {
     })
     expect(updateCommitment).toHaveBeenCalledWith('a', { due_at: new Date(2026, 9, 10, 16, 30).toISOString() })
     expect(screen.queryByLabelText('Move Send invoice to tomorrow')).toBeNull()
+
+    // A follow-up moves to the day only, so it gets no time and no reminder (ADR-0047).
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText('Move Follow up with Acme to tomorrow'))
+    })
+    expect(updateCommitment).toHaveBeenCalledWith('e', { due_on: '2026-10-10' })
 
     await act(async () => {
       fireEvent.press(screen.getByLabelText('Let Call mom go'))

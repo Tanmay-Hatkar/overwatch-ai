@@ -28,6 +28,7 @@ from app.services.commitment_parser_service import (
     CommitmentParserService,
 )
 from app.services.commitment_service import CommitmentService
+from app.services.timezone_utils import resolve_timezone
 
 router = APIRouter(prefix="/commitments", tags=["commitments"])
 
@@ -40,11 +41,16 @@ def _build_service(conn: Connection = Depends(get_db)) -> CommitmentService:
 @router.post("", response_model=CommitmentResponse, status_code=status.HTTP_201_CREATED)
 def create_commitment(
     payload: CommitmentCreate,
+    timezone: str | None = None,
     user: UserResponse = Depends(current_user),
     service: CommitmentService = Depends(_build_service),
 ) -> CommitmentResponse:
-    """Create a new commitment from structured input."""
-    return service.create(user.id, payload)
+    """
+    Create a new commitment from structured input.
+
+    `?timezone=` (IANA name) decides which local day a day task lands on.
+    """
+    return service.create(user.id, payload, resolve_timezone(timezone))
 
 
 @router.post("/parse", response_model=CommitmentResponse, status_code=status.HTTP_201_CREATED)
@@ -99,6 +105,7 @@ def get_commitment(
 def update_commitment(
     commitment_id: UUID,
     payload: CommitmentUpdate,
+    timezone: str | None = None,
     user: UserResponse = Depends(current_user),
     service: CommitmentService = Depends(_build_service),
 ) -> CommitmentResponse:
@@ -106,8 +113,10 @@ def update_commitment(
     Partially update a commitment (text, due_at, status, duration, focus...).
 
     An explicit `"duration_minutes": null` clears the block length (ADR-0027).
+    `?timezone=` (IANA name) decides the local day an every-N-days item was
+    finished on (ADR-0047).
     """
-    commitment = service.update(user.id, commitment_id, payload)
+    commitment = service.update(user.id, commitment_id, payload, resolve_timezone(timezone))
     if commitment is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

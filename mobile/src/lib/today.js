@@ -22,9 +22,14 @@
  * what the user committed to. All-day events have no place on a clock, so
  * they're listed at the top of the timeline instead.
  *
+ * A day task (`due_on`, e.g. a follow-up, ADR-0047) has a day but no time,
+ * so it is listed under "Anytime today" on its day and is never a block.
+ *
  * All day comparisons use the device's local clock, same as the rest of
  * the client.
  */
+
+import { dayStart, localDay } from './dayTasks'
 
 // How far ahead a block can start and still be "up next". Beyond this, the
 // card would be nagging about tomorrow at 9pm tonight.
@@ -103,13 +108,8 @@ function isOnDay(span, now, midnight) {
 
 const utcDate = (iso) => new Date(iso).toISOString().slice(0, 10)
 
-function localDate(now) {
-  const pad = (n) => String(n).padStart(2, '0')
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
-}
-
 function isAllDayOn(event, now) {
-  const day = localDate(now)
+  const day = localDay(now)
   return utcDate(event.start_at) <= day && day <= utcDate(event.end_at)
 }
 
@@ -121,7 +121,8 @@ function isAllDayOn(event, now) {
  *   mark what's in progress and what's slipped.
  * - `earlier`: open commitments from a previous day, oldest first —
  *   carried over, framed as "from earlier", never "overdue".
- * - `untimed`: open commitments with no time, in API order.
+ * - `untimed`: open commitments with no time, in API order; a day task only
+ *   on its day.
  * - `later`: open commitments on a future day, soonest first.
  * - `done`: done commitments not already shown on today's timeline.
  *
@@ -154,12 +155,13 @@ export function planToday(commitments, now = new Date(), events = []) {
     const span = blockSpan(c)
     if (span && isOnDay(span, now, midnight)) plan.timeline.push(toBlock(c, now))
     else if (c.status === 'done') plan.done.push(c)
-    else if (!span) plan.untimed.push(c)
-    else if (span.start < now) plan.earlier.push(c)
+    else if (!span && (!c.due_on || c.due_on === localDay(now))) plan.untimed.push(c)
+    else if ((span?.start ?? dayStart(c.due_on)) < now) plan.earlier.push(c)
     else plan.later.push(c)
   }
   plan.timeline.sort(byStart)
-  const byDue = (a, b) => new Date(a.due_at) - new Date(b.due_at)
+  const dueTime = (c) => (c.due_at ? new Date(c.due_at) : dayStart(c.due_on))
+  const byDue = (a, b) => dueTime(a) - dueTime(b)
   plan.earlier.sort(byDue)
   plan.later.sort(byDue)
   return plan

@@ -41,7 +41,7 @@ from app.models.reflection import ReflectionResponse
 from app.prompts.evening_reflection import SYSTEM_PROMPT, USER_TEMPLATE
 from app.repositories.reflection_repository import ReflectionRepository
 from app.services.commitment_service import CommitmentService
-from app.services.timezone_utils import resolve_timezone, to_user_date
+from app.services.timezone_utils import commitment_day, resolve_timezone, to_user_date
 
 logger = logging.getLogger(__name__)
 
@@ -196,7 +196,7 @@ class ReflectionService:
             elif c.status == CommitmentStatus.OPEN:
                 if self._is_recurring_rollforward_today(c, today, touched_today, user_tz):
                     done_today.append(c)
-                else:
+                elif c.due_on is None or c.due_on <= today:  # a later day's task isn't open today
                     still_open.append(c)
 
         return done_today, still_open, abandoned_today
@@ -208,13 +208,18 @@ class ReflectionService:
         """
         Heuristic: a recurring commitment touched today whose due_at now
         points past today has already rolled forward (ADR-0015) — treat it
-        as completed today rather than as an untouched open item.
+        as completed today rather than as an untouched open item. A day task
+        or an every-N-days one starts in the future (ADR-0047), so it must
+        also have been finished at least once.
         """
+        day = commitment_day(c.due_at, c.due_on, user_tz)
+        starts_later = c.due_on is not None or c.recurrence is Recurrence.EVERY_N_DAYS
         return (
             c.recurrence != Recurrence.NONE
             and touched_today
-            and c.due_at is not None
-            and to_user_date(c.due_at, user_tz) > today
+            and day is not None
+            and day > today
+            and (c.times_done > 0 or not starts_later)
         )
 
     @staticmethod

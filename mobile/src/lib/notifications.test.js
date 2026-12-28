@@ -42,6 +42,7 @@ import {
   logReminderDelivered,
   logReminderResponse,
 } from './notifications'
+import { localDay } from './dayTasks'
 import { track, trackOnce, trackPermission } from './usageLog'
 
 function commitment(overrides = {}) {
@@ -168,6 +169,14 @@ describe('syncCommitmentReminders', () => {
     )
     expect(call).toBeTruthy()
     expect(call[0].content.body).toBe('Still the plan — "Call mom"? Or has today changed?')
+  })
+
+  it('never notifies for a day task, before, on or after its day (ADR-0047)', async () => {
+    const days = ['2020-01-01', localDay(new Date()), '2099-01-01']
+    await syncCommitmentReminders(
+      days.map((due_on, i) => commitment({ id: `f${i}`, kind: 'follow_up', due_at: null, due_on, stale_check_sent_at: null })),
+    )
+    expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled()
   })
 
   it('does not schedule a stale-check for a commitment the server already asked about', async () => {

@@ -180,3 +180,28 @@ describe('commitmentDetail', () => {
     )
   })
 })
+
+describe('day tasks (ADR-0047)', () => {
+  const now = new Date(2026, 11, 28, 10, 0)
+  const followUp = {
+    id: 'f1',
+    text: 'Follow up with Acme',
+    kind: 'follow_up',
+    due_at: null,
+    due_on: '2027-01-01',
+    repeat_every_days: 4,
+    times_done: 2,
+  }
+
+  it('says the day and how often, with no clock time', () => {
+    const receipt = receiptFor({ intent: 'add_commitment', commitment: followUp }, now)
+    expect(receipt.title).toBe('Added a follow-up: Follow up with Acme')
+    expect(receipt.detail).toMatch(/Jan 1.* · every 4 days$/)
+    expect(receipt.detail).not.toMatch(/\d:\d/)
+  })
+
+  it('undoing a close puts back the day and the count', () => {
+    const receipt = receiptFor({ intent: 'close_commitment', close_action: 'abandoned', closed: [followUp] }, now)
+    expect(receipt.undo).toEqual({ reopen: [{ id: 'f1', due_at: null, due_on: '2027-01-01', times_done: 2 }] })
+  })
+})

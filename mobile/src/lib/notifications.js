@@ -208,7 +208,8 @@ export async function initNotificationActions() {
  * everything previously scheduled, then schedules one reminder per OPEN
  * commitment with a due time (fires at due_at - reminder_lead_minutes),
  * plus one stale-check notification per OPEN commitment the server hasn't
- * already asked about (stale_check_sent_at is null). Call whenever the
+ * already asked about (stale_check_sent_at is null). A day task (due_on, e.g.
+ * a follow-up, ADR-0047) gets neither. Call whenever the
  * commitments list loads or changes so the OS schedule always matches
  * reality.
  *
@@ -246,7 +247,7 @@ export async function syncCommitmentReminders(commitments) {
       }))
 
     const staleChecks = open
-      .filter((c) => !c.stale_check_sent_at)
+      .filter((c) => !c.stale_check_sent_at && !c.due_on)
       .map((c) => ({ c, fireAt: staleCheckFireAt(c) }))
       .filter(({ fireAt }) => fireAt > now)
       .map(({ c, fireAt }) => ({

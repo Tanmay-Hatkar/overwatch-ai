@@ -12,7 +12,8 @@
  * todos (which had none before, so clearing due_at puts them back), and for
  * a commitment chat marked done or dropped, reopening it at the time it had
  * (a recurring one marked done rolled forward, so its old time is put back
- * too). A chat delete is permanent, so it has no Undo. An update to a todo can't be
+ * too, or for a day task its old day and count, ADR-0047). A chat delete is
+ * permanent, so it has no Undo. An update to a todo can't be
  * reversed (the old values aren't returned), a new weekly goal may have
  * re-targeted an existing goal, and undoing a goal log removes the week's
  * latest log for that goal, which may not be the one chat wrote, so none of
@@ -20,6 +21,7 @@
  */
 import { clockTime, isSameDay } from './today'
 import { kindMeta, kindNoun } from './kinds'
+import { dayStart, localDay, repeatLabel } from './dayTasks'
 
 /**
  * The receipt for a chat result, or null when nothing changed.
@@ -32,7 +34,8 @@ import { kindMeta, kindNoun } from './kinds'
  *   { kind, icon, title, detail, undo, progress } or null, where `undo` is
  *   { id } of the todo to delete, { ids, unschedule } for a day plan (todos
  *   to delete, todos to clear the time of), { reopen } for closed todos
- *   ([{ id, due_at }] to set open again at that time), or null, and `progress` (for
+ *   ([{ id, due_at }], plus due_on and times_done for one that has a day or
+ *   repeats every N days, to set open again as it was), or null, and `progress` (for
  *   goals) is 0..1 with `done`/`target` for the ring.
  */
 export function receiptFor(result, now = new Date()) {
@@ -127,8 +130,13 @@ export function closeReceipt(closed, action, now = new Date()) {
     icon: label.icon,
     title: `${label.verb}: ${closed.map((c) => c.text).join(', ')}`,
     detail: closed.length === 1 ? commitmentDetail(closed[0], now) : null,
-    undo: action === 'deleted' ? null : { reopen: closed.map((c) => ({ id: c.id, due_at: c.due_at ?? null })) },
+    undo: action === 'deleted' ? null : { reopen: closed.map(reopenEntry) },
   }
+}
+
+function reopenEntry(c) {
+  const entry = { id: c.id, due_at: c.due_at ?? null }
+  return c.due_on || c.repeat_every_days ? { ...entry, due_on: c.due_on, times_done: c.times_done } : entry
 }
 
 /**
@@ -146,7 +154,7 @@ export function closeReceipt(closed, action, now = new Date()) {
  *
  * Returns:
  *   serverTurns, with matched assistant turns given the local id,
- *   receipt and plan.
+ *   receipt, follow-up questions and plan.
  */
 export function mergeReceipts(serverTurns, localTurns) {
   const merged = [...serverTurns]
@@ -161,6 +169,7 @@ export function mergeReceipts(serverTurns, localTurns) {
       ...merged[at],
       id: local.id,
       ...(local.receipt ? { receipt: local.receipt } : {}),
+      ...(local.followUps ? { followUps: local.followUps } : {}),
       ...(local.plan ? { plan: local.plan, planState: local.planState } : {}),
     }
     cursor = at
@@ -169,9 +178,21 @@ export function mergeReceipts(serverTurns, localTurns) {
 }
 
 /**
- * "7:00 – 8:30 PM · Guarded", "Wed 3:00 PM", or null for an untimed todo.
+ * "7:00 – 8:30 PM · Guarded", "Wed 3:00 PM", "Fri, Jan 1 · every 4 days" for
+ * a day task, or null for an untimed todo.
  */
 export function commitmentDetail(commitment, now = new Date()) {
+  const every = commitment.repeat_every_days ? repeatLabel(commitment) : null
+  const when = commitment.due_on ? dayDetail(commitment.due_on, now) : timeDetail(commitment, now)
+  return [when, every].filter(Boolean).join(' · ') || null
+}
+
+function dayDetail(dueOn, now) {
+  if (dueOn === localDay(now)) return 'Today'
+  return dayStart(dueOn).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })
+}
+
+function timeDetail(commitment, now) {
   if (!commitment.due_at) return null
   const start = new Date(commitment.due_at)
   const day = isSameDay(start, now) ? '' : `${start.toLocaleDateString([], { weekday: 'short' })} `

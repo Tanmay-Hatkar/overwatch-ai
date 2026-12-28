@@ -1,0 +1,283 @@
+"""
+test_chat_service_follow_ups.py — Follow-ups in chat (ADR-0047).
+
+The LLM is mocked at the chat_service import site, as in test_chat_service.py;
+the dates, the questions and the guards around the LLM's output are real.
+"""
+
+import json
+from datetime import UTC, date, datetime, timedelta
+from unittest.mock import patch
+from uuid import uuid4
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from app.database import Connection
+from app.models.chat import ChatRequest, ChatResponse
+from app.models.commitment import (
+    CommitmentCreate,
+    CommitmentKind,
+    CommitmentResponse,
+    CommitmentStatus,
+    CommitmentUpdate,
+    Recurrence,
+)
+from app.repositories.commitment_repository import CommitmentRepository
+from app.repositories.conversation_repository import ConversationRepository
+from app.services.briefing_service import BriefingService
+from app.services.chat_service import ChatService
+from app.services.commitment_service import CommitmentService
+from app.services.reflection_service import ReflectionService
+from tests import pg
+
+LLM = "app.services.chat_service.call_llm"
+UID = uuid4()
+TZ = ZoneInfo("America/Toronto")
+
+
+def _next_weekday(weekday: int) -> datetime:
+    """10am Toronto on the next such weekday at least 2 days off (due_at must be ahead of now)."""
+    day = datetime.now(TZ).date() + timedelta(days=2)
+    day += timedelta(days=(weekday - day.weekday()) % 7)
+    return datetime(day.year, day.month, day.day, 10, 0, tzinfo=TZ)
+
+
+MONDAY = _next_weekday(0)
+
+
+class Harness:
+    """ChatService over the test database, at a chosen local time."""
+
+    def __init__(self, conn: Connection) -> None:
+        self.now = MONDAY
+        self.service = CommitmentService(CommitmentRepository(conn), clock=lambda: self.now)
+        self.history = ConversationRepository(conn)
+        self.chat = ChatService(
+            self.service, None, self.history, clock=lambda: self.now.astimezone(UTC)
+        )
+        self.prompt = ""
+
+    @property
+    def today(self) -> date:
+        return self.now.date()
+
+    def say(self, message: str, **llm: object) -> ChatResponse:
+        raw = json.dumps({"reply": "Ok.", **llm})
+        with patch(LLM, return_value=raw) as call:
+            response = self.chat.handle(
+                UID, ChatRequest(message=message, timezone="America/Toronto")
+            )
+        self.prompt = call.call_args.kwargs["user_prompt"]
+        return response
+
+    def add(self, message: str, **llm: object) -> ChatResponse:
+        fields = {"text": "Follow up with Acme", "kind": "follow_up", **llm}
+        return self.say(message, intent="add_commitment", **fields)
+
+    def close(self, message: str, action: str, *targets: CommitmentResponse) -> ChatResponse:
+        ids = [str(c.id) for c in targets]
+        return self.say(
+            message, intent="close_commitment", target_commitment_ids=ids, close_action=action
+        )
+
+
+@pytest.fixture
+def h(db_connection: Connection) -> Harness:
+    pg.insert_user(db_connection, UID)
+    return Harness(db_connection)
+
+
+def test_follow_up_every_4_days(h: Harness) -> None:
+    result = h.add("Applied to Acme, follow up every 4 days", repeat_every_days=4)
+    c = result.commitment
+    assert c is not None
+    assert (c.text, c.kind) == ("Follow up with Acme", CommitmentKind.FOLLOW_UP)
+    assert (c.due_on, c.due_at) == (h.today + timedelta(days=4), None)
+    assert result.reply.startswith("Ok. First one: Friday, ")
+    assert result.follow_ups == []
+
+
+def test_the_sunday_question_ends_the_reply_and_is_kept_in_history(h: Harness) -> None:
+    h.now = MONDAY + timedelta(days=2)
+    result = h.add("follow up with Acme every 4 days", repeat_every_days=4)
+    assert result.reply.endswith("Move it to Monday?")
+    assert "First one" not in result.reply  # the question already names the day
+    assert [c.id for c in result.follow_ups] == [result.commitment.id]
+    assert h.history.recent(UID, limit=1)[0].content == result.reply
+    # Unanswered, nothing moves, and the next message isn't asked again.
+    later = h.say("hey", intent="general")
+    assert later.follow_ups == []
+    assert h.service.get(UID, result.commitment.id).due_on.weekday() == 6
+
+
+def test_typing_the_answer_moves_it_to_monday(h: Harness) -> None:
+    h.now = MONDAY + timedelta(days=2)
+    c = h.add("follow up with Acme every 4 days", repeat_every_days=4).commitment
+    monday = c.due_on + timedelta(days=1)
+    moved = h.say(
+        "yes, Monday",
+        intent="modify_commitment",
+        target_commitment_id=str(c.id),
+        due_on=monday.isoformat(),
+    )
+    assert (moved.commitment.due_on, moved.commitment.due_at) == (monday, None)
+
+
+def test_the_default_9am_is_not_a_time_the_user_gave(h: Harness) -> None:
+    friday = h.today + timedelta(days=4)
+    result = h.add("remind me to follow up with Acme on Friday", due_at=f"{friday}T09:00:00")
+    assert (result.commitment.due_on, result.commitment.due_at) == (friday, None)
+
+
+@pytest.mark.parametrize(
+    ("message", "hour"),
+    [("follow up with Acme Friday at 9", 9), ("follow up with Acme Friday 3pm", 15)],
+)
+def test_a_time_the_user_gave_is_kept(h: Harness, message: str, hour: int) -> None:
+    friday = h.today + timedelta(days=4)
+    c = h.add(message, due_at=f"{friday}T{hour:02d}:00:00").commitment
+    assert c.due_at == datetime(friday.year, friday.month, friday.day, hour, tzinfo=TZ)
+    assert c.due_on is None
+
+
+def test_every_9_days_is_not_9_oclock(h: Harness) -> None:
+    day = h.today + timedelta(days=9)
+    c = h.add(
+        "follow up with Acme every 9 days", due_at=f"{day}T09:00:00", repeat_every_days=9
+    ).commitment
+    assert (c.due_on, c.due_at) == (day, None)
+
+
+def test_follow_up_text_saved_as_a_reminder_is_still_a_follow_up(h: Harness) -> None:
+    c = h.add("remind me to follow up with Acme", kind="reminder").commitment
+    assert (c.kind, c.due_on) == (CommitmentKind.FOLLOW_UP, h.today)
+
+
+def test_a_follow_up_meeting_stays_a_meeting(h: Harness) -> None:
+    day = h.today + timedelta(days=1)
+    c = h.add(
+        "follow-up meeting with Sam tomorrow at 9",
+        text="Follow-up meeting with Sam",
+        kind="meeting",
+        due_at=f"{day}T09:00:00",
+    ).commitment
+    assert c.kind == CommitmentKind.MEETING
+    assert c.due_at is not None
+
+
+@pytest.mark.parametrize("bad", [0, 1, 61, "soon", True, None])
+def test_an_unusable_interval_is_added_once(h: Harness, bad: object) -> None:
+    c = h.add("follow up with Acme", repeat_every_days=bad).commitment
+    assert (c.recurrence, c.repeat_every_days) == (Recurrence.NONE, None)
+
+
+@pytest.mark.parametrize("bad", ["Friday", 7, ""])
+def test_a_malformed_day_falls_back_to_today(h: Harness, bad: object) -> None:
+    assert h.add("follow up with Acme", due_on=bad).commitment.due_on == h.today
+
+
+def test_followed_up_in_chat_names_the_next_day(h: Harness) -> None:
+    c = h.add("x", repeat_every_days=4).commitment
+    h.now = MONDAY + timedelta(days=5)  # Saturday, a day late
+    result = h.close("followed up with Acme", "done", c)
+    assert result.reply.startswith("Ok. Next one: Wednesday, ")
+    assert result.closed[0].due_on == c.due_on  # as it was, for Undo
+    assert h.service.get(UID, c.id).due_on == h.today + timedelta(days=4)
+
+
+def test_the_third_one_with_no_reply_asks(h: Harness) -> None:
+    c = h.add("x", repeat_every_days=7).commitment
+    for _ in range(2):
+        assert h.close("done", "done", c).follow_ups == []
+    result = h.close("followed up with Acme", "done", c)
+    assert result.reply.endswith("Keep going, or let it go?")
+    assert [q.kind for q in result.follow_ups[0].follow_up_questions] == ["no_reply"]
+    assert h.service.get(UID, c.id).status == CommitmentStatus.OPEN
+
+
+def test_acme_replied_ends_the_series_and_undo_brings_it_back(h: Harness) -> None:
+    c = h.add("x", repeat_every_days=4).commitment
+    c = h.service.update(UID, c.id, CommitmentUpdate(status=CommitmentStatus.DONE), TZ)
+    result = h.close("Acme replied!", "abandoned", c)
+    assert h.service.list(UID, status=CommitmentStatus.OPEN) == []
+    assert (result.reply, result.follow_ups) == ("Ok.", [])
+    before = result.closed[0]
+    undo = CommitmentUpdate(
+        status=CommitmentStatus.OPEN, due_on=before.due_on, times_done=before.times_done
+    )
+    back = h.service.update(UID, c.id, undo, TZ)
+    assert (back.due_on, back.times_done, back.repeat_every_days) == (c.due_on, 1, 4)
+
+
+def test_two_finished_in_one_message_are_both_named(h: Harness) -> None:
+    a = h.add("x", repeat_every_days=4).commitment
+    b = h.add("x", text="Follow up with Globex", repeat_every_days=3).commitment
+    reply = h.close("followed up with both", "done", a, b).reply
+    assert "Next “Follow up with Acme”: Friday" in reply
+    assert "Next “Follow up with Globex”: Thursday" in reply
+
+
+def test_the_prompt_lists_a_day_task_by_its_day(h: Harness) -> None:
+    c = h.add("x", repeat_every_days=4).commitment
+    h.now = MONDAY + timedelta(days=4)
+    h.say("what's on today?", intent="query")
+    line = f'id={c.id} "Follow up with Acme" on {c.due_on} (a day, no time)'
+    assert f"{line}, repeat_every_days=4, done 0 times, kind=follow_up" in h.prompt
+    assert "Open commitments (1):\n  - Follow up with Acme\n" in h.prompt
+    h.now += timedelta(days=1)
+    h.say("and now?", intent="query")
+    assert "Overdue commitments (1):\n  - Follow up with Acme\n" in h.prompt
+
+
+def test_moving_a_day_task_keeps_it_without_a_time(h: Harness) -> None:
+    c = h.add("x", repeat_every_days=4).commitment
+    day = h.today + timedelta(days=8)
+    moved = h.say(
+        "move it to next Tuesday",
+        intent="modify_commitment",
+        target_commitment_id=str(c.id),
+        due_at=f"{day}T09:00:00",
+    ).commitment
+    assert (moved.due_on, moved.due_at) == (day, None)
+
+
+def test_changing_the_interval(h: Harness) -> None:
+    c = h.add("x", repeat_every_days=4).commitment
+    changed = h.say(
+        "make it every 7 days",
+        intent="modify_commitment",
+        target_commitment_id=str(c.id),
+        repeat_every_days=7,
+    ).commitment
+    assert (changed.repeat_every_days, changed.due_on) == (7, c.due_on)
+
+
+def test_the_morning_brief_shows_it_only_from_its_day(
+    h: Harness, db_connection: Connection
+) -> None:
+    c = h.add("x", repeat_every_days=4).commitment
+    brief = BriefingService(h.service, None)
+    buckets = [
+        [len(b) for b in brief._bucket_commitments(UID, c.due_on + timedelta(days=d), TZ)]
+        for d in (-1, 0, 1)
+    ]
+    assert buckets == [[0, 0, 0], [1, 0, 0], [0, 1, 0]]
+
+
+def test_the_reflection_counts_a_finished_one_but_not_a_new_one(h: Harness) -> None:
+    reflection = ReflectionService(h.service, None)
+    today = datetime.now(TZ).date()  # updated_at is the real clock's
+    c = h.add("x", repeat_every_days=14).commitment
+
+    def counts() -> list[int]:
+        return [len(b) for b in reflection._bucket_commitments(UID, today, TZ)]
+
+    assert counts() == [0, 0, 0]
+    h.close("followed up", "done", c)
+    assert counts() == [1, 0, 0]
+
+
+def test_a_plain_untimed_todo_has_no_day(h: Harness) -> None:
+    created = h.service.create(UID, CommitmentCreate(text="Buy milk"), TZ)
+    assert (created.due_on, created.follow_up_questions) == (None, [])

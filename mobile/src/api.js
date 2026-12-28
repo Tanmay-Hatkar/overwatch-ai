@@ -101,18 +101,22 @@ export async function listCommitments(statusFilter = null) {
 // against distractions.
 // There's no section/tag field: the client never sets group_name (ADR-0023,
 // ADR-0028), so the server keeps its default.
-export async function createCommitment({ text, due_at = null, duration_minutes = null, focus = false }) {
-  return apiFetch('/commitments', {
+// kind (ADR-0041) and due_on, a day with no time (ADR-0047), are sent only
+// when given. The timezone tells the server which local day "today" is.
+export async function createCommitment({ text, due_at = null, duration_minutes = null, focus = false, kind, due_on }) {
+  return apiFetch(`/commitments${tzQuery()}`, {
     method: 'POST',
-    body: JSON.stringify({ text, due_at, duration_minutes, focus }),
+    body: JSON.stringify({ text, due_at, duration_minutes, focus, kind, due_on }),
   })
 }
 
 // Partial update. Note an explicit `duration_minutes: null` CLEARS the
-// length on the server; leave the key out to keep it unchanged.
+// length on the server; leave the key out to keep it unchanged. The timezone
+// is there because the next "every 4 days" counts from the local day it was
+// done (ADR-0047).
 
 export async function updateCommitment(id, changes) {
-  return apiFetch(`/commitments/${id}`, {
+  return apiFetch(`/commitments/${id}${tzQuery()}`, {
     method: 'PATCH',
     body: JSON.stringify(changes),
   })

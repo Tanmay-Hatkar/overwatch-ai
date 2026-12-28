@@ -16,7 +16,9 @@ import ScreenHeader from '../components/ScreenHeader'
 import EmptyState from '../components/EmptyState'
 import ProgressRing from '../components/ProgressRing'
 import PlanCard from '../components/PlanCard'
-import { mergeReceipts, receiptFor } from '../lib/chatReceipts'
+import FollowUpQuestion from '../components/FollowUpQuestion'
+import { reopenChanges } from '../lib/dayTasks'
+import { commitmentDetail, mergeReceipts, receiptFor } from '../lib/chatReceipts'
 import { pendingPlanTurn, planUsage } from '../lib/dayPlan'
 import { track } from '../lib/usageLog'
 import { planProps } from '../lib/usageEvents'
@@ -82,6 +84,10 @@ export const LOCK_IN_MESSAGE = 'Lock it in'
  * back with every message as pending_plan, so "move gym to the evening"
  * re-proposes and "lock it in" (said or tapped) saves it; the lock-in's
  * receipt can undo the whole plan.
+ *
+ * Follow-ups (ADR-0047): when the server has something to ask about one just
+ * added or finished, the reply ends with the question and its answers show
+ * as buttons (FollowUpQuestion) until one is picked or the user moves on.
  */
 export default function ChatScreen({ navigation, route }) {
   const styles = useStyles()
@@ -283,6 +289,7 @@ export default function ChatScreen({ navigation, route }) {
         clarifyKind: result.intent === 'clarify' ? result.clarify_kind : undefined,
         clarifyOptions: result.intent === 'clarify' ? result.clarify_options : undefined,
         receipt: receiptFor(result) ?? undefined,
+        followUps: result.follow_ups?.length ? result.follow_ups : undefined,
         plan: result.intent === 'plan_day' && result.plan?.length ? result.plan : undefined,
       }
       const lockedTurnId = result.intent === 'confirm_plan' && result.locked_in ? planTurn?.id : null
@@ -342,6 +349,19 @@ export default function ChatScreen({ navigation, route }) {
   const clarifying = !!lastTurn?.clarifyOptions?.length
   const showSuggestions = !loadingHistory && !busy && !input && !clarifying
 
+  /** An answer moved a follow-up this turn added: its receipt shows the new day. */
+  function followUpMoved(turnId, saved) {
+    const moved = (t) => t.id === turnId && t.receipt?.undo?.id === saved?.id && !!saved?.due_on
+    setHistory((prev) =>
+      prev.map((t) => (moved(t) ? { ...t, receipt: { ...t.receipt, detail: commitmentDetail(saved) } } : t)),
+    )
+  }
+
+  /** Stop asking about a turn's follow-ups: answered, or undone. */
+  function clearFollowUps(turnId) {
+    setHistory((prev) => prev.map((t) => (t.id === turnId ? { ...t, followUps: undefined } : t)))
+  }
+
   /**
    * Take back what a receipt recorded, then mark the receipt undone. A
    * failed undo leaves the receipt as it was and says so on the receipt.
@@ -353,6 +373,7 @@ export default function ChatScreen({ navigation, route }) {
     try {
       await undoChanges(receipt.undo)
       mark('done')
+      clearFollowUps(turnId)
     } catch {
       mark('failed')
     }
@@ -394,6 +415,8 @@ export default function ChatScreen({ navigation, route }) {
               disabled={busy}
               planIsLatest={item.id === latestPlanTurnId}
               onLockPlan={() => lockPlan(item)}
+              onFollowUpAnswered={(saved) => followUpMoved(item.id, saved)}
+              onFollowUpsDone={() => clearFollowUps(item.id)}
             />
           )}
           contentContainerStyle={styles.listContent}
@@ -524,7 +547,7 @@ function markPlan(history, turnId, planState) {
  * Take back what a receipt's Undo names: one todo chat added ({ id }), a
  * locked-in day plan ({ ids, unschedule }): its new blocks are deleted and
  * the existing todos it gave a time to are put back to no time, or todos
- * chat closed ({ reopen }, ADR-0043): each is set open again at its old time.
+ * chat closed ({ reopen }, ADR-0043): each is set open again at its old time or day.
  */
 async function undoChanges(undo) {
   const deletes = undo.id ? [undo.id] : undo.ids ?? []
@@ -538,10 +561,8 @@ async function undoChanges(undo) {
       track('plan_changed', { commitment_id: id, source: 'chat_undo', timed: false })
     }
   }
-  for (const { id, due_at: dueAt } of undo.reopen ?? []) {
-    // Only a time it had is sent: an explicit null would clear its block length.
-    const changes = dueAt ? { status: 'open', due_at: dueAt } : { status: 'open' }
-    if (await undoStep(() => updateCommitment(id, changes))) {
+  for (const { id, ...before } of undo.reopen ?? []) {
+    if (await undoStep(() => updateCommitment(id, reopenChanges(before)))) {
       track('plan_changed', { commitment_id: id, source: 'chat_undo', fields: 'status', status: 'open' })
     }
   }
@@ -568,7 +589,7 @@ async function undoStep(request) {
  * An assistant reply has a small speaker button that reads it aloud (or
  * stops it while it's being read).
  */
-function ChatBubble({ turn, isLatest, onChipTap, onUndo, speaking, onReadAloud, disabled, planIsLatest, onLockPlan }) {
+function ChatBubble({ turn, isLatest, onChipTap, onUndo, speaking, onReadAloud, disabled, planIsLatest, onLockPlan, onFollowUpAnswered, onFollowUpsDone }) {
   const styles = useStyles()
   const { color } = useTheme()
   const isUser = turn.role === 'user'
@@ -615,6 +636,15 @@ function ChatBubble({ turn, isLatest, onChipTap, onUndo, speaking, onReadAloud, 
         />
       )}
       {!!turn.receipt && <Receipt receipt={turn.receipt} onUndo={() => onUndo(turn.receipt)} />}
+      {isLatest && !!turn.followUps && (
+        <FollowUpQuestion
+          commitments={turn.followUps}
+          textAbove
+          disabled={disabled}
+          onAnswered={onFollowUpAnswered}
+          onFinished={onFollowUpsDone}
+        />
+      )}
       {showChips && (
         <View style={styles.chipRow}>
           {turn.clarifyOptions.map((option) => (

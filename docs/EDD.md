@@ -216,7 +216,8 @@ private usage log does, while it is switched on (ADR-0036).
 - `FocusGuardService` — an AccessibilityService subscribed only to
   `TYPE_WINDOW_STATE_CHANGED`, `canRetrieveWindowContent=false`. It reads
   only the foreground package name and its only action is opening
-  `NudgeActivity`.
+  `NudgeActivity`, which shows the task and when it ends in the app's light
+  or dark colours (`res/values*/colors.xml`, copied from `theme.js`).
 - `FocusRules.kt` — a pure port of `focus_rules.py` for `android_package`
   targets: distracting iff the package is a target and now is inside a
   guarded block `[start, end)`. JVM tests mirror the Python tables.

@@ -67,7 +67,10 @@ object UsageEvents {
      * The prefix matches TEST_BLOCK_ID_PREFIX in guardReadiness.js.
      */
     fun isGuardTest(entry: JSONObject): Boolean =
-        entry.optJSONObject("properties")?.optString("block_id").orEmpty().startsWith(TEST_BLOCK_ID_PREFIX)
+        isGuardTestId(entry.optJSONObject("properties")?.optString("block_id").orEmpty())
+
+    /** True for the throwaway "Test the guard" block's id. */
+    fun isGuardTestId(blockId: String): Boolean = blockId.startsWith(TEST_BLOCK_ID_PREFIX)
 
     /**
      * [queueJson] (a JSON array, or null) with [entry] appended, keeping only

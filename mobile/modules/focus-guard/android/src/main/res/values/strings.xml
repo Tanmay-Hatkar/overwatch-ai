@@ -7,9 +7,8 @@
 
     <!-- Nudge screen. -->
     <string name="focus_guard_label">Focus block</string>
-    <string name="focus_guard_fallback_phrase">You planned: %1$s</string>
-    <string name="focus_guard_until">Planned until %1$s</string>
+    <string name="focus_guard_until">You planned this until %1$s</string>
     <string name="focus_guard_go_now">Go now</string>
     <string name="focus_guard_move">Move it</string>
-    <string name="focus_guard_snooze">5 min</string>
+    <string name="focus_guard_snooze">5 more minutes</string>
 </resources>

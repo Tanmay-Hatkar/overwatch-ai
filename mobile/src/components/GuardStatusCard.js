@@ -49,7 +49,7 @@ const SAVE_NOTE = {
 const TEST_RESULT = {
   went_back: 'You tapped Go now.',
   moved: 'You tapped Move it. On a real block that opens its time.',
-  snoozed: 'You tapped 5 min.',
+  snoozed: 'You tapped 5 more minutes.',
   dismissed: 'You closed it.',
 }
 

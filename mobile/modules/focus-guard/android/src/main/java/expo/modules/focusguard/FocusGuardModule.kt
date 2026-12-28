@@ -85,7 +85,9 @@ class FocusGuardModule : Module() {
 
         AsyncFunction("openAccessibilitySettings") {
             val context = appContext.reactContext ?: throw MissingContextException()
-            val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            // Without CLEAR_TASK, Android brings back a Settings task left on the App info page.
+            val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             context.startActivity(intent)
         }
 

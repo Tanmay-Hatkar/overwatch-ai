@@ -68,6 +68,8 @@ should get louder if it is ignored, without nagging about everything.
      days at most). Only a list the background job fetched after sending the
      write can end that early, when it shows the task open again (the user
      reopened it), so a stale list can't bring its nudges back.
+   - A routine with no time that is done in the app stays quiet for that day
+     too, unless it is reopened: the server keeps it open and unchanged.
 5. **A live timer** (one notification, id 7400001):
    - Start shows a system-drawn countdown when the task has a length (Pause,
      +30 min, Done; "Until 9:48 AM").

@@ -241,6 +241,16 @@ object NudgePlanner {
     }
 
     /**
+     * The local day a task closed in the app with [outcome] stays quiet for, or
+     * null when the server's list shows it closed. Only a done routine with no
+     * time needs one: it stays open, with no due time to move on.
+     */
+    fun closedInAppDay(item: TaskItem?, outcome: String, nowMillis: Long, zone: ZoneId): LocalDate? =
+        localDate(nowMillis, zone).takeIf {
+            outcome == "done" && item != null && item.isRecurring && item.dueAtMillis == null
+        }
+
+    /**
      * Whether a nudge already showing no longer holds once the stored task
      * [before] is replaced by [after] (null when it is gone from the list):
      * the task is closed, or its time was changed. A routine rolled forward to

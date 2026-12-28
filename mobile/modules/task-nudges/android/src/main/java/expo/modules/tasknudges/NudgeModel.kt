@@ -77,7 +77,7 @@ data class Deferral(val atMillis: Long, val dueAtMillis: Long?)
  *  - [firedKeys]: nudges already posted, so a re-plan never repeats one;
  *  - [deferred]: commitment id -> where the user pushed it to with Later;
  *  - [closedOn]: commitment id -> local day whose occurrence was marked done or
- *    dropped from a notification, until the server's copy catches up or the user
+ *    dropped from a notification, or a routine with no time done in the app, until the server's copy catches up or the user
  *    reopens it in the app;
  *  - [ladderAnchors]: must-do id -> first local day that counts toward
  *    "ignored" (moves to tomorrow whenever the user answers one of its nudges;

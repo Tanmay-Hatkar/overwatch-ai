@@ -225,6 +225,31 @@ class NudgePlannerTest {
     }
 
     @Test
+    fun `a routine with no time done in the app is quiet for the rest of that day only`() {
+        for (routine in listOf(item("plain", recurrence = "daily"), item("must", recurrence = "daily", mustDo = true))) {
+            for (now in listOf(at(8), at(10))) {
+                val open = plan(listOf(routine), now)
+                assertTrue(routine.id, open.on(today).isNotEmpty())
+                val day = NudgePlanner.closedInAppDay(routine, "done", now, zone)
+                val done = plan(listOf(routine), now, PlannerState(closedOn = mapOf(routine.id to day.toString())))
+                assertTrue(routine.id, done.on(today).isEmpty())
+                assertEquals(open.on(today.plusDays(1)).map { it.key }, done.on(today.plusDays(1)).map { it.key })
+                assertTrue(routine.id, done.on(today.plusDays(1)).isNotEmpty())
+            }
+        }
+    }
+
+    @Test
+    fun `closing any other task in the app records no quiet day`() {
+        val untimed = item("u", recurrence = "daily")
+        assertEquals(null, NudgePlanner.closedInAppDay(untimed, "deleted", at(10), zone))
+        assertEquals(null, NudgePlanner.closedInAppDay(untimed, "dropped", at(10), zone))
+        assertEquals(null, NudgePlanner.closedInAppDay(item("t", dueAt = at(9), recurrence = "daily"), "done", at(10), zone))
+        assertEquals(null, NudgePlanner.closedInAppDay(item("once"), "done", at(10), zone))
+        assertEquals(null, NudgePlanner.closedInAppDay(null, "done", at(10), zone))
+    }
+
+    @Test
     fun `Later past midnight still comes on a day the task has no occurrence`() {
         val lastCarryDay = today.minusDays(1L + NudgeConstants.CARRY_OVER_DAYS)
         val tasks = listOf(

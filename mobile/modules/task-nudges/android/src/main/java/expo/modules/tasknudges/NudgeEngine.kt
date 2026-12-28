@@ -3,6 +3,7 @@ package expo.modules.tasknudges
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import java.time.LocalDate
 import java.time.ZoneId
 
 /**
@@ -311,18 +312,28 @@ object NudgeEngine {
     /** Done or Drop: stop nudging now, and queue the server write. */
     private fun close(context: Context, commitmentId: String, status: String, now: Long, zone: ZoneId) {
         val day = NudgePlanner.closedDay(item(context, commitmentId), now, zone)
-        NudgeStore.writeClosed(context, NudgeStore.readClosed(context) + (commitmentId to day.toString()))
         NudgeStore.enqueueStatus(context, commitmentId, status)
-        taskClosed(context, commitmentId, if (status == "done") "done" else "dropped", now)
+        taskClosed(context, commitmentId, if (status == "done") "done" else "dropped", now, day)
     }
 
     /**
      * A task was done, dropped or deleted (here, or in the app): take down
      * its nudge, forget its Later and its Keep, and stop its timer, recording
-     * [outcome].
+     * [outcome]. A [closedDay] is an answered day: no more nudges on it, and
+     * it doesn't count as ignored for the must-do.
      */
     @Synchronized
-    fun taskClosed(context: Context, commitmentId: String, outcome: String, now: Long = System.currentTimeMillis()) {
+    fun taskClosed(
+        context: Context,
+        commitmentId: String,
+        outcome: String,
+        now: Long = System.currentTimeMillis(),
+        closedDay: LocalDate? = NudgePlanner.closedInAppDay(item(context, commitmentId), outcome, now, zone()),
+    ) {
+        if (closedDay != null) {
+            engage(context, commitmentId, now, zone())
+            NudgeStore.writeClosed(context, NudgeStore.readClosed(context) + (commitmentId to closedDay.toString()))
+        }
         NudgeNotifier.cancel(context, NudgeNotifier.notificationId(commitmentId))
         NudgeStore.writeDeferred(context, NudgeStore.readDeferred(context) - commitmentId)
         NudgeStore.writeKept(context, NudgeStore.readKept(context) - commitmentId)

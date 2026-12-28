@@ -305,7 +305,8 @@ reminders natively, so they arrive and can be answered without the app.
   notification, on app foreground and each worker run), `taskReopened` (JS `reopenTask`
   bridge: withdraws a queued Done / Drop and clears `closedOn`),
   `taskClosed` (JS `stopTimer` bridge and notification Done / Drop: stops
-  that task's timer, takes down its nudge and forgets its Later and Keep; an
+  that task's timer, takes down its nudge and forgets its Later and Keep, and writes `closedOn`,
+  from the app only for a done routine with no time; an
   edit never stops a timer),
   `onAlarm` (post,
   log `reminder_delivered`; ladder steps over 30 min late are skipped; a

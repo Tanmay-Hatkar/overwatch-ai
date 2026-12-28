@@ -148,6 +148,15 @@ object NudgeNotifier {
         }
     }
 
+    /** Clear every notification the app has posted (sign-out): they name the old account's tasks. */
+    fun cancelAll(context: Context) {
+        try {
+            NotificationManagerCompat.from(context).cancelAll()
+        } catch (e: Exception) {
+            // best-effort
+        }
+    }
+
     /**
      * Post a nudge. A ladder stop asks Keep / Drop; everything else offers
      * Start / Done / Later. A full-screen step also launches [NudgeAlertActivity].

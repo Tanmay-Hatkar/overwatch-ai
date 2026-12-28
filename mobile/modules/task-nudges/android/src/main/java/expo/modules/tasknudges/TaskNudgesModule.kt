@@ -16,6 +16,7 @@ import expo.modules.kotlin.modules.ModuleDefinition
  *  - configure / clear: API base URL + session token (sign-in / sign-out);
  *  - sync: the latest commitments, after any load or change;
  *  - stopTimer: a task was done, dropped or deleted in the app;
+ *  - reopenTask: a task was reopened in the app;
  *  - getSettings / setIntensity: intensity and daily budget;
  *  - drainEvents: usage-log events recorded natively, for upload.
  *
@@ -77,12 +78,17 @@ class TaskNudgesModule : Module() {
 
         AsyncFunction("sync") { commitmentsJson: String ->
             val context = context() ?: return@AsyncFunction emptyList<Map<String, Any>>()
-            NudgeStore.writeItemsJson(context, commitmentsJson)
-            NudgeEngine.replan(context).map { it.toMap() }
+            val config = NudgeConfigStore.read(context) ?: return@AsyncFunction emptyList<Map<String, Any>>()
+            NudgeEngine.storeAndReplan(context, commitmentsJson, config).map { it.toMap() }
         }
 
         AsyncFunction("stopTimer") { commitmentId: String, outcome: String ->
             context()?.let { NudgeEngine.taskClosed(it, commitmentId, outcome) }
+            true
+        }
+
+        AsyncFunction("reopenTask") { commitmentId: String ->
+            context()?.let { NudgeEngine.taskReopened(it, commitmentId) }
             true
         }
 

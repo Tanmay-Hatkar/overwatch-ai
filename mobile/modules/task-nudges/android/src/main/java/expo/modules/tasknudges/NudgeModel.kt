@@ -68,13 +68,17 @@ data class PlannedNudge(
     val fullScreen: Boolean,
 )
 
+/** Later on a nudge: remind at [atMillis], while the task still has the [dueAtMillis] it had then. */
+data class Deferral(val atMillis: Long, val dueAtMillis: Long?)
+
 /**
  * Device-side memory the planner reads, all kept by [NudgeStore]:
  *
  *  - [firedKeys]: nudges already posted, so a re-plan never repeats one;
- *  - [deferred]: commitment id -> instant the user pushed it to with Later;
+ *  - [deferred]: commitment id -> where the user pushed it to with Later;
  *  - [closedOn]: commitment id -> local day it was marked done or dropped from
- *    a notification, until the server's copy catches up;
+ *    a notification, until the server's copy catches up or the user
+ *    reopens it in the app;
  *  - [ladderAnchors]: must-do id -> first local day that counts toward
  *    "ignored" (moves to tomorrow whenever the user answers one of its nudges;
  *    the planner never counts from before its current due day);
@@ -85,7 +89,7 @@ data class PlannedNudge(
  */
 data class PlannerState(
     val firedKeys: Set<String> = emptySet(),
-    val deferred: Map<String, Long> = emptyMap(),
+    val deferred: Map<String, Deferral> = emptyMap(),
     val closedOn: Map<String, String> = emptyMap(),
     val ladderAnchors: Map<String, String> = emptyMap(),
     val kept: Set<String> = emptySet(),

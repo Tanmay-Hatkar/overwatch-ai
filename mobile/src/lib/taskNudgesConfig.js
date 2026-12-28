@@ -16,6 +16,17 @@ export function isTaskNudgesSupported() {
   return Platform.OS === 'android'
 }
 
+let session = 0
+
+/**
+ * The current sign-in, as a number that changes on every sign-out. Read it
+ * before fetching commitments and pass it to syncTaskNudges, so a list
+ * fetched before a sign-out is dropped.
+ */
+export function taskNudgesSession() {
+  return session
+}
+
 /**
  * Give the native side the session token so its background refresh and
  * notification buttons can reach the backend.
@@ -42,6 +53,7 @@ export async function configureTaskNudges(token) {
  *   true when the native side cleared it.
  */
 export async function clearTaskNudges() {
+  session += 1
   if (!isTaskNudgesSupported()) return false
   try {
     return await TaskNudges.clear()

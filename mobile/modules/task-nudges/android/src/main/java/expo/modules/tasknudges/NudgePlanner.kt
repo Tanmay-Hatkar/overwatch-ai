@@ -36,10 +36,15 @@ object NudgePlanner {
 
     private const val MS_PER_MINUTE = 60_000L
 
-    /** Keys identify a nudge across re-plans, so one that fired is never repeated. */
+    /**
+     * Keys identify a nudge across re-plans, so one that fired is never
+     * repeated. A nudge at a chosen time carries that instant, so moving the
+     * task gives a new nudge; a slot nudge is one per day.
+     */
     fun taskKey(id: String, day: LocalDate) = "task:$id:$day"
+    fun timeKey(id: String, atMillis: Long) = "time:$id:$atMillis"
     fun laterKey(id: String, atMillis: Long) = "later:$id:$atMillis"
-    fun ladderKey(id: String, day: LocalDate, step: Int) = "ladder:$id:$day:$step"
+    fun ladderKey(id: String, atMillis: Long) = "ladder:$id:$atMillis"
     fun stopKey(id: String, day: LocalDate) = "stop:$id:$day"
 
     /**
@@ -113,16 +118,16 @@ object NudgePlanner {
                 out += laterNudge(item, deferredAt)
                 continue
             }
-            val key = taskKey(item.id, day)
-            if (key in ctx.state.firedKeys) {
-                if (occ.atMillis == null) slotNudgesFired += 1
-                continue
-            }
+            val slotFired = taskKey(item.id, day) in ctx.state.firedKeys
+            if (slotFired) slotNudgesFired += 1
             val at = occ.atMillis
             when {
+                at != null && at > ctx.now ->
+                    out += taskNudge(item, timeKey(item.id, at), at, NudgeCopy.chosenTime(item, at + leadMillis(item), ctx.zone))
+                slotFired -> Unit
                 at == null -> pool += PoolEntry(item, occ)
-                at > ctx.now -> out += taskNudge(item, key, at, NudgeCopy.chosenTime(item, at + leadMillis(item), ctx.zone))
-                savedAfter(item, at) -> pool += PoolEntry(item, occ.copy(atMillis = null, availableFrom = at, priority = PRIORITY_MISSED_TIME))
+                timeKey(item.id, at) !in ctx.state.firedKeys && savedAfter(item, at) ->
+                    pool += PoolEntry(item, occ.copy(atMillis = null, availableFrom = at, priority = PRIORITY_MISSED_TIME))
             }
         }
         val budget = ctx.settings.dailyBudget - slotNudgesFired
@@ -204,8 +209,12 @@ object NudgePlanner {
         return !item.isRecurring || closedDay == day.toString()
     }
 
+    /** Where Later moved [item]'s nudge on [day]; null once the task's time was changed after that answer. */
     private fun deferredOn(item: TaskItem, day: LocalDate, ctx: Context): Long? =
-        ctx.state.deferred[item.id]?.takeIf { localDate(it, ctx.zone) == day }
+        ctx.state.deferred[item.id]
+            ?.takeIf { it.dueAtMillis == item.dueAtMillis }
+            ?.atMillis
+            ?.takeIf { localDate(it, ctx.zone) == day }
 
     private fun taskNudge(item: TaskItem, key: String, at: Long, body: String) = PlannedNudge(
         key = key,
@@ -327,8 +336,9 @@ object NudgePlanner {
         maxOf(0L, ChronoUnit.DAYS.between(anchor, day))
 
     /**
-     * The must-do's nudges on [day], or null once the ladder is over and it
-     * should be nudged like any other task.
+     * The must-do's nudges on [day], or null once the ladder is over (or the
+     * day's stop question was asked and the task then moved to a later time)
+     * and it should be nudged like any other task.
      */
     private fun ladderNudges(item: TaskItem, occ: Occurrence, day: LocalDate, ctx: Context): List<PlannedNudge>? {
         if (item.id in ctx.state.kept) return null
@@ -337,6 +347,7 @@ object NudgePlanner {
         if (ignored > NudgeConstants.LADDER_IGNORED_DAYS_BEFORE_ASK) return null
         val base = ladderBase(occ, day, ctx.zone) ?: return emptyList()
         if (ignored == NudgeConstants.LADDER_IGNORED_DAYS_BEFORE_ASK.toLong()) {
+            if (stopKey(item.id, day) in ctx.state.firedKeys && (occ.atMillis ?: 0L) > ctx.now) return null
             return listOfNotNull(stopNudge(item, base, day, ctx))
         }
         val out = mutableListOf<PlannedNudge>()
@@ -346,7 +357,7 @@ object NudgePlanner {
         steps.forEachIndexed { index, step ->
             if (deferredAt != null && step.atMillis <= deferredAt) return@forEachIndexed
             out += PlannedNudge(
-                key = ladderKey(item.id, day, index),
+                key = ladderKey(item.id, step.atMillis),
                 commitmentId = item.id,
                 fireAtMillis = step.atMillis,
                 kind = NudgeKind.LADDER,

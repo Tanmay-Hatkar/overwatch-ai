@@ -40,6 +40,7 @@ jest.mock('../lib/taskNudges', () => ({
   onTaskNudgesChanged: () => () => {},
   refreshTaskNudges: () => Promise.resolve([]),
   stopTaskTimer: () => Promise.resolve(),
+  reopenTask: jest.fn(() => Promise.resolve()),
 }))
 jest.mock('../lib/ringAlarm', () => ({ reconcileRingAlarms: () => {} }))
 jest.mock('../onboarding/onboardingStore', () => ({
@@ -48,6 +49,8 @@ jest.mock('../onboarding/onboardingStore', () => ({
 }))
 
 import * as api from '../api'
+import FocusGuard from '../../modules/focus-guard'
+import { reopenTask } from '../lib/taskNudges'
 import { __resetForTests as resetFocusGuard } from '../lib/focusGuard'
 import TodayScreen from './TodayScreen'
 
@@ -118,6 +121,16 @@ describe('TodayScreen — guard plan', () => {
     await screen.findByText(NONE_LEFT)
     await fireEvent.press(screen.getAllByLabelText('Mark Interview prep not done')[0])
     expect(await screen.findByText(ACTIVE)).toBeTruthy()
+  })
+
+  it('a reopened block is no longer closed on the phone by the time the guard gets its plan', async () => {
+    const screen = await renderToday('done')
+    await screen.findByText(NONE_LEFT)
+    FocusGuard.setPlan.mockClear()
+    await fireEvent.press(screen.getAllByLabelText('Mark Interview prep not done')[0])
+    await waitFor(() => expect(FocusGuard.setPlan).toHaveBeenCalled())
+    expect(reopenTask).toHaveBeenCalledWith('blk')
+    expect(reopenTask.mock.invocationCallOrder[0]).toBeLessThan(FocusGuard.setPlan.mock.invocationCallOrder[0])
   })
 
   it('deleting the running block says no focus block is left', async () => {

@@ -93,6 +93,19 @@ object NudgeCodec {
 
     fun decodeStringMap(json: String?): Map<String, String> = decodeObject(json) { obj, key -> obj.optString(key) }
 
+    fun encodeDeferrals(map: Map<String, Deferral>): String {
+        val obj = JSONObject()
+        for ((id, deferral) in map) {
+            obj.put(id, JSONObject().put("at", deferral.atMillis).put("dueAt", deferral.dueAtMillis ?: JSONObject.NULL))
+        }
+        return obj.toString()
+    }
+
+    fun decodeDeferrals(json: String?): Map<String, Deferral> = decodeObject(json) { obj, key ->
+        val entry = obj.getJSONObject(key)
+        Deferral(entry.getLong("at"), if (entry.isNull("dueAt")) null else entry.getLong("dueAt"))
+    }
+
     private fun <T> decodeObject(json: String?, read: (JSONObject, String) -> T): Map<String, T> {
         if (json.isNullOrBlank()) return emptyMap()
         return try {

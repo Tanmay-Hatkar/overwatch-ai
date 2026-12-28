@@ -281,7 +281,9 @@ reminders natively, so they arrive and can be answered without the app.
   already-missed tasks get a slot (Morning 9:00, After lunch 14:00, Evening
   19:00, least-used first, a slot near a planned nudge counts as used, daily
   budget 3); carried-over one-offs for 3 days; untimed rest after 7 days;
-  Later replaces the day's nudge; closed or running tasks are skipped. The
+  Later replaces the day's nudge until the task's time is changed; a nudge
+  at a chosen time is keyed by that instant, so a moved task is nudged again;
+  closed or running tasks are skipped. The
   newest open `must_do` gets the ladder (`LadderSteps`, per intensity) from
   its anchor (the day first seen, or the day after an answer; never before
   its current due day, applied at plan time), then after 2 ignored days a
@@ -292,7 +294,10 @@ reminders natively, so they arrive and can be answered without the app.
   the list; load + prune state, plan, `NudgeScheduler` reconciles exact
   alarms, logs `reminder_scheduled`; a notification-closed task's `closedOn`
   entry lasts up to 2 days, dropped early only when the worker's list,
-  fetched after the write was sent, shows a one-off open again),
+  fetched after the write was sent, shows a one-off open again, or by
+  `taskReopened`), `storeAndReplan` (stores a fetched list; dropped if the
+  user signed out since it was requested), `taskReopened` (JS `reopenTask`
+  bridge: withdraws a queued Done / Drop and clears `closedOn`),
   `taskClosed` (JS `stopTimer` bridge and notification Done / Drop: stops
   that task's timer and forgets its Keep; an edit never stops a timer),
   `onAlarm` (post,
@@ -319,7 +324,8 @@ reminders natively, so they arrive and can be answered without the app.
   planned and actual minutes.
 - `NudgeSyncWorker` (WorkManager): hourly fetch of
   `GET /commitments?status_filter=open` + replan, and a one-off flush of
-  queued `PATCH` status changes from notification buttons. Token and API
+  queued `PATCH` status changes from notification buttons. Runs hold the
+  `StatusFlush` lock, so a queued write is not sent by two at once. Token and API
   base live in `noBackupFilesDir` (`NudgeConfigStore`). Boot, app update and
   clock/time-zone changes re-plan.
 - JS: `lib/taskNudges.js` (sync, refresh on start/foreground/chat change

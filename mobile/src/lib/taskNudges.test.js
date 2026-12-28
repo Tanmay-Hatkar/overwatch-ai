@@ -25,6 +25,7 @@ import {
   setNudgeIntensity,
   startTaskNudges,
   canUseFullScreenAlerts,
+  reopenTask,
   stopTaskTimer,
   syncTaskNudges,
 } from './taskNudges'
@@ -60,6 +61,27 @@ describe('taskNudges', () => {
     TaskNudges.stopTimer.mockRejectedValueOnce(new Error('boom'))
     await expect(stopTaskTimer('c1', 'deleted')).resolves.toBeUndefined()
     expect(trackNativeError).toHaveBeenCalledWith('task_nudges', 'stopTimer', expect.any(Error))
+  })
+
+  it('tells the native side a task was reopened, and survives a native error', async () => {
+    await reopenTask('c1')
+    expect(TaskNudges.reopenTask).toHaveBeenCalledWith('c1')
+    TaskNudges.reopenTask.mockRejectedValueOnce(new Error('boom'))
+    await expect(reopenTask('c1')).resolves.toBeUndefined()
+  })
+
+  it('drops commitments fetched before a sign-out, then syncs the next account', async () => {
+    let answer
+    listCommitments.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    const refresh = refreshTaskNudges()
+    await clearTaskNudges()
+    await configureTaskNudges('next-account')
+    answer([{ id: 'old-account' }])
+    expect(await refresh).toEqual([])
+    expect(TaskNudges.sync).not.toHaveBeenCalled()
+
+    await refreshTaskNudges()
+    expect(TaskNudges.sync).toHaveBeenCalledTimes(1)
   })
 
   it('keeps the last plan when the refresh fetch fails', async () => {

@@ -12,6 +12,8 @@
  *     start and foreground, after chat changes the plan);
  *   - tasks done, dropped or deleted in the app, so a running timer stops
  *     (a routine stays open when done, so a re-plan alone can't tell);
+ *   - tasks reopened in the app, so a Done given on a notification no longer
+ *     keeps them quiet;
  *   - the must-do ladder's intensity setting;
  *   - usage-log events recorded natively (reminder_scheduled,
  *     reminder_delivered, reminder_response, timer_started, timer_stopped),
@@ -22,7 +24,7 @@
 import { AppState } from 'react-native'
 import TaskNudges from '../../modules/task-nudges'
 import { listCommitments } from '../api'
-import { clearTaskNudges, configureTaskNudges, isTaskNudgesSupported } from './taskNudgesConfig'
+import { clearTaskNudges, configureTaskNudges, isTaskNudgesSupported, taskNudgesSession } from './taskNudgesConfig'
 import { track, trackNativeError } from './usageLog'
 
 /** The must-do ladder's intensities, mildest first. */
@@ -42,12 +44,14 @@ export { clearTaskNudges, configureTaskNudges, isTaskNudgesSupported }
  *
  * Args:
  *   commitments: the user's commitments, as GET /commitments returns them.
+ *   session: taskNudgesSession() from before they were fetched; the list is
+ *     dropped if the user has signed out since.
  *
  * Returns:
  *   The nudges now scheduled ([] when unsupported or on failure).
  */
-export async function syncTaskNudges(commitments) {
-  if (!isTaskNudgesSupported()) return []
+export async function syncTaskNudges(commitments, session = taskNudgesSession()) {
+  if (!isTaskNudgesSupported() || session !== taskNudgesSession()) return []
   try {
     const planned = await TaskNudges.sync(JSON.stringify(commitments ?? []))
     await drainNativeUsageEvents()
@@ -67,8 +71,9 @@ export async function syncTaskNudges(commitments) {
  */
 export async function refreshTaskNudges() {
   if (!isTaskNudgesSupported()) return []
+  const session = taskNudgesSession()
   try {
-    return await syncTaskNudges(await listCommitments())
+    return await syncTaskNudges(await listCommitments(), session)
   } catch {
     // Offline or signed out: the native side keeps the last plan and its
     // background refresh tries again.
@@ -92,6 +97,24 @@ export async function stopTaskTimer(commitmentId, outcome) {
     await drainNativeUsageEvents()
   } catch (err) {
     trackNativeError('task_nudges', 'stopTimer', err)
+  }
+}
+
+/**
+ * Tell the native side a task was reopened in the app, once the server has
+ * accepted it: a Done or Drop still queued from a notification is withdrawn,
+ * and its nudges and distraction popup may come back. Call before re-planning
+ * either. Best-effort: never throws.
+ *
+ * Args:
+ *   commitmentId: the task's id.
+ */
+export async function reopenTask(commitmentId) {
+  if (!isTaskNudgesSupported() || !commitmentId) return
+  try {
+    await TaskNudges.reopenTask(commitmentId)
+  } catch (err) {
+    trackNativeError('task_nudges', 'reopenTask', err)
   }
 }
 

@@ -166,6 +166,67 @@ class NudgePlannerTest {
         assertTrue(plan(listOf(item("d", status = "done"), item("a", status = "abandoned")), now = at(8)).isEmpty())
     }
 
+    // -- Moved by hand -------------------------------------------------------------
+
+    /** The keys of [items]' nudges that would have gone off by [now], planned at [from]. */
+    private fun firedBy(now: Long, from: Long, items: List<TaskItem>, state: PlannerState = PlannerState()) =
+        plan(items, from, state).filter { it.fireAtMillis <= now }.map { it.key }.toSet()
+
+    @Test
+    fun `a task moved later the same day after its nudge fired is nudged at the new time`() {
+        val fired = firedBy(at(9, 20), at(8), listOf(item("m", dueAt = at(9, 15))))
+        val moved = item("m", dueAt = at(15), updated = at(9, 20))
+        val nudges = plan(listOf(moved), now = at(9, 20), state = PlannerState(firedKeys = fired)).on(today)
+        assertEquals(listOf(at(15)), nudges.map { it.fireAtMillis })
+    }
+
+    @Test
+    fun `an untimed task given a time after its slot nudge is nudged then, and its slot nudge still counts`() {
+        val fired = firedBy(at(9, 20), at(8), listOf(item("u")))
+        val items = listOf(item("u", dueAt = at(15), updated = at(9, 20)), item("other"))
+        val state = PlannerState(firedKeys = fired)
+        val nudges = plan(items, now = at(9, 20), state = state, settings = NudgeSettings(dailyBudget = 1)).on(today)
+        assertEquals(listOf("u" to at(15)), nudges.map { it.commitmentId to it.fireAtMillis })
+    }
+
+    @Test
+    fun `editing a task after its nudge fired, without moving it, doesn't nudge again`() {
+        val fired = firedBy(at(9, 20), at(8), listOf(item("m", dueAt = at(9, 15))))
+        val renamed = item("m", dueAt = at(9, 15), updated = at(9, 20))
+        assertTrue(plan(listOf(renamed), now = at(9, 20), state = PlannerState(firedKeys = fired)).on(today).isEmpty())
+    }
+
+    @Test
+    fun `a time set after Later replaces the one Later chose`() {
+        val deferred = mapOf("c" to Deferral(at(10, 30), dueAtMillis = at(9)))
+        val moved = item("c", dueAt = at(15), updated = at(9, 40))
+        for (now in listOf(at(9, 45), at(11))) {
+            val nudges = plan(listOf(moved), now = now, state = PlannerState(deferred = deferred)).on(today)
+            assertEquals(listOf(at(15)), nudges.map { it.fireAtMillis })
+        }
+    }
+
+    @Test
+    fun `a must-do moved later climbs its ladder from the new time`() {
+        val fired = firedBy(at(11, 30), at(8), listOf(item("must", dueAt = at(9), mustDo = true)))
+        assertEquals(2, fired.size)
+        val moved = item("must", dueAt = at(13), updated = at(11, 30), mustDo = true)
+        val deferred = mapOf("must" to Deferral(at(18), dueAtMillis = at(9)))
+        val nudges = plan(listOf(moved), now = at(11, 30), state = PlannerState(firedKeys = fired, deferred = deferred)).on(today)
+        assertEquals(listOf(at(13), at(15), at(17), at(20), at(21, 30)), nudges.map { it.fireAtMillis })
+    }
+
+    @Test
+    fun `a must-do routine moved later after its stop question gets a quiet nudge, not the question again`() {
+        val routine = item("must", dueAt = at(9, 0, today.minusDays(3)), recurrence = "daily", mustDo = true)
+        val asking = PlannerState(ladderAnchors = mapOf("must" to today.minusDays(2).toString()))
+        val fired = firedBy(at(9, 20), at(8), listOf(routine), asking)
+        assertEquals(setOf(NudgePlanner.stopKey("must", today)), fired)
+        val moved = routine.copy(dueAtMillis = at(15, 0, today.minusDays(3)), updatedAtMillis = at(9, 20))
+        val nudges = plan(listOf(moved), now = at(9, 20), state = asking.copy(firedKeys = fired)).on(today)
+        assertEquals(listOf(NudgeKind.TASK to at(15)), nudges.map { it.kind to it.fireAtMillis })
+    }
+
     // -- Slots and budget ----------------------------------------------------------
 
     @Test
@@ -224,7 +285,7 @@ class NudgePlannerTest {
     @Test
     fun `Later moves the day's nudge to the chosen time`() {
         val c = item("c", dueAt = at(9), created = at(8))
-        val deferred = mapOf("c" to at(10, 30))
+        val deferred = mapOf("c" to Deferral(at(10, 30), dueAtMillis = at(9)))
         val nudges = plan(listOf(c), now = at(9, 30), state = PlannerState(deferred = deferred)).on(today)
         assertEquals(listOf(NudgePlanner.laterKey("c", at(10, 30))), nudges.map { it.key })
     }
@@ -266,6 +327,19 @@ class NudgePlannerTest {
         assertEquals(mapOf("daily" to today.toString()), reopenedState)
         val reopened = plan(listOf(item("once")), now = at(8), state = PlannerState(closedOn = reopenedState)).on(today)
         assertEquals(listOf("once"), reopened.map { it.commitmentId })
+    }
+
+    @Test
+    fun `a reopened task is nudged again at once, a stale sync keeps it quiet`() {
+        val items = listOf(item("once", dueAt = at(15)), item("daily", dueAt = at(18, 0, today.minusDays(1)), recurrence = "daily"))
+        val closed = items.associate { it.id to today.toString() }
+        fun nudged(entries: Map<String, String>): List<String> {
+            val live = NudgePlanner.liveClosed(entries, emptySet(), items, today, confirmed = false)
+            return plan(items, now = at(10), state = PlannerState(closedOn = live)).on(today).map { it.commitmentId }
+        }
+        assertEquals(emptyList<String>(), nudged(closed))
+        assertEquals(listOf("once"), nudged(closed - "once"))
+        assertEquals(listOf("daily"), nudged(closed - "daily"))
     }
 
     @Test
@@ -335,7 +409,7 @@ class NudgePlannerTest {
     @Test
     fun `Later on the must-do skips the ladder steps before it`() {
         val must = item("must", mustDo = true)
-        val state = PlannerState(deferred = mapOf("must" to at(18)), firedKeys = setOf(NudgePlanner.ladderKey("must", today, 0)))
+        val state = PlannerState(deferred = mapOf("must" to Deferral(at(18), dueAtMillis = null)), firedKeys = setOf(NudgePlanner.ladderKey("must", at(9))))
         val nudges = plan(listOf(must), now = at(9, 5), state = state).on(today)
         assertEquals(listOf(at(18), at(20), at(21, 30)), nudges.map { it.fireAtMillis })
     }

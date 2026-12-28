@@ -30,22 +30,7 @@ class NudgeSyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         try {
-            val config = NudgeConfigStore.read(applicationContext)
-            var retry = false
-            var confirmed = false
-            if (config != null) {
-                val api = NudgeApi(config)
-                retry = !flushOps(api)
-                when (val fetched = api.fetchOpenCommitments()) {
-                    is NudgeApi.Result.Ok -> {
-                        NudgeStore.writeItemsJson(applicationContext, fetched.value)
-                        confirmed = true
-                    }
-                    NudgeApi.Result.NetworkError -> retry = true
-                    else -> Unit
-                }
-            }
-            NudgeEngine.replan(applicationContext, confirmed = confirmed)
+            val retry = synchronized(StatusFlush) { refresh() }
             NudgeEngine.notifyChanged(applicationContext)
             if (retry && runAttemptCount < MAX_RETRIES) Result.retry() else Result.success()
         } catch (e: Exception) {
@@ -55,18 +40,42 @@ class NudgeSyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
         }
     }
 
-    /** Send queued status writes; false if any must be retried. */
-    private fun flushOps(api: NudgeApi): Boolean {
-        var ok = true
-        for ((id, status) in NudgeStore.readOps(applicationContext)) {
-            when (api.setStatus(id, status)) {
-                is NudgeApi.Result.Ok, NudgeApi.Result.NotFound -> NudgeStore.removeOp(applicationContext, id)
-                NudgeApi.Result.AuthError -> return true // signed out: keep them for the next sign-in
-                NudgeApi.Result.NetworkError -> ok = false
-            }
+    /**
+     * Flush, fetch and re-plan. Runs can overlap (a replaced run's request is
+     * not interrupted), so the caller holds [StatusFlush]'s lock throughout.
+     *
+     * Returns:
+     *   Whether something failed that is worth retrying.
+     */
+    private fun refresh(): Boolean {
+        val config = NudgeConfigStore.read(applicationContext)
+        if (config == null) {
+            NudgeEngine.replan(applicationContext)
+            return false
         }
-        return ok
+        val api = NudgeApi(config)
+        val flushed = flushOps(api)
+        val fetched = api.fetchOpenCommitments()
+        if (fetched is NudgeApi.Result.Ok) {
+            NudgeEngine.storeAndReplan(applicationContext, fetched.value, config, confirmed = true)
+        } else {
+            NudgeEngine.replan(applicationContext)
+        }
+        return !flushed || fetched is NudgeApi.Result.NetworkError
     }
+
+    /** Send queued status writes; false if any must be retried. */
+    private fun flushOps(api: NudgeApi): Boolean = StatusFlush.run(
+        read = { NudgeStore.readOps(applicationContext) },
+        send = { id, status ->
+            when (api.setStatus(id, status)) {
+                is NudgeApi.Result.Ok, NudgeApi.Result.NotFound -> StatusFlush.Outcome.SENT
+                NudgeApi.Result.AuthError -> StatusFlush.Outcome.SIGNED_OUT
+                NudgeApi.Result.NetworkError -> StatusFlush.Outcome.FAILED
+            }
+        },
+        remove = { op -> NudgeStore.removeOp(applicationContext, op) },
+    )
 
     companion object {
         private const val TAG = "TaskNudgesWorker"

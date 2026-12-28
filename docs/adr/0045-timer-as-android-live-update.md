@@ -49,7 +49,11 @@ notification. Trying it on a real phone (Android 17) showed two gaps:
    cached plan (ADR-0046) is synced by the app, which may not be running. The
    nudge module therefore shares the tasks it closed, and the day, with the
    guard, which skips their blocks that started by the end of that day. A
-   daily block guards again the next day.
+   daily block guards again the next day. Reopening the task in the app ends
+   this early, for one-offs and routines: once the server has accepted it, the
+   app has the phone forget the task was closed, and withdraw a Done still
+   waiting to be sent, before the nudges and the guard's plan are recalculated.
+   An ordinary sync never does, because its list may predate the Done.
 
 ## Alternatives considered
 

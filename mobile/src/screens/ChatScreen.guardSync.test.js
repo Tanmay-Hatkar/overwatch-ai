@@ -27,6 +27,7 @@ jest.mock('../api', () => ({
 }))
 
 import FocusGuard from '../../modules/focus-guard'
+import TaskNudges from '../../modules/task-nudges'
 import * as api from '../api'
 import { __resetForTests as resetFocusGuard } from '../lib/focusGuard'
 import { fakeServer, focusBlock, handedOver, settle } from '../lib/guardSyncTestUtils'
@@ -120,7 +121,12 @@ describe('ChatScreen — guard plan', () => {
     const screen = await chat({ intent: 'close_commitment', close_action: 'done', closed: [{ ...block }] }, () => {
       server.rows = [{ ...block, status: 'done' }]
     })
+    expect(TaskNudges.reopenTask).not.toHaveBeenCalled()
     await press(screen, 'Undo Done: Block a')
+    expect(TaskNudges.reopenTask).toHaveBeenCalledWith('a')
+    expect(TaskNudges.reopenTask.mock.invocationCallOrder[0]).toBeLessThan(
+      FocusGuard.setPlan.mock.invocationCallOrder[1],
+    )
     expect(handedOver(FocusGuard)).toEqual([[], ['a']])
   })
 

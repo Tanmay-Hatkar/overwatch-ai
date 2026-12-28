@@ -25,6 +25,7 @@ jest.mock('../lib/taskNudges', () => ({
   onTaskNudgesChanged: () => () => {},
   refreshTaskNudges: jest.fn(() => Promise.resolve([])),
   stopTaskTimer: jest.fn(() => Promise.resolve()),
+  reopenTask: jest.fn(() => Promise.resolve()),
 }))
 jest.mock('../onboarding/onboardingStore', () => ({
   hasSeenOnboarding: () => Promise.resolve(true),
@@ -32,7 +33,7 @@ jest.mock('../onboarding/onboardingStore', () => ({
 }))
 
 import { deleteCommitment, listCommitments, updateCommitment } from '../api'
-import { refreshTaskNudges, stopTaskTimer } from '../lib/taskNudges'
+import { refreshTaskNudges, reopenTask, stopTaskTimer } from '../lib/taskNudges'
 import TodayScreen from './TodayScreen'
 
 const task = { id: 'xyz', text: 'Edit the video', status: 'open', due_at: null, must_do: true }
@@ -65,6 +66,21 @@ describe('TodayScreen — task nudges follow in-app changes', () => {
     finishWrite({})
     await waitFor(() => expect(refreshTaskNudges).toHaveBeenCalledTimes(1))
     expect(stopTaskTimer).toHaveBeenCalledWith('xyz', 'done')
+  })
+
+  it('clears a reopened task on the phone after the server has it and before re-planning', async () => {
+    listCommitments.mockResolvedValue([{ ...task, status: 'done', updated_at: new Date().toISOString() }])
+    let finishWrite
+    updateCommitment.mockReturnValue(new Promise((resolve) => (finishWrite = resolve)))
+    const screen = await renderToday()
+    fireEvent.press(await screen.findByLabelText('Mark Edit the video not done'))
+    expect(updateCommitment).toHaveBeenCalledWith('xyz', { status: 'open' })
+    expect(reopenTask).not.toHaveBeenCalled()
+
+    finishWrite({})
+    await waitFor(() => expect(refreshTaskNudges).toHaveBeenCalledTimes(1))
+    expect(reopenTask).toHaveBeenCalledWith('xyz')
+    expect(reopenTask.mock.invocationCallOrder[0]).toBeLessThan(refreshTaskNudges.mock.invocationCallOrder[0])
   })
 
   it('stops a routine\'s timer when it is ticked done, though the server keeps it open', async () => {

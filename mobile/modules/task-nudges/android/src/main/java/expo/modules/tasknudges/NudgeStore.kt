@@ -70,10 +70,10 @@ object NudgeStore {
     @Synchronized fun markFired(context: Context, key: String, atMillis: Long) =
         writeFired(context, readFired(context) + (key to atMillis))
 
-    @Synchronized fun readDeferred(context: Context): Map<String, Long> = NudgeCodec.decodeLongMap(read(context, KEY_DEFERRED))
+    @Synchronized fun readDeferred(context: Context): Map<String, Deferral> = NudgeCodec.decodeDeferrals(read(context, KEY_DEFERRED))
 
-    @Synchronized fun writeDeferred(context: Context, deferred: Map<String, Long>) =
-        write(context, KEY_DEFERRED, NudgeCodec.encodeLongMap(deferred))
+    @Synchronized fun writeDeferred(context: Context, deferred: Map<String, Deferral>) =
+        write(context, KEY_DEFERRED, NudgeCodec.encodeDeferrals(deferred))
 
     @Synchronized fun readClosed(context: Context): Map<String, String> = NudgeCodec.decodeStringMap(read(context, KEY_CLOSED))
 
@@ -120,7 +120,10 @@ object NudgeStore {
     /** Queue PATCH /commitments/{id} {status}; a later write for the same id replaces it. */
     @Synchronized
     fun enqueueStatus(context: Context, commitmentId: String, status: String) {
-        val ops = readOps(context).filter { it.first != commitmentId } + (commitmentId to status)
+        writeOps(context, readOps(context).filter { it.first != commitmentId } + (commitmentId to status))
+    }
+
+    private fun writeOps(context: Context, ops: List<Pair<String, String>>) {
         val array = JSONArray()
         ops.forEach { (id, s) -> array.put(JSONObject().put("id", id).put("status", s)) }
         write(context, KEY_OPS, array.toString())
@@ -138,13 +141,14 @@ object NudgeStore {
             emptyList()
         }
 
+    /** Drop a sent write; one queued for the same task meanwhile, with another status, stays. */
     @Synchronized
-    fun removeOp(context: Context, commitmentId: String) {
-        val ops = readOps(context).filter { it.first != commitmentId }
-        val array = JSONArray()
-        ops.forEach { (id, s) -> array.put(JSONObject().put("id", id).put("status", s)) }
-        write(context, KEY_OPS, array.toString())
-    }
+    fun removeOp(context: Context, op: Pair<String, String>) = writeOps(context, readOps(context) - op)
+
+    /** Withdraw whatever write is still queued for a task. */
+    @Synchronized
+    fun withdrawOp(context: Context, commitmentId: String) =
+        writeOps(context, readOps(context).filter { it.first != commitmentId })
 
     // -- Usage-log events for JS (ADR-0036) ---------------------------------------
 

@@ -78,12 +78,32 @@ object NudgeEngine {
         return plan
     }
 
+    /**
+     * Store a fetched commitments list and re-plan from it, unless the user
+     * signed out (or in again) since [config] was read: the list then belongs
+     * to a session that is over.
+     *
+     * Returns:
+     *   The plan now scheduled; empty when the list was dropped.
+     */
+    @Synchronized
+    fun storeAndReplan(
+        context: Context,
+        json: String,
+        config: NudgeConfigStore.Config,
+        confirmed: Boolean = false,
+    ): List<PlannedNudge> {
+        if (NudgeConfigStore.read(context) != config) return emptyList()
+        NudgeStore.writeItemsJson(context, json)
+        return replan(context, confirmed = confirmed)
+    }
+
     /** Prune the planner's memory and give each must-do its ladder anchor. */
     private fun loadState(context: Context, items: List<TaskItem>, now: Long, zone: ZoneId, confirmed: Boolean): PlannerState {
         val today = NudgePlanner.localDate(now, zone)
         val fired = NudgeStore.readFired(context).filterValues { it > now - 3 * MS_PER_DAY }
         NudgeStore.writeFired(context, fired)
-        val deferred = NudgeStore.readDeferred(context).filterValues { it > now - MS_PER_DAY }
+        val deferred = NudgeStore.readDeferred(context).filterValues { it.atMillis > now - MS_PER_DAY }
         NudgeStore.writeDeferred(context, deferred)
         val pendingIds = NudgeStore.readOps(context).map { it.first }.toSet()
         val closed = NudgePlanner.liveClosed(NudgeStore.readClosed(context), pendingIds, items, today, confirmed)
@@ -252,7 +272,8 @@ object NudgeEngine {
     }
 
     private fun defer(context: Context, commitmentId: String, atMillis: Long) {
-        NudgeStore.writeDeferred(context, NudgeStore.readDeferred(context) + (commitmentId to atMillis))
+        val dueAt = items(context).find { it.id == commitmentId }?.dueAtMillis
+        NudgeStore.writeDeferred(context, NudgeStore.readDeferred(context) + (commitmentId to Deferral(atMillis, dueAt)))
         NudgeNotifier.cancel(context, NudgeNotifier.notificationId(commitmentId))
     }
 
@@ -274,6 +295,17 @@ object NudgeEngine {
     fun taskClosed(context: Context, commitmentId: String, outcome: String, now: Long = System.currentTimeMillis()) {
         NudgeStore.writeKept(context, NudgeStore.readKept(context) - commitmentId)
         if (NudgeStore.readTimer(context)?.commitmentId == commitmentId) stopTimer(context, now, outcome)
+    }
+
+    /**
+     * The user reopened a task in the app and the server has it: withdraw a
+     * Done / Drop still queued for it, and let its nudges and the distraction
+     * guard's block come back.
+     */
+    @Synchronized
+    fun taskReopened(context: Context, commitmentId: String) {
+        NudgeStore.withdrawOp(context, commitmentId)
+        NudgeStore.writeClosed(context, NudgeStore.readClosed(context) - commitmentId)
     }
 
     // -- Timer ---------------------------------------------------------------
@@ -378,7 +410,7 @@ object NudgeEngine {
     @Synchronized
     fun reset(context: Context) {
         NudgeScheduler.cancelAll(context)
-        NudgeStore.readTimer(context)?.let { NudgeNotifier.cancel(context, NudgeConstants.TIMER_NOTIFICATION_ID) }
+        NudgeNotifier.cancelAll(context)
         NudgeStore.clear(context)
         writeGuardBlock(context, null, System.currentTimeMillis())
     }

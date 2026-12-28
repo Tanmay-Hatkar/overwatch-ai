@@ -20,7 +20,7 @@ import { changedTasks, mergeReceipts, receiptFor } from '../lib/chatReceipts'
 import { pendingPlanTurn, planUsage } from '../lib/dayPlan'
 import { syncFocusPlan } from '../lib/focusGuard'
 import { track } from '../lib/usageLog'
-import { refreshTaskNudges, stopTaskTimer } from '../lib/taskNudges'
+import { refreshTaskNudges, reopenTask, stopTaskTimer } from '../lib/taskNudges'
 import QuickPlanChips from '../components/QuickPlanChips'
 import { planProps } from '../lib/usageEvents'
 import { speak, speakableText, stopSpeaking } from '../lib/speech'
@@ -568,6 +568,7 @@ async function undoAll(undo, step) {
     // Only a time it had is sent: an explicit null would clear its block length.
     const changes = dueAt ? { status: 'open', due_at: dueAt } : { status: 'open' }
     if (await step(() => updateCommitment(id, changes))) {
+      await reopenTask(id)
       track('plan_changed', { commitment_id: id, source: 'chat_undo', fields: 'status', status: 'open' })
     }
   }

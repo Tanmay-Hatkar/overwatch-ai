@@ -52,6 +52,18 @@ class TimerBlockTest {
     }
 
     @Test
+    fun `a daily block is guarded again the same day once its closed entry is cleared`() {
+        val plan = FocusPlan(listOf(GuardedBlock("study", "Study", null, at(28, 14), at(28, 16))), setOf("com.google.android.youtube"))
+        fun guarded(closedOn: String) = FocusRules.isDistracting(
+            "com.google.android.youtube",
+            at(28, 15),
+            plan.withoutClosed(FocusPlanCodec.decodeClosedOn(closedOn), TimeZone.getTimeZone(zone)),
+        )
+        assertFalse(guarded("""{"study":"2026-12-28"}"""))
+        assertTrue(guarded("{}"))
+    }
+
+    @Test
     fun `an unreadable closed list closes nothing`() {
         assertEquals(emptyMap<String, String>(), FocusPlanCodec.decodeClosedOn(null))
         assertEquals(emptyMap<String, String>(), FocusPlanCodec.decodeClosedOn("nope"))

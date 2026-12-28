@@ -114,6 +114,7 @@ jest.mock('./modules/task-nudges', () => ({
     clear: jest.fn(() => Promise.resolve(true)),
     sync: jest.fn(() => Promise.resolve([])),
     stopTimer: jest.fn(() => Promise.resolve(true)),
+    reopenTask: jest.fn(() => Promise.resolve(true)),
     getSettings: jest.fn(() => Promise.resolve({ intensity: 'normal', dailyBudget: 3 })),
     setIntensity: jest.fn(() => Promise.resolve(true)),
     drainEvents: jest.fn(() => Promise.resolve([])),

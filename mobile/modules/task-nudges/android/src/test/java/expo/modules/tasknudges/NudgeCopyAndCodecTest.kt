@@ -79,6 +79,13 @@ class NudgeCopyAndCodecTest {
     }
 
     @Test
+    fun `a Later answer survives a round trip with the time the task had`() {
+        val deferrals = mapOf("timed" to Deferral(5_000L, 1_000L), "untimed" to Deferral(6_000L, null))
+        assertEquals(deferrals, NudgeCodec.decodeDeferrals(NudgeCodec.encodeDeferrals(deferrals)))
+        assertEquals(emptyMap<String, Deferral>(), NudgeCodec.decodeDeferrals("garbage"))
+    }
+
+    @Test
     fun `a running countdown says when it ends, which stays true after more time`() {
         val zone = java.time.ZoneId.of("America/Toronto")
         val end = java.time.LocalDateTime.of(2026, 12, 21, 9, 48).atZone(zone).toInstant().toEpochMilli()

@@ -157,6 +157,15 @@ object NudgeNotifier {
             true
         }
 
+    /** Notifications showing now: id -> the time each is about. Empty when that can't be told. */
+    fun showing(context: Context): Map<Int, Long> =
+        try {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.activeNotifications.associate { it.id to it.notification.`when` }
+        } catch (e: Exception) {
+            emptyMap()
+        }
+
     /** Clear every notification the app has posted (sign-out): they name the old account's tasks. */
     fun cancelAll(context: Context) {
         try {
@@ -167,8 +176,9 @@ object NudgeNotifier {
     }
 
     /**
-     * Post a nudge. A ladder stop asks Keep / Drop; everything else offers
-     * Start / Done / Later. A full-screen step also launches [NudgeAlertActivity].
+     * Post a nudge. A ladder stop asks Keep / Drop (only Keep unless
+     * [canDrop]); everything else offers Start / Done / Later. A full-screen
+     * step also launches [NudgeAlertActivity].
      *
      * Returns:
      *   Whether it was shown (false when notifications are off).
@@ -181,6 +191,7 @@ object NudgeNotifier {
         title: String,
         body: String,
         fullScreen: Boolean,
+        canDrop: Boolean,
         now: Long,
     ): Boolean {
         ensureChannels(context)
@@ -199,7 +210,7 @@ object NudgeNotifier {
             builder.addAction(0, label, actionIntent(context, action, commitmentId, key, kind, now))
         if (kind == NudgeKind.LADDER_STOP.wire) {
             add(KEEP, "Keep")
-            add(DROP, "Drop it")
+            if (canDrop) add(DROP, "Drop it")
         } else {
             add(START, "Start")
             add(DONE, "Done")
@@ -212,13 +223,22 @@ object NudgeNotifier {
         return notify(context, notificationId(commitmentId), builder)
     }
 
-    /** Swap a nudge's buttons for the Later choices, quietly. */
-    fun postLaterMenu(context: Context, commitmentId: String, key: String, kind: String, title: String?, postedAt: Long) {
+    /** Swap a nudge's buttons for the Later choices, quietly; Drop only when [canDrop]. */
+    fun postLaterMenu(
+        context: Context,
+        commitmentId: String,
+        key: String,
+        kind: String,
+        title: String?,
+        canDrop: Boolean,
+        postedAt: Long,
+    ) {
         ensureChannels(context)
         val builder = NotificationCompat.Builder(context, NudgeConstants.CHANNEL_NUDGES)
             .setSmallIcon(smallIcon(context))
             .setContentTitle(title ?: "Later")
             .setContentText("When should I remind you again?")
+            .setWhen(postedAt)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setOnlyAlertOnce(true)
             .setSilent(true)
@@ -226,7 +246,7 @@ object NudgeNotifier {
             .setAutoCancel(true)
         builder.addAction(0, "In 1 hr", actionIntent(context, LATER_1H, commitmentId, key, kind, postedAt))
         builder.addAction(0, "Tonight", actionIntent(context, TONIGHT, commitmentId, key, kind, postedAt))
-        builder.addAction(0, "Drop it", actionIntent(context, DROP, commitmentId, key, kind, postedAt))
+        if (canDrop) builder.addAction(0, "Drop it", actionIntent(context, DROP, commitmentId, key, kind, postedAt))
         notify(context, notificationId(commitmentId), builder)
     }
 

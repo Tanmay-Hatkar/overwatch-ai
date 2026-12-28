@@ -83,7 +83,8 @@ export async function refreshTaskNudges() {
 
 /**
  * Tell the native side a task was done, dropped or deleted in the app: its
- * timer stops (if it has one running) and its must-do Keep is forgotten.
+ * nudge is taken down, its timer stops (if it has one running) and its Later
+ * and must-do Keep are forgotten.
  * Best-effort: never throws.
  *
  * Args:

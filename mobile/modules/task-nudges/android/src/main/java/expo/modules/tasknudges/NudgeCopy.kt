@@ -51,10 +51,15 @@ object NudgeCopy {
      * range, worked out from the task itself. The saved reminder phrase is
      * never used here. It is a sentence written once for the time the task
      * had then ("You said you'd study at 9:15"), and nothing on the phone can
-     * tell whether the task has moved since.
+     * tell whether the task has moved since. [late] when that start has
+     * already passed (a nudge missed while the phone was off).
      */
-    fun chosenTime(item: TaskItem, startMillis: Long, zone: ZoneId): String {
-        val ask = if (item.leadMinutes > 0) "Coming up soon. Ready?" else "You said you'd do this now. Start?"
+    fun chosenTime(item: TaskItem, startMillis: Long, zone: ZoneId, late: Boolean = false): String {
+        val ask = when {
+            late -> "This has already started. Start now?"
+            item.leadMinutes > 0 -> "Coming up soon. Ready?"
+            else -> "You said you'd do this now. Start?"
+        }
         return "${timeRange(startMillis, item.durationMinutes, zone)} · $ask"
     }
 
@@ -132,8 +137,11 @@ object NudgeCopy {
     /** "I'll stop bugging you about this one". */
     fun stopTitle(): String = "Should I stop?"
 
-    fun stopBody(item: TaskItem): String =
-        "I'll stop bugging you about “${item.text}”. Keep it, or drop it?"
+    /** A routine can't be dropped from a nudge (that would end the series), so it isn't offered. */
+    fun stopBody(item: TaskItem): String {
+        val ask = if (item.isRecurring) "Keep it on your list?" else "Keep it, or drop it?"
+        return "I'll stop bugging you about “${item.text}”. $ask"
+    }
 
     // -- Timer -----------------------------------------------------------------
 

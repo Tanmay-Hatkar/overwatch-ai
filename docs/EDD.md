@@ -278,11 +278,12 @@ reminders natively, so they arrive and can be answered without the app.
 
 - `NudgePlanner` (pure, JVM-tested): open commitments + now + settings +
   state → the next 3 days of `PlannedNudge`s. Own time first; untimed or
-  already-missed tasks get a slot (Morning 9:00, After lunch 14:00, Evening
+  saved-too-late tasks get a slot (Morning 9:00, After lunch 14:00, Evening
   19:00, least-used first, a slot near a planned nudge counts as used, daily
   budget 3); carried-over one-offs for 3 days; untimed rest after 7 days;
   Later replaces the nudge it answers until the task's time is changed (a
-  routine's own nudge after that instant stays); a nudge
+  routine's own nudge after that instant stays); a task's own nudge missed
+  in the last 2 hours is planned at its past time, so it goes off at once; a nudge
   at a chosen time is keyed by that instant, so a moved task is nudged again;
   closed or running tasks are skipped. The
   newest open `must_do` gets the ladder (`LadderSteps`, per intensity) from
@@ -290,7 +291,7 @@ reminders natively, so they arrive and can be answered without the app.
   its current due day, applied at plan time), then after 2 ignored days a
   single "stop?" ask, then a quiet nudge. Keep on the ask ends the ladder
   (a `keptMustDos` marker, cleared once it's no longer the open must-do or
-  is closed, so later answers don't re-arm it); Drop closes the task.
+  is closed, so later answers don't re-arm it); Drop closes the task (one-offs only).
 - `NudgeEngine`: `replan` (stops a timer whose task is no longer open in
   the list; load + prune state, plan, `NudgeScheduler` reconciles exact
   alarms, logs `reminder_scheduled`; a notification-closed task's `closedOn`
@@ -299,11 +300,13 @@ reminders natively, so they arrive and can be answered without the app.
   `taskReopened`), `storeAndReplan` (stores a fetched list; dropped if the
   user signed out since it was requested, or if a list whose fetch started
   later was already stored: `FetchOrder` numbers the app's and the worker's
-  fetches), `restoreTimer` (silently puts back a swiped-away timer
+  fetches; takes down showing nudges of tasks the list closed or moved),
+  `restoreTimer` (silently puts back a swiped-away timer
   notification, on app foreground and each worker run), `taskReopened` (JS `reopenTask`
   bridge: withdraws a queued Done / Drop and clears `closedOn`),
   `taskClosed` (JS `stopTimer` bridge and notification Done / Drop: stops
-  that task's timer and forgets its Keep; an edit never stops a timer),
+  that task's timer, takes down its nudge and forgets its Later and Keep; an
+  edit never stops a timer),
   `onAlarm` (post,
   log `reminder_delivered`; ladder steps over 30 min late are skipped; a
   key is delivered once, so an alarm a re-plan re-armed, or a kept

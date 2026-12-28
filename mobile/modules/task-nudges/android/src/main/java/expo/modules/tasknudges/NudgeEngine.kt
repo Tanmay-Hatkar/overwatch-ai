@@ -38,6 +38,11 @@ object NudgeEngine {
 
     private fun items(context: Context) = NudgeCodec.decodeItems(NudgeStore.readItemsJson(context))
 
+    private fun item(context: Context, commitmentId: String) = items(context).find { it.id == commitmentId }
+
+    /** Only a one-off can be dropped from a notification: dropping a routine would end the series. */
+    private fun canDrop(item: TaskItem?): Boolean = item?.isRecurring == false
+
     // -- Re-plan ---------------------------------------------------------------
 
     /**
@@ -102,8 +107,23 @@ object NudgeEngine {
         confirmed: Boolean = false,
     ): List<PlannedNudge> {
         if (NudgeConfigStore.read(context) != config || !fetches.apply(order)) return emptyList()
+        val before = items(context)
         NudgeStore.writeItemsJson(context, json)
+        cancelOutdated(context, before, NudgeCodec.decodeItemsOrNull(json))
         return replan(context, confirmed = confirmed)
+    }
+
+    /** Take down the nudges still showing for tasks the new list closed or moved. */
+    private fun cancelOutdated(context: Context, before: List<TaskItem>, after: List<TaskItem>?) {
+        after ?: return
+        val zone = zone()
+        val current = after.associateBy { it.id }
+        val showing = NudgeNotifier.showing(context)
+        before.forEach { item ->
+            val id = NudgeNotifier.notificationId(item.id)
+            val shownAt = showing[id] ?: return@forEach
+            if (NudgePlanner.nudgeOutdated(item, current[item.id], shownAt, zone)) NudgeNotifier.cancel(context, id)
+        }
     }
 
     /** Prune the planner's memory and give each must-do its ladder anchor. */
@@ -180,6 +200,7 @@ object NudgeEngine {
             title = intent.getStringExtra(NudgeConstants.EXTRA_TITLE) ?: "Hyperfocus",
             body = intent.getStringExtra(NudgeConstants.EXTRA_BODY) ?: "",
             fullScreen = intent.getBooleanExtra(NudgeConstants.EXTRA_FULL_SCREEN, false),
+            canDrop = canDrop(item(context, commitmentId)),
             now = now,
         )
         NudgeStore.enqueueEvent(
@@ -210,9 +231,11 @@ object NudgeEngine {
         val now = System.currentTimeMillis()
 
         if (action == NudgeNotifier.LATER) {
-            NudgeNotifier.postLaterMenu(context, commitmentId, key, kind, items(context).find { it.id == commitmentId }?.text, postedAt)
+            val item = item(context, commitmentId)
+            NudgeNotifier.postLaterMenu(context, commitmentId, key, kind, item?.text, canDrop(item), postedAt)
             return
         }
+        if (action == NudgeNotifier.DROP && !canDrop(item(context, commitmentId))) return
         apply(context, action, commitmentId, now)
         if (action in ANSWERS) {
             NudgeStore.enqueueEvent(
@@ -280,28 +303,28 @@ object NudgeEngine {
     }
 
     private fun defer(context: Context, commitmentId: String, atMillis: Long) {
-        val dueAt = items(context).find { it.id == commitmentId }?.dueAtMillis
+        val dueAt = item(context, commitmentId)?.dueAtMillis
         NudgeStore.writeDeferred(context, NudgeStore.readDeferred(context) + (commitmentId to Deferral(atMillis, dueAt)))
         NudgeNotifier.cancel(context, NudgeNotifier.notificationId(commitmentId))
     }
 
     /** Done or Drop: stop nudging now, and queue the server write. */
     private fun close(context: Context, commitmentId: String, status: String, now: Long, zone: ZoneId) {
-        NudgeNotifier.cancel(context, NudgeNotifier.notificationId(commitmentId))
-        val item = items(context).find { it.id == commitmentId }
-        val day = if (status == "done") NudgePlanner.doneDay(item, now, zone) else NudgePlanner.localDate(now, zone)
+        val day = NudgePlanner.closedDay(item(context, commitmentId), now, zone)
         NudgeStore.writeClosed(context, NudgeStore.readClosed(context) + (commitmentId to day.toString()))
-        NudgeStore.writeDeferred(context, NudgeStore.readDeferred(context) - commitmentId)
         NudgeStore.enqueueStatus(context, commitmentId, status)
         taskClosed(context, commitmentId, if (status == "done") "done" else "dropped", now)
     }
 
     /**
-     * A task was done, dropped or deleted (here, or in the app): stop its
-     * timer, recording [outcome], and forget its Keep.
+     * A task was done, dropped or deleted (here, or in the app): take down
+     * its nudge, forget its Later and its Keep, and stop its timer, recording
+     * [outcome].
      */
     @Synchronized
     fun taskClosed(context: Context, commitmentId: String, outcome: String, now: Long = System.currentTimeMillis()) {
+        NudgeNotifier.cancel(context, NudgeNotifier.notificationId(commitmentId))
+        NudgeStore.writeDeferred(context, NudgeStore.readDeferred(context) - commitmentId)
         NudgeStore.writeKept(context, NudgeStore.readKept(context) - commitmentId)
         if (NudgeStore.readTimer(context)?.commitmentId == commitmentId) stopTimer(context, now, outcome)
     }
@@ -328,7 +351,7 @@ object NudgeEngine {
             return
         }
         if (existing != null) stopTimer(context, now, "switched")
-        val item = items(context).find { it.id == commitmentId }
+        val item = item(context, commitmentId)
         val timer = TimerState(
             commitmentId = commitmentId,
             text = item?.text ?: "Your task",

@@ -1,6 +1,7 @@
 package expo.modules.tasknudges
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -25,6 +26,14 @@ class NudgeCopyAndCodecTest {
         val tuesday = NudgeCopy.ladder(item, Intensity.NORMAL, 0, 5, dayIndex = 1)
         assertTrue(monday != tuesday)
         assertTrue(monday.contains("Edit the video"))
+    }
+
+    @Test
+    fun `the stop question offers to drop a one-off, never a routine`() {
+        assertTrue(NudgeCopy.stopBody(item).contains("drop it"))
+        for (recurrence in listOf("daily", "weekly")) {
+            assertFalse(NudgeCopy.stopBody(item.copy(recurrence = recurrence)).contains("drop"))
+        }
     }
 
     @Test

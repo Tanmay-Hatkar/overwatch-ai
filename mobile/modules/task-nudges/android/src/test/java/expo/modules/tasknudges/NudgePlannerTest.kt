@@ -208,7 +208,7 @@ class NudgePlannerTest {
         val timed = item("t", dueAt = at(23, 30, yesterday), recurrence = "daily")
         val untimed = item("u", recurrence = "daily")
         val now = at(0, 30)
-        val closed = listOf(timed, untimed).associate { it.id to NudgePlanner.doneDay(it, now, zone).toString() }
+        val closed = listOf(timed, untimed).associate { it.id to NudgePlanner.closedDay(it, now, zone).toString() }
         val nudges = plan(listOf(timed, untimed), now = now, state = PlannerState(closedOn = closed)).on(today)
         assertEquals(listOf("u" to at(9), "t" to at(23, 30)), nudges.map { it.commitmentId to it.fireAtMillis })
     }
@@ -216,12 +216,111 @@ class NudgePlannerTest {
     @Test
     fun `Done otherwise closes today`() {
         val overdue = item("a", dueAt = at(9, 0, yesterday), recurrence = "daily")
-        assertEquals(today, NudgePlanner.doneDay(overdue, at(9, 10), zone))
+        assertEquals(today, NudgePlanner.closedDay(overdue, at(9, 10), zone))
         // Moved to later today: the server rolls this very occurrence forward.
-        assertEquals(today, NudgePlanner.doneDay(item("b", dueAt = at(15), recurrence = "daily"), at(9, 10), zone))
-        assertEquals(today, NudgePlanner.doneDay(item("c", recurrence = "daily"), at(9, 10), zone))
-        assertEquals(today, NudgePlanner.doneDay(item("d", dueAt = at(23, 30, yesterday)), at(0, 30), zone))
-        assertEquals(today, NudgePlanner.doneDay(null, at(0, 30), zone))
+        assertEquals(today, NudgePlanner.closedDay(item("b", dueAt = at(15), recurrence = "daily"), at(9, 10), zone))
+        assertEquals(today, NudgePlanner.closedDay(item("c", recurrence = "daily"), at(9, 10), zone))
+        assertEquals(today, NudgePlanner.closedDay(item("d", dueAt = at(23, 30, yesterday)), at(0, 30), zone))
+        assertEquals(today, NudgePlanner.closedDay(null, at(0, 30), zone))
+    }
+
+    @Test
+    fun `Later past midnight still comes on a day the task has no occurrence`() {
+        val lastCarryDay = today.minusDays(1L + NudgeConstants.CARRY_OVER_DAYS)
+        val tasks = listOf(
+            item("weekly", dueAt = at(23, 15, yesterday), recurrence = "weekly"),
+            item("carried", dueAt = at(10, 0, lastCarryDay)),
+            item("parked", created = at(8, 0, yesterday.minusDays(NudgeConstants.PARK_AFTER_DAYS.toLong()))),
+            item("must", dueAt = at(23, 15, yesterday), recurrence = "weekly", mustDo = true),
+        )
+        for (task in tasks) {
+            val deferred = mapOf(task.id to Deferral(at(0, 15), task.dueAtMillis))
+            val without = plan(listOf(task), now = at(23, 16, yesterday)).on(today)
+            assertTrue(task.id, without.isEmpty())
+            val nudges = plan(listOf(task), now = at(23, 16, yesterday), state = PlannerState(deferred = deferred)).on(today)
+            assertEquals(task.id, listOf(at(0, 15)), nudges.map { it.fireAtMillis })
+        }
+    }
+
+    // -- Missed while the phone was off ---------------------------------------------
+
+    @Test
+    fun `a nudge missed while the phone was off is caught up once`() {
+        val task = item("m", dueAt = at(9, 5), duration = 15)
+        val missed = plan(listOf(task), now = at(9, 10)).on(today).single()
+        assertEquals(NudgePlanner.timeKey("m", at(9, 5)), missed.key)
+        assertTrue(missed.fireAtMillis <= at(9, 10))
+        val body = missed.body.replace('\u202F', ' ')
+        assertTrue(body, body.contains("9:05 AM – 9:20 AM"))
+        assertFalse(body, body.contains("do this now"))
+        assertFalse(NudgePlanner.skipLate(missed.kind.wire, at(9, 10) - missed.fireAtMillis))
+        val delivered = PlannerState(firedKeys = setOf(missed.key))
+        assertTrue(plan(listOf(task), now = at(9, 11), state = delivered).on(today).isEmpty())
+    }
+
+    @Test
+    fun `a routine's missed nudge is caught up, a nudge missed over two hours ago is not`() {
+        val gym = item("gym", dueAt = at(9, 0, yesterday), recurrence = "daily")
+        assertEquals(1, plan(listOf(gym), now = at(11)).on(today).size)
+        assertTrue(plan(listOf(gym), now = at(11, 1)).on(today).isEmpty())
+    }
+
+    @Test
+    fun `nothing is caught up for a task done, put off or saved after its time`() {
+        val now = at(9, 30)
+        fun nudged(task: TaskItem, state: PlannerState = PlannerState()) =
+            plan(listOf(task), now, state).on(today).map { it.fireAtMillis }
+        val gym = item("gym", dueAt = at(9, 0, yesterday), recurrence = "daily")
+        assertTrue(nudged(item("a", dueAt = at(9), status = "done")).isEmpty())
+        assertTrue(nudged(gym.copy(dueAtMillis = at(9, 0, today.plusDays(1)))).isEmpty())
+        assertTrue(nudged(gym, PlannerState(closedOn = mapOf("gym" to today.toString()))).isEmpty())
+        assertEquals(listOf(at(10)), nudged(gym, PlannerState(deferred = mapOf("gym" to Deferral(at(10), gym.dueAtMillis)))))
+        assertEquals(listOf(at(14)), nudged(item("late", dueAt = at(9), created = at(9, 20))))
+        assertEquals(listOf(at(14)), nudged(item("moved", dueAt = at(9), updated = at(9, 20))))
+    }
+
+    @Test
+    fun `a must-do already nudged at its time isn't caught up once its ladder ends`() {
+        val must = item("must", dueAt = at(9, 0, today.minusDays(2)), recurrence = "daily", mustDo = true)
+        for (key in listOf(NudgePlanner.stopKey("must", today), NudgePlanner.ladderKey("must", at(9)))) {
+            val kept = PlannerState(firedKeys = setOf(key), kept = setOf("must"))
+            assertTrue(plan(listOf(must), now = at(9, 5), state = kept).on(today).isEmpty())
+        }
+    }
+
+    @Test
+    fun `slot nudges and ladder steps are not caught up`() {
+        val nudges = plan(listOf(item("u"), item("must", dueAt = at(9), mustDo = true)), now = at(9, 30)).on(today)
+        assertTrue(nudges.all { it.fireAtMillis > at(9, 30) })
+    }
+
+    // -- Nudges already showing -----------------------------------------------------
+
+    @Test
+    fun `a showing nudge is outdated once its task is closed, gone or moved`() {
+        val task = item("m", dueAt = at(21, 15))
+        fun outdated(after: TaskItem?) = NudgePlanner.nudgeOutdated(task, after, at(21, 15), zone)
+        assertTrue(outdated(null))
+        assertTrue(outdated(task.copy(status = "done")))
+        assertTrue(outdated(task.copy(dueAtMillis = at(21, 5))))
+        assertTrue(outdated(task.copy(dueAtMillis = at(21, 15, today.plusDays(1)))))
+        assertTrue(outdated(task.copy(dueAtMillis = null)))
+        assertFalse(outdated(task.copy(text = "Renamed", updatedAtMillis = at(21, 16))))
+    }
+
+    @Test
+    fun `a routine's showing nudge goes when its day is done, not when an earlier day is`() {
+        val gym = item("gym", dueAt = at(9, 0, yesterday), recurrence = "daily")
+        fun outdated(due: Long) = NudgePlanner.nudgeOutdated(gym, gym.copy(dueAtMillis = due), at(9), zone)
+        assertTrue(outdated(at(9, 0, today.plusDays(1))))
+        assertFalse(outdated(at(9)))
+    }
+
+    @Test
+    fun `an untimed task's showing nudge goes when it is given a time or another day`() {
+        val task = item("u")
+        assertTrue(NudgePlanner.nudgeOutdated(task, task.copy(dueAtMillis = at(15)), at(9), zone))
+        assertTrue(NudgePlanner.nudgeOutdated(task, task.copy(dueAtMillis = at(9, 0, today.plusDays(1))), at(9), zone))
     }
 
     // -- Moved by hand -------------------------------------------------------------

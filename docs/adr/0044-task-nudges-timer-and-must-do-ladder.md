@@ -38,6 +38,10 @@ should get louder if it is ignored, without nagging about everything.
      the slots. A slot already near a planned nudge counts as used.
    - Missed one-off tasks carry over for three days. Untimed tasks rest after
      a week. Recurring routines repeat at their clock time.
+   - A task's own nudge missed because the phone was off or restarting is
+     shown once at the next re-plan, up to two hours late and only on its day.
+     Not if the task was since closed, put off, or saved after that time. Slot
+     nudges and ladder steps are not caught up.
    - Slot nudges have a daily budget of 3. Each task gets one quiet nudge a
      day.
 3. **Capture asks when and how long.**
@@ -50,6 +54,10 @@ should get louder if it is ignored, without nagging about everything.
    - The buttons are Start, Done and Later.
    - Later opens a second notification with In 1 hr, Tonight and Drop it.
      Android shows at most three buttons, so this is a submenu.
+   - Drop it is offered on one-off tasks only, as in the evening reflection:
+     dropping a daily or weekly task would end the series, not skip a day.
+   - A nudge still showing is taken down when its task is done, dropped,
+     deleted or moved in the app, so an old one can't be answered.
    - Done and Drop are written to the server by a queued WorkManager job, so
      they work without opening the app.
    - The app re-plans on start, on foreground, after chat changes the plan,
@@ -86,7 +94,8 @@ should get louder if it is ignored, without nagging about everything.
      one: Keep or Drop?". Keep ends the ladder: the task stays and gets the
      ordinary quiet nudge, the same as leaving the question unanswered, and
      later answers to that nudge don't restart the ladder until the task is
-     unstarred (re-starred), done or dropped. Drop removes it.
+     unstarred (re-starred), done or dropped. Drop removes it; a daily or
+     weekly must-do is only offered Keep.
    - There are no streaks and no scores.
 7. **Ring escalation (ADR-0021) is for meetings and events only.** Expo
    scheduled reminders and stale checks are replaced by task nudges on
@@ -134,7 +143,8 @@ should get louder if it is ignored, without nagging about everything.
     notification.
 - Notification-button writes are eventually consistent: they reach the
   server when the queued job runs (needs network).
-- A clock jump or a phone switched off can deliver several alarms at once.
+- A clock jump or a phone switched off can deliver several alarms at once,
+  and a task's own nudge more than two hours late is not shown.
   Ladder steps more than 30 minutes late are skipped, so Android's
   notification cooldown doesn't mute the last call.
 

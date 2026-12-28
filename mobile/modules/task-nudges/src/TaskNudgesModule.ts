@@ -13,7 +13,7 @@ declare class TaskNudgesModule extends NativeModule<TaskNudgesEvents> {
   startFetch(): number
   /** Dropped when a list whose fetch started later was already used, or after a sign-out. */
   sync(commitmentsJson: string, order: number): Promise<PlannedNudge[]>
-  /** A task was done, dropped or deleted in the app: stop its timer, if running, and forget its Keep. */
+  /** A task was done, dropped or deleted in the app: take down its nudge, stop its timer, if running, and forget its Later and Keep. */
   stopTimer(commitmentId: string, outcome: 'done' | 'dropped' | 'deleted'): Promise<boolean>
   /** A task was reopened in the app: withdraw a queued Done / Drop and stop treating it as closed. */
   reopenTask(commitmentId: string): Promise<boolean>

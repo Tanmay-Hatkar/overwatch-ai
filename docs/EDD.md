@@ -232,15 +232,17 @@ private usage log does, while it is switched on (ADR-0036).
   `FocusGuardScreen` picks distracting apps (`POST/DELETE /focus/targets`
   with `kind=android_package`). Both are hidden routes of the bottom
   tab navigator (no tab, bar hidden while open), opened from the shield
-  icon in Today's header on Android; back returns to Today.
+  icon in Today's header or from `GuardStatusCard` on Android; back returns
+  to Today.
 - `GuardStatusCard` (Today, Android only) lists what still stops the popup
   (`lib/guardReadiness.js`: consent, chosen apps, accessibility service),
   one action at a time, including Android's "Allow restricted settings"
   steps for sideloaded builds. It offers a seven-app starting list, saved
   through `POST /focus/targets`, and shrinks to one row once ready, saying
   when the popup is active today or that no focus block is left. "Test
-  the guard" adds a 3-minute block to the cached plan on the phone only;
-  its answers go to neither `/focus/events` nor the usage log.
+  the guard" adds a block to the cached plan on the phone only, until the
+  test popup is answered or 3 minutes pass; its answers go to neither
+  `/focus/events` nor the usage log.
 - Usage log (ADR-0036): while JS has switched it on
   (`setUsageLogEnabled`), the service and nudge also queue
   `distraction_detected`, `nudge_shown` and `nudge_response` (with the

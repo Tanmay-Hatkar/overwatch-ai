@@ -155,8 +155,9 @@ where it's deliberately headed next, not the original MVP guess.
   guarded block, rather than only on a clock/staleness trigger. Built so
   far: timed blocks with a focus flag (ADR-0027) and the focus rules API —
   distraction targets, today's guarded blocks, outcome-only events — with
-  detection on the device and only outcomes synced (ADR-0029). Not built
-  yet: client-side detection on Android and in the browser.
+  detection on the device and only outcomes synced (ADR-0029), and the
+  Android popup, with setup status and a test on Today (ADR-0034,
+  ADR-0046). Not built yet: detection in the browser.
 
 ### Out of scope for v1
 

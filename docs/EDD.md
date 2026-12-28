@@ -229,11 +229,9 @@ private usage log does, while it is switched on (ADR-0036).
   in flight at that moment is dropped): today from `GET /focus/today` plus
   the next seven days, worked out from `GET /commitments` by
   `lib/guardDays.js` so the popup works on days the app isn't opened
-  (ADR-0046). It is synced when Today loads, and after each task change on
-  Today, in chat (including Undo and a locked-in plan), in Reflect, or by
-  Done on a reminder. It also holds the consent flag and the queue of
-  answered nudges. JS drains the queue and posts outcome-only
-  `POST /focus/events`, with an offline outbox.
+  (ADR-0046, which lists when it is synced). It also holds the consent flag
+  and the queue of answered nudges. JS drains the queue and posts
+  outcome-only `POST /focus/events`, with an offline outbox.
 - Screens: `FocusDisclosureScreen` (standalone prominent disclosure and
   affirmative consent, versioned) gates enabling the service;
   `FocusGuardScreen` picks distracting apps (`POST/DELETE /focus/targets`
@@ -473,7 +471,8 @@ Targets:
   is built once per run from the real migrations and every table is
   truncated before each test (ADR-0038, `backend/tests/pg.py`)
 - Mobile: Jest + React Native Testing Library; the focus guard's pure
-  Kotlin (rules, nudge policy, plan codec) runs as JUnit on a plain JVM via
+  Kotlin (rules, nudge policy and content, plan codec, usage-log entries)
+  runs as JUnit on a plain JVM via
   `mobile/modules/focus-guard/scripts/test-jvm.sh` (CI job *Focus guard
   Kotlin tests*)
 - Manual end-to-end verification before marking a slice "done"

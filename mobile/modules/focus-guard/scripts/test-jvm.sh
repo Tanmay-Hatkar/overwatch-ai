@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Run the focus guard's pure-Kotlin unit tests (rules, nudge policy, plan
-# codec, usage-log entries) on a plain JVM, without an Android SDK or a Gradle build.
+# Run the focus guard's pure-Kotlin unit tests (rules, nudge policy and
+# content, plan codec, usage-log entries) on a plain JVM, without an Android SDK or a Gradle build.
 #
 # The Android/Gradle route also works after `expo prebuild`
 # (./gradlew :focus-guard:testDebugUnitTest); this script is what CI runs.
@@ -19,8 +19,8 @@ trap 'rm -rf "$OUT"' EXIT
 
 CP="$LIBS/junit.jar:$LIBS/hamcrest.jar:$LIBS/json.jar"
 
-# Only the Android-free sources: the evaluator, the nudge policy, the codec,
-# and the usage-log entries (ADR-0036).
+# Only the Android-free sources: the evaluator, the nudge policy and content,
+# the codec, and the usage-log entries (ADR-0036).
 kotlinc \
   "$MAIN/FocusRules.kt" "$MAIN/NudgePolicy.kt" "$MAIN/FocusConstants.kt" "$MAIN/FocusPlanCodec.kt" \
   "$MAIN/UsageEvents.kt" "$MAIN/NudgeContent.kt" \

@@ -22,8 +22,8 @@ private class MissingContextException :
  *
  * JS -> native: hand over the cached plan (setPlan / clearPlan), switch the
  * guard on after in-app consent (setEnabled), check and open the system
- * Accessibility settings, list launchable apps for the picker, drain
- * answered nudges, and switch and drain the usage-log queue (ADR-0036).
+ * Accessibility settings, open the App info page, list launchable apps for
+ * the picker, drain answered nudges, and switch and drain the usage-log queue (ADR-0036).
  * Native -> JS: the "nudgeAnswered" event (no payload) tells a live bridge
  * to drain the queue; the queue is the single source of answers, so an
  * answer is never delivered twice.

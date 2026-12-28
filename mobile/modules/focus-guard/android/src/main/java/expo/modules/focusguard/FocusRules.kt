@@ -77,7 +77,7 @@ object FocusRules {
     /**
      * The block a distraction interrupts, or null when [observedPackage] is
      * not a distraction at [atMillis]. Same rule as [isDistracting], but
-     * returns the block so the nudge can show its reminder phrase.
+     * returns the block so the nudge can show its task and when it ends.
      */
     fun distractingBlock(observedPackage: String, atMillis: Long, plan: FocusPlan): GuardedBlock? {
         val block = activeBlock(atMillis, plan.blocks) ?: return null

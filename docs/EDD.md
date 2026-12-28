@@ -216,8 +216,9 @@ private usage log does, while it is switched on (ADR-0036).
 - `FocusGuardService` — an AccessibilityService subscribed only to
   `TYPE_WINDOW_STATE_CHANGED`, `canRetrieveWindowContent=false`. It reads
   only the foreground package name and its only action is opening
-  `NudgeActivity`, which shows the task and when it ends in the app's light
-  or dark colours (`res/values*/colors.xml`, copied from `theme.js`).
+  `NudgeActivity`, which shows the task and when it ends, not its
+  `reminder_phrase` (ADR-0046), in the app's light or dark colours
+  (`res/values*/colors.xml`, copied from `theme.js`).
 - `FocusRules.kt` — a pure port of `focus_rules.py` for `android_package`
   targets: distracting iff the package is a target and now is inside a
   guarded block `[start, end)`. JVM tests mirror the Python tables.
@@ -228,7 +229,9 @@ private usage log does, while it is switched on (ADR-0036).
   in flight at that moment is dropped): today from `GET /focus/today` plus
   the next seven days, worked out from `GET /commitments` by
   `lib/guardDays.js` so the popup works on days the app isn't opened
-  (ADR-0046). It also holds the consent flag and the queue of
+  (ADR-0046). It is synced when Today loads, and after each task change on
+  Today, in chat (including Undo and a locked-in plan), in Reflect, or by
+  Done on a reminder. It also holds the consent flag and the queue of
   answered nudges. JS drains the queue and posts outcome-only
   `POST /focus/events`, with an offline outbox.
 - Screens: `FocusDisclosureScreen` (standalone prominent disclosure and

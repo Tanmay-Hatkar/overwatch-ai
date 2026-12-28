@@ -23,8 +23,9 @@ Mobile app (React Native + Expo)  ↔  FastAPI backend  ↔  Postgres (Supabase,
 
 `mobile/` is the only client (ADR-0024). It authenticates with a bearer
 JWT obtained via Google sign-in in the system browser, deep-linked back as
-`hyperfocus://auth?token=…`. Due-time reminders and the stale-plan
-notification are scheduled **on the device**; the server's only background
+`hyperfocus://auth?token=…`. Reminders are scheduled **on the device**: on
+Android by the native task nudges (ADR-0044, §3), which also replace the
+stale-plan notification there. The server's only background
 job is the StaleCheckScheduler, which records the one-time check-in as a
 conversation turn. See `HANDBOOK.md` §3–4 for the component map and a
 request walkthrough. A browser build of the same app is deployed by Vercel
@@ -280,7 +281,7 @@ reminders natively, so they arrive and can be answered without the app.
   state → the next 3 days of `PlannedNudge`s. Own time first; untimed or
   saved-too-late tasks get a slot (Morning 9:00, After lunch 14:00, Evening
   19:00, least-used first, a slot near a planned nudge counts as used, daily
-  budget 3); carried-over one-offs for 3 days; untimed rest after 7 days;
+  budget 3, which nudges already sent use up even once answered); carried-over one-offs for 3 days; untimed rest after 7 days;
   Later replaces the nudge it answers until the task's time is changed (a
   routine's own nudge after that instant stays); a task's own nudge or a Later missed
   in the last 2 hours is planned at its past time, so it goes off at once; a nudge
@@ -563,6 +564,7 @@ Targets:
 - Mobile: Jest + React Native Testing Library; the focus guard's pure
   Kotlin (rules, nudge policy and content, plan codec, usage-log entries)
   runs as JUnit on a plain JVM via
-  `mobile/modules/focus-guard/scripts/test-jvm.sh` (CI job *Focus guard
+  `mobile/modules/focus-guard/scripts/test-jvm.sh`, and the task nudges'
+  via `mobile/modules/task-nudges/scripts/test-jvm.sh` (CI job *Focus guard
   Kotlin tests*)
 - Manual end-to-end verification before marking a slice "done"

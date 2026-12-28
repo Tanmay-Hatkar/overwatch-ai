@@ -148,7 +148,11 @@ where it's deliberately headed next, not the original MVP guess.
   weekly goals (ADR-0026): chat or one-tap +1 logging, Monday reset, and a
   once-a-week "keep going / adjust / call it good" check-in
 - Stale-plan detection (one-time, conversational, ADR-0017)
-- Reminder escalation for ignored reminders (ring alarm, ADR-0019)
+- Task nudges on Android (ADR-0044, ADR-0045): every open task gets a
+  reminder answered from the notification (Start / Done / Later), Start runs
+  a live timer on the lock screen and status bar, and one starred must-do a
+  day gets louder if ignored
+- Ring alarm for ignored meetings and events (ADR-0019, ADR-0044)
 - Home-screen widget (ADR-0020)
 - **Usage-aware, plan-aware distraction intervention — in progress.**
   Nudge in the moment when a distracting app or site is opened during a

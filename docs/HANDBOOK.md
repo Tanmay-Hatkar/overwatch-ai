@@ -14,7 +14,7 @@ The system has three core surfaces:
 
 1. **Chat** — type "remind me to call mom at 7" or "what's overdue?" — the LLM classifies intent, takes action, and replies.
 2. **Briefings** — every morning, the LLM looks at today's commitments + calendar events and writes you a one-line "here's your day."
-3. **Web Push reminders** — when something hits its due time, your phone or laptop pings — even if the browser tab is closed.
+3. **Reminders** — when something hits its due time, your phone tells you, even if the app is closed.
 
 ---
 
@@ -58,8 +58,8 @@ After that, you're not just "familiar" — you can confidently add a feature.
        │           │                      Calendar connect, sign out; ADR-0031) │
        │           └─ LoginScreen      (Google sign-in via system browser)      │
        │                                                                        │
-       │   On-device: expo-notifications (reminders + stale check-in),          │
-       │   modules/ring-alarm (full-screen escalation), modules/widget,         │
+       │   On-device: modules/task-nudges (reminders + timer; ADR-0044),        │
+       │   modules/ring-alarm (meetings and events), modules/widget,            │
        │   modules/focus-guard (distraction nudge during focus blocks;          │
        │                        FocusDisclosure + FocusGuard screens; ADR-0034) │
        └───────────────────────────────────┬────────────────────────────────────┘
@@ -158,12 +158,12 @@ The service returns a `ChatResponse(reply, intent, commitment)` to the route. Fa
 ```
 
 ### Step 8 — UI update
-ChatScreen appends both turns and shows the created commitment inline. When you return to the Todos screen it refetches `/commitments`, and [`notifications.js`](../mobile/src/lib/notifications.js) reconciles on-device reminders against the new list.
+ChatScreen appends both turns and shows the created commitment inline. When you return to the Todos screen it refetches `/commitments`, and [`taskNudges.js`](../mobile/src/lib/taskNudges.js) hands the new list to the native planner, which re-plans the on-device reminders.
 
 ### Step 9 — Later, at 7pm
-Nothing on the server fires. The reminder was scheduled **on the phone** with `expo-notifications`, so it fires even if the app is closed or offline. If you ignore it, [`ringAlarm.js`](../mobile/src/lib/ringAlarm.js) escalates to a full-screen ringing alarm (ADR-0019) via the native `modules/ring-alarm`.
+Nothing on the server fires. The reminder was scheduled **on the phone** by the native `modules/task-nudges`, so it fires even if the app is closed or offline, and can be answered from the notification. See [`EDD.md`](EDD.md) §3 for how nudges, the timer and escalation work.
 
-The only server-side background job is the **StaleCheckScheduler**: once ever per commitment, it logs a "still the plan?" assistant turn for plans that have gone quiet (ADR-0017). The app schedules a matching local notification and shows the turn, with reply chips, in chat.
+The only server-side background job is the **StaleCheckScheduler**: once ever per commitment, it logs a "still the plan?" assistant turn for plans that have gone quiet (ADR-0017). The app shows the turn, with reply chips, in chat.
 
 That's one request, end to end.
 
@@ -178,7 +178,7 @@ Every slice is one vertical feature, end to end (UI + API + DB + tests). Every s
 | 1 | Commitment CRUD | ✅ Shipped | `commitment_service.py`, `routes/commitments.py` | 0001 |
 | 2 | LLM fallback chain | ✅ Shipped | `agents/orchestrator.py` | 0002 |
 | 3 | Natural-language commitment parser | ✅ Shipped | `commitment_parser_service.py`, `prompts/commitment_parser.py` | 0003 |
-| 4 | Reminder scheduling (polling) | ❌ Replaced | on-device scheduling in `mobile/src/lib/notifications.js` | 0004, 0024 |
+| 4 | Reminder scheduling (polling) | ❌ Replaced | on-device scheduling in `mobile/modules/task-nudges` | 0004, 0024, 0044 |
 | 5 | Morning briefing + cache | ✅ Shipped | `briefing_service.py`, `prompts/morning_briefing.py` | 0005 |
 | 6 | Stats (completion counts, streak, 7-day series) | ❌ Built, then removed | contradicted "no streak tyranny" (PRD §5) | 0023 |
 | 7a | Calendar provider abstraction | ✅ Shipped | `providers/calendar_provider.py`, `mock_calendar_provider.py` | 0006 |
@@ -251,9 +251,10 @@ cd backend && pytest
 # Mobile (Jest + ESLint, same as CI)
 cd mobile && npm test && npm run lint
 
-# Focus guard Kotlin rules on a plain JVM (needs kotlinc + java on PATH and a
-# dir with junit.jar, hamcrest.jar, json.jar; see the CI job for versions)
+# Focus guard and task nudge Kotlin on a plain JVM (needs kotlinc + java on PATH
+# and a dir with junit.jar, hamcrest.jar, json.jar; see the CI job for versions)
 mobile/modules/focus-guard/scripts/test-jvm.sh <libs-dir>
+mobile/modules/task-nudges/scripts/test-jvm.sh <libs-dir>
 ```
 
 ---
@@ -280,7 +281,7 @@ Follow the vertical-slice playbook (ADR-0001 is the canonical version):
 | Add a new external integration | New `providers/X_provider.py` implementing the existing abstract base |
 | Change how a commitment is stored | [`models/commitment.py`](../backend/app/models/commitment.py) + `commitment_repository.py` + migration in `init_db()` |
 | Add a new chat intent | [`prompts/chat.py`](../backend/app/prompts/chat.py) + intent handler in `chat_service.py` |
-| Send a different kind of notification | [`mobile/src/lib/notifications.js`](../mobile/src/lib/notifications.js) — on-device, reconciled against the commitment list |
+| Send a different kind of notification | [`mobile/modules/task-nudges`](../mobile/modules/task-nudges) — on-device, planned natively from the commitment list (ADR-0044) |
 | Add a new screen | New file in `mobile/src/screens/`, add it to the tab bar in `mobile/src/navigation/AppTabs.js`; style it with `makeStyles()` and `useTheme()` from `mobile/src/theme.js`, so it works in light and dark mode, and set text weights with `...weight('600')`, not `fontWeight` (ADR-0033) |
 
 ---

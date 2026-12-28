@@ -434,6 +434,55 @@ describe('guard test and defaults (ADR-0034)', () => {
     expect(postFocusEvent).not.toHaveBeenCalled()
   })
 
+  describe('once the test popup is answered', () => {
+    const nativePlan = () => JSON.parse(FocusGuard.setPlan.mock.calls.at(-1)[0])
+
+    async function answerTest(blockId, outcome) {
+      FocusGuard.drainAnsweredNudges.mockResolvedValueOnce([{ blockId, outcome, occurredAt: Date.now() }])
+      await flushAnsweredNudges()
+      await new Promise((r) => setTimeout(r, 0))
+    }
+
+    it('guards nothing when there is no focus block today', async () => {
+      await startGuardTest()
+      await answerTest(nativePlan().blocks[0].id, 'went_back')
+      expect(getFocusToday).toHaveBeenCalledTimes(2)
+      expect(nativePlan().blocks).toEqual([])
+    })
+
+    it('hands the guard back to a real block that is running', async () => {
+      const start = new Date(Date.now() - 60_000).toISOString()
+      const end = new Date(Date.now() + 3_600_000).toISOString()
+      getFocusToday.mockResolvedValue({ ...TODAY, blocks: [{ ...TODAY.blocks[0], start, end }] })
+      await startGuardTest()
+      const test = nativePlan().blocks.find((b) => b.id !== 'b1')
+      await answerTest(test.id, 'snoozed')
+      expect(nativePlan().blocks.map((b) => b.id)).toEqual(['b1'])
+      expect(nativePlan().packages).toEqual(['com.instagram.android'])
+    })
+
+    it('leaves the native plan to expire when that sync fails, and later syncs drop the test', async () => {
+      await startGuardTest()
+      getFocusToday.mockRejectedValueOnce(new TypeError('Network request failed'))
+      await answerTest(nativePlan().blocks[0].id, 'moved')
+      expect(FocusGuard.setPlan).toHaveBeenCalledTimes(1)
+      expect(FocusGuard.clearPlan).not.toHaveBeenCalled()
+      await syncFocusPlan()
+      expect(nativePlan().blocks).toEqual([])
+    })
+
+    it('keeps a newer test running when an older one is answered', async () => {
+      const now = Date.now()
+      await startGuardTest(now - 1000)
+      const older = nativePlan().blocks[0].id
+      await startGuardTest(now)
+      const newer = nativePlan().blocks[0].id
+      await answerTest(older, 'dismissed')
+      expect(newer).not.toBe(older)
+      expect(nativePlan().blocks.map((b) => b.id)).toEqual([newer])
+    })
+  })
+
   it('addDefaultDistractions saves nothing when the installed list cannot be read', async () => {
     FocusGuard.listLaunchableApps.mockRejectedValueOnce(new Error('boom'))
     expect(await addDefaultDistractions([])).toEqual([])

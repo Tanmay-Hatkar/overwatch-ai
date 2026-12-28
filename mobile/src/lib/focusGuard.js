@@ -240,6 +240,19 @@ export async function startGuardTest(now = Date.now()) {
   return ok
 }
 
+/**
+ * Put the guard back on the real plan once a test is answered. A newer test
+ * started since then keeps running. If the sync fails, the native test block
+ * still ends by itself after TEST_BLOCK_MS.
+ *
+ * @param {Array<{blockId: string}>} answers answered test nudges
+ * @returns {Promise<boolean>} syncFocusPlan's result
+ */
+function endAnsweredTest(answers) {
+  if (answers.some((a) => a.blockId === activeTest?.id)) activeTest = null
+  return syncFocusPlan()
+}
+
 // ---------------------------------------------------------------------------
 // Distracting apps
 // ---------------------------------------------------------------------------
@@ -425,9 +438,9 @@ async function flushOnce(now) {
   // The guard test's block isn't a real commitment: its answers only tell the
   // Today card the popup worked. They are never posted and open no edit sheet.
   const real = drained.filter((a) => !isTestBlockId(a.blockId))
-  drained
-    .filter((a) => isTestBlockId(a.blockId))
-    .forEach((a) => testAnswerListeners.forEach((fn) => fn(a.outcome)))
+  const testAnswers = drained.filter((a) => isTestBlockId(a.blockId))
+  testAnswers.forEach((a) => testAnswerListeners.forEach((fn) => fn(a.outcome)))
+  if (testAnswers.length) endAnsweredTest(testAnswers)
 
   const fresh = real.filter((a) => a.outcome === 'moved' && now - a.occurredAt <= MOVE_FRESH_MS)
   if (fresh.length) requestMove(fresh[fresh.length - 1].blockId)

@@ -8,6 +8,8 @@ declare class FocusGuardModule extends NativeModule<FocusGuardModuleEvents> {
   setEnabled(enabled: boolean): Promise<void>
   isServiceEnabled(): Promise<boolean>
   openAccessibilitySettings(): Promise<void>
+  /** This app's Android App info page ("Allow restricted settings" for sideloaded builds). */
+  openAppSettings(): Promise<void>
   listLaunchableApps(): Promise<LaunchableApp[]>
   drainAnsweredNudges(): Promise<AnsweredNudge[]>
   /** Private usage log (ADR-0036): off until JS switches it on; off drops the queue. */

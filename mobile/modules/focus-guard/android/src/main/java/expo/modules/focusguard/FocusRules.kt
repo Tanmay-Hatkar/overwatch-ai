@@ -1,7 +1,7 @@
 package expo.modules.focusguard
 
 /**
- * One guarded block occurrence from the cached GET /focus/today payload.
+ * One guarded block occurrence from the cached plan.
  *
  * Times are epoch milliseconds (UTC instants), so the evaluator never needs
  * a clock or a time zone. The same commitment id can appear twice (a daily
@@ -20,7 +20,7 @@ data class GuardedBlock(
 }
 
 /**
- * Everything the device needs to guard today: the guarded blocks and the
+ * Everything the device needs to guard today and the coming days: the blocks and the
  * user's distracting Android packages (only `android_package` targets; web
  * domains belong to the browser extension).
  */
@@ -77,7 +77,7 @@ object FocusRules {
     /**
      * The block a distraction interrupts, or null when [observedPackage] is
      * not a distraction at [atMillis]. Same rule as [isDistracting], but
-     * returns the block so the nudge can show its reminder phrase.
+     * returns the block so the nudge can show its task and when it ends.
      */
     fun distractingBlock(observedPackage: String, atMillis: Long, plan: FocusPlan): GuardedBlock? {
         val block = activeBlock(atMillis, plan.blocks) ?: return null

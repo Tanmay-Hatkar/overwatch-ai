@@ -16,13 +16,13 @@ import java.util.Date
  * RingActivity but quiet: no sound, no vibration, no lock-screen wake. It
  * only ever opens over a distracting app the user just brought up.
  *
- * Shows the block's reminder phrase ("You said you'd start interview prep
- * at 2:30") and three choices:
+ * Shows the planned task and until when ([NudgeContent]), in the app's
+ * colours for light and dark, and three choices:
  *  - Go now  -> outcome went_back; leaves for the home screen.
  *  - Move it -> outcome moved; opens Hyperfocus, where JS opens the block's
  *               edit sheet so the user can pick a new time.
- *  - 5 min   -> outcome snoozed; quiet for five minutes, offered once per
- *               block occurrence.
+ *  - 5 more minutes -> outcome snoozed; quiet for five minutes, offered
+ *               once per block occurrence.
  * Back, Home, or leaving the screen any other way counts as dismissed.
  * The usage log (ADR-0036) tells those apart: Back is "dismissed", leaving
  * without choosing (Home, screen off) is "ignored".
@@ -61,15 +61,18 @@ class NudgeActivity : AppCompatActivity() {
     }
 
     private fun bind(intent: Intent) {
-        val text = intent.getStringExtra(FocusConstants.EXTRA_TEXT).orEmpty()
-        val phrase = intent.getStringExtra(FocusConstants.EXTRA_PHRASE)
-            ?.takeIf { it.isNotBlank() }
-            ?: getString(R.string.focus_guard_fallback_phrase, text)
         val end = intent.getLongExtra(FocusConstants.EXTRA_BLOCK_END, 0L)
         val until = DateFormat.getTimeFormat(this).format(Date(end))
+        val content = NudgeContent.of(
+            blockId = intent.getStringExtra(FocusConstants.EXTRA_BLOCK_ID).orEmpty(),
+            text = intent.getStringExtra(FocusConstants.EXTRA_TEXT).orEmpty(),
+            phrase = intent.getStringExtra(FocusConstants.EXTRA_PHRASE),
+            untilLine = getString(R.string.focus_guard_until, until),
+            fallbackTitle = getString(R.string.focus_guard_label),
+        )
 
-        findViewById<TextView>(R.id.nudgePhrase).text = phrase
-        findViewById<TextView>(R.id.nudgeUntil).text = getString(R.string.focus_guard_until, until)
+        findViewById<TextView>(R.id.nudgeTitle).text = content.title
+        findViewById<TextView>(R.id.nudgeDetail).text = content.detail
         findViewById<Button>(R.id.nudgeGoNow).setOnClickListener { answer(FocusOutcome.WENT_BACK) }
         findViewById<Button>(R.id.nudgeMove).setOnClickListener { answer(FocusOutcome.MOVED) }
         findViewById<Button>(R.id.nudgeSnooze).apply {

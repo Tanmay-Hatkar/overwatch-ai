@@ -34,10 +34,10 @@ data class NudgeState(
  *  - launching a nudge quiets the block for [FocusConstants.LAUNCH_DEBOUNCE_MS]
  *    so a burst of window events opens one screen, not several;
  *  - "Go now" or a dismissal re-arms after [FocusConstants.REARM_MS];
- *  - "5 min" quiets for [FocusConstants.SNOOZE_MS] and can be used once per
+ *  - "5 more minutes" quiets for [FocusConstants.SNOOZE_MS] and can be used once per
  *    occurrence;
  *  - "Move it" quiets the rest of this occurrence (the block is moving, and
- *    the next GET /focus/today sync brings its new time).
+ *    the next plan sync brings its new time).
  */
 object NudgePolicy {
 
@@ -67,7 +67,7 @@ object NudgePolicy {
     fun shouldNudge(state: NudgeState?, nowMillis: Long): Boolean =
         state == null || nowMillis >= state.quietUntilMillis
 
-    /** Whether the "5 min" button is offered: once per occurrence. */
+    /** Whether the "5 more minutes" button is offered: once per occurrence. */
     fun canSnooze(state: NudgeState?): Boolean = state?.snoozeUsed != true
 
     /** State right after the nudge screen was launched at [nowMillis]. */

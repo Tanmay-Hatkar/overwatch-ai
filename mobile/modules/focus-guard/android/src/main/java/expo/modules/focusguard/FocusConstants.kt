@@ -10,7 +10,7 @@ package expo.modules.focusguard
  */
 object FocusConstants {
 
-    /** How long "5 min" keeps the nudge quiet. */
+    /** How long "5 more minutes" keeps the nudge quiet. */
     const val SNOOZE_MS: Long = 5 * 60 * 1000L
 
     /** How long after "Go now" or a dismissal before the block can nudge again. */

@@ -11,7 +11,8 @@ import org.json.JSONObject
  * everything it needs is persisted here:
  *
  *  - the guard switch (on only after the user consented in-app);
- *  - the cached plan (today's guarded blocks + distracting packages);
+ *  - the cached plan (guarded blocks for today and the coming days, ADR-0046,
+ *    + distracting packages);
  *  - per-occurrence nudge memory (snooze used, quiet-until);
  *  - a queue of answered nudges waiting for JS to post them;
  *  - the private usage log's switch and queue (ADR-0036).
@@ -185,11 +186,11 @@ object FocusGuardStore {
         }
     }
 
-    /** Queue one usage-log entry (see [UsageEvents]) if the usage log is on. */
+    /** Queue one usage-log entry (see [UsageEvents]) if the usage log is on; guard tests are skipped. */
     @Synchronized
     fun enqueueUsage(context: Context, entry: JSONObject) {
         try {
-            if (!isUsageLogEnabled(context)) return
+            if (!isUsageLogEnabled(context) || UsageEvents.isGuardTest(entry)) return
             val p = prefs(context)
             val queue = UsageEvents.append(
                 p.getString(FocusConstants.PREFS_KEY_USAGE_QUEUE, null),

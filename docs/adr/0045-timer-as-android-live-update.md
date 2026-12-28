@@ -32,6 +32,10 @@ notification. Trying it on a real phone (Android 17) showed two gaps:
      in the same notification while the clock is still running.
    - Older versions ignore the request and keep the ordinary ongoing
      notification.
+   - From Android 14 the user can swipe an ongoing notification away. That
+     only hides it: the timer keeps running (or stays paused). A hidden timer
+     comes back silently when the app comes to the foreground and when the
+     hourly background refresh runs, not at once.
 2. **The timer is public on the lock screen** (`VISIBILITY_PUBLIC`): the task
    name and the clock show even when the phone hides sensitive notification
    content. Nudges keep the phone's default.
@@ -49,7 +53,8 @@ notification. Trying it on a real phone (Android 17) showed two gaps:
    cached plan (ADR-0046) is synced by the app, which may not be running. The
    nudge module therefore shares the tasks it closed, and the day, with the
    guard, which skips their blocks that started by the end of that day. A
-   daily block guards again the next day. Reopening the task in the app ends
+   daily block guards again the next day. Done just after midnight on last
+   night's routine counts for the day before, so tonight's is kept. Reopening the task in the app ends
    this early, for one-offs and routines: once the server has accepted it, the
    app has the phone forget the task was closed, and withdraw a Done still
    waiting to be sent, before the nudges and the guard's plan are recalculated.

@@ -24,13 +24,14 @@ import java.util.concurrent.TimeUnit
  * commitments, then re-plan. Runs about hourly, right after sign-in, after a
  * notification answer, and after a reboot. A failed fetch still re-plans
  * from the last commitments seen, so a new day's nudges are laid out even
- * offline.
+ * offline. A timer notification that was swiped away comes back too.
  */
 class NudgeSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         try {
             val retry = synchronized(StatusFlush) { refresh() }
+            NudgeEngine.restoreTimer(applicationContext)
             NudgeEngine.notifyChanged(applicationContext)
             if (retry && runAttemptCount < MAX_RETRIES) Result.retry() else Result.success()
         } catch (e: Exception) {
@@ -55,9 +56,10 @@ class NudgeSyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
         }
         val api = NudgeApi(config)
         val flushed = flushOps(api)
+        val order = NudgeEngine.fetches.start()
         val fetched = api.fetchOpenCommitments()
         if (fetched is NudgeApi.Result.Ok) {
-            NudgeEngine.storeAndReplan(applicationContext, fetched.value, config, confirmed = true)
+            NudgeEngine.storeAndReplan(applicationContext, fetched.value, config, order, confirmed = true)
         } else {
             NudgeEngine.replan(applicationContext)
         }

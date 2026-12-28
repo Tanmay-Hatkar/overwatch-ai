@@ -16,7 +16,7 @@ import { formatDuration } from '../lib/duration'
 import { useNow } from '../lib/useNow'
 import { syncCommitmentReminders } from '../lib/notifications'
 import { onTaskNudgesChanged, refreshTaskNudges, reopenTask, stopTaskTimer } from '../lib/taskNudges'
-import { taskNudgesSession } from '../lib/taskNudgesConfig'
+import { startNudgeFetch } from '../lib/taskNudgesConfig'
 import { track, trackOnce } from '../lib/usageLog'
 import { blockPhaseEvents, changedFields, isTimedBlock, minutesMoved, planProps } from '../lib/usageEvents'
 import { reconcileRingAlarms } from '../lib/ringAlarm'
@@ -96,13 +96,13 @@ export default function TodayScreen({ navigation }) {
 
   const load = useCallback(async () => {
     loadEvents()
-    const session = taskNudgesSession()
+    const order = startNudgeFetch()
     try {
       const data = await listCommitments()
       setCommitments(data)
       // Reconcile the OS notification schedule with whatever's actually
       // in the list now -- best-effort, never blocks the UI on failure.
-      syncCommitmentReminders(data, session)
+      syncCommitmentReminders(data, order)
       reconcileRingAlarms(data)
       syncFocusPlan()
     } catch (err) {

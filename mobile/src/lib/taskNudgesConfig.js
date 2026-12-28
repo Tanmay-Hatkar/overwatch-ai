@@ -16,15 +16,22 @@ export function isTaskNudgesSupported() {
   return Platform.OS === 'android'
 }
 
-let session = 0
-
 /**
- * The current sign-in, as a number that changes on every sign-out. Read it
- * before fetching commitments and pass it to syncTaskNudges, so a list
- * fetched before a sign-out is dropped.
+ * Number a commitments fetch as it starts, and pass the number to
+ * syncTaskNudges with the list. The native side drops a list when one whose
+ * fetch started later was already used (its own background refresh counts
+ * too), or when the user signed out in between.
+ *
+ * Returns:
+ *   The fetch's number; 0, which is never used, when unsupported or on failure.
  */
-export function taskNudgesSession() {
-  return session
+export function startNudgeFetch() {
+  if (!isTaskNudgesSupported()) return 0
+  try {
+    return TaskNudges.startFetch()
+  } catch {
+    return 0
+  }
 }
 
 /**
@@ -53,7 +60,6 @@ export async function configureTaskNudges(token) {
  *   true when the native side cleared it.
  */
 export async function clearTaskNudges() {
-  session += 1
   if (!isTaskNudgesSupported()) return false
   try {
     return await TaskNudges.clear()

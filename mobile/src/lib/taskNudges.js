@@ -24,7 +24,7 @@
 import { AppState } from 'react-native'
 import TaskNudges from '../../modules/task-nudges'
 import { listCommitments } from '../api'
-import { clearTaskNudges, configureTaskNudges, isTaskNudgesSupported, taskNudgesSession } from './taskNudgesConfig'
+import { clearTaskNudges, configureTaskNudges, isTaskNudgesSupported, startNudgeFetch } from './taskNudgesConfig'
 import { track, trackNativeError } from './usageLog'
 
 /** The must-do ladder's intensities, mildest first. */
@@ -44,16 +44,16 @@ export { clearTaskNudges, configureTaskNudges, isTaskNudgesSupported }
  *
  * Args:
  *   commitments: the user's commitments, as GET /commitments returns them.
- *   session: taskNudgesSession() from before they were fetched; the list is
- *     dropped if the user has signed out since.
+ *   order: startNudgeFetch() from just before they were fetched; the list is
+ *     dropped if a newer one was already used or the user has signed out.
  *
  * Returns:
  *   The nudges now scheduled ([] when unsupported or on failure).
  */
-export async function syncTaskNudges(commitments, session = taskNudgesSession()) {
-  if (!isTaskNudgesSupported() || session !== taskNudgesSession()) return []
+export async function syncTaskNudges(commitments, order) {
+  if (!isTaskNudgesSupported()) return []
   try {
-    const planned = await TaskNudges.sync(JSON.stringify(commitments ?? []))
+    const planned = await TaskNudges.sync(JSON.stringify(commitments ?? []), order)
     await drainNativeUsageEvents()
     return planned ?? []
   } catch (err) {
@@ -71,9 +71,9 @@ export async function syncTaskNudges(commitments, session = taskNudgesSession())
  */
 export async function refreshTaskNudges() {
   if (!isTaskNudgesSupported()) return []
-  const session = taskNudgesSession()
+  const order = startNudgeFetch()
   try {
-    return await syncTaskNudges(await listCommitments(), session)
+    return await syncTaskNudges(await listCommitments(), order)
   } catch {
     // Offline or signed out: the native side keeps the last plan and its
     // background refresh tries again.

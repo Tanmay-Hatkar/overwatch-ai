@@ -166,6 +166,64 @@ class NudgePlannerTest {
         assertTrue(plan(listOf(item("d", status = "done"), item("a", status = "abandoned")), now = at(8)).isEmpty())
     }
 
+    // -- Answered after midnight ---------------------------------------------------
+
+    private val yesterday = today.minusDays(1)
+
+    @Test
+    fun `Later past midnight on last night's routine keeps tonight's own nudge`() {
+        val due = at(23, 15, yesterday)
+        val routine = item("r", dueAt = due, recurrence = "daily")
+        val deferred = mapOf("r" to Deferral(at(0, 15), due))
+        val before = plan(listOf(routine), now = at(23, 16, yesterday), state = PlannerState(deferred = deferred)).on(today)
+        assertEquals(listOf(at(0, 15), at(23, 15)), before.map { it.fireAtMillis })
+        val fired = setOf(NudgePlanner.laterKey("r", at(0, 15)))
+        val after = plan(listOf(routine), now = at(8), state = PlannerState(firedKeys = fired, deferred = deferred)).on(today)
+        assertEquals(listOf(at(23, 15)), after.map { it.fireAtMillis })
+    }
+
+    @Test
+    fun `Later past midnight on an untimed routine keeps the new day's slot nudge`() {
+        val routine = item("r", recurrence = "daily")
+        val fired = setOf(NudgePlanner.taskKey("r", yesterday))
+        val state = PlannerState(firedKeys = fired, deferred = mapOf("r" to Deferral(at(0, 30), null)))
+        val nudges = plan(listOf(routine), now = at(23, 30, yesterday), state = state).on(today)
+        assertEquals(listOf(at(0, 30), at(9)), nudges.map { it.fireAtMillis })
+    }
+
+    @Test
+    fun `Later on today's routine still moves its only nudge of the day`() {
+        val timed = item("t", dueAt = at(9), recurrence = "daily")
+        val untimed = item("u", recurrence = "daily")
+        val state = PlannerState(
+            firedKeys = setOf(NudgePlanner.timeKey("t", at(9)), NudgePlanner.taskKey("u", today)),
+            deferred = mapOf("t" to Deferral(at(10, 30), at(9)), "u" to Deferral(at(11), null)),
+        )
+        val nudges = plan(listOf(timed, untimed), now = at(9, 30), state = state).on(today)
+        assertEquals(listOf("t" to at(10, 30), "u" to at(11)), nudges.map { it.commitmentId to it.fireAtMillis })
+    }
+
+    @Test
+    fun `Done after midnight closes last night's routine, not tonight's`() {
+        val timed = item("t", dueAt = at(23, 30, yesterday), recurrence = "daily")
+        val untimed = item("u", recurrence = "daily")
+        val now = at(0, 30)
+        val closed = listOf(timed, untimed).associate { it.id to NudgePlanner.doneDay(it, now, zone).toString() }
+        val nudges = plan(listOf(timed, untimed), now = now, state = PlannerState(closedOn = closed)).on(today)
+        assertEquals(listOf("u" to at(9), "t" to at(23, 30)), nudges.map { it.commitmentId to it.fireAtMillis })
+    }
+
+    @Test
+    fun `Done otherwise closes today`() {
+        val overdue = item("a", dueAt = at(9, 0, yesterday), recurrence = "daily")
+        assertEquals(today, NudgePlanner.doneDay(overdue, at(9, 10), zone))
+        // Moved to later today: the server rolls this very occurrence forward.
+        assertEquals(today, NudgePlanner.doneDay(item("b", dueAt = at(15), recurrence = "daily"), at(9, 10), zone))
+        assertEquals(today, NudgePlanner.doneDay(item("c", recurrence = "daily"), at(9, 10), zone))
+        assertEquals(today, NudgePlanner.doneDay(item("d", dueAt = at(23, 30, yesterday)), at(0, 30), zone))
+        assertEquals(today, NudgePlanner.doneDay(null, at(0, 30), zone))
+    }
+
     // -- Moved by hand -------------------------------------------------------------
 
     /** The keys of [items]' nudges that would have gone off by [now], planned at [from]. */

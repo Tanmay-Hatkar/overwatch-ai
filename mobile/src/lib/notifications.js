@@ -223,13 +223,13 @@ export async function initNotificationActions() {
  * field existed.
  *
  * On Android the native task nudges (ADR-0044, lib/taskNudges.js) do this
- * job instead: see syncNativeTaskNudges. `session` is taskNudgesSession()
- * from before the commitments were fetched.
+ * job instead: see syncNativeTaskNudges. `order` is startNudgeFetch()
+ * from just before the commitments were fetched.
  */
-export async function syncCommitmentReminders(commitments, session) {
+export async function syncCommitmentReminders(commitments, order) {
   if (!isSupported()) return
   if (isTaskNudgesSupported()) {
-    await syncNativeTaskNudges(commitments, session)
+    await syncNativeTaskNudges(commitments, order)
     return
   }
   try {
@@ -288,13 +288,13 @@ export async function syncCommitmentReminders(commitments, session) {
  * answers with the app closed, and they cover tasks with no time. Anything
  * this module scheduled before is cancelled so nothing arrives twice.
  */
-async function syncNativeTaskNudges(commitments, session) {
+async function syncNativeTaskNudges(commitments, order) {
   try {
     await Notifications.cancelAllScheduledNotificationsAsync()
   } catch (err) {
     trackNativeError('notifications', 'cancelScheduled', err)
   }
-  await syncTaskNudges(commitments, session)
+  await syncTaskNudges(commitments, order)
 }
 
 // ---------------------------------------------------------------------------

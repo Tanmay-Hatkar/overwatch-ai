@@ -14,7 +14,8 @@ import expo.modules.kotlin.modules.ModuleDefinition
  * background refresh), so JS only hands over what changes:
  *
  *  - configure / clear: API base URL + session token (sign-in / sign-out);
- *  - sync: the latest commitments, after any load or change;
+ *  - startFetch: numbers a commitments fetch as it starts;
+ *  - sync: the latest commitments, after any load or change, with that number;
  *  - stopTimer: a task was done, dropped or deleted in the app;
  *  - reopenTask: a task was reopened in the app;
  *  - getSettings / setIntensity: intensity and daily budget;
@@ -58,6 +59,10 @@ class TaskNudgesModule : Module() {
             }
         }
 
+        OnActivityEntersForeground {
+            context()?.let { NudgeEngine.restoreTimer(it) }
+        }
+
         AsyncFunction("configure") { baseUrl: String, token: String ->
             context()?.let { context ->
                 NudgeConfigStore.write(context, baseUrl, token)
@@ -76,10 +81,14 @@ class TaskNudgesModule : Module() {
             true
         }
 
-        AsyncFunction("sync") { commitmentsJson: String ->
+        Function("startFetch") {
+            NudgeEngine.fetches.start().toDouble()
+        }
+
+        AsyncFunction("sync") { commitmentsJson: String, order: Double ->
             val context = context() ?: return@AsyncFunction emptyList<Map<String, Any>>()
             val config = NudgeConfigStore.read(context) ?: return@AsyncFunction emptyList<Map<String, Any>>()
-            NudgeEngine.storeAndReplan(context, commitmentsJson, config).map { it.toMap() }
+            NudgeEngine.storeAndReplan(context, commitmentsJson, config, order.toLong()).map { it.toMap() }
         }
 
         AsyncFunction("stopTimer") { commitmentId: String, outcome: String ->

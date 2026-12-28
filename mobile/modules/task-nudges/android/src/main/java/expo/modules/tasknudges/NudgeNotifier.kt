@@ -148,6 +148,15 @@ object NudgeNotifier {
         }
     }
 
+    /** Whether the timer's notification is up; true when that can't be told. */
+    fun isTimerShowing(context: Context): Boolean =
+        try {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.activeNotifications.any { it.id == NudgeConstants.TIMER_NOTIFICATION_ID }
+        } catch (e: Exception) {
+            true
+        }
+
     /** Clear every notification the app has posted (sign-out): they name the old account's tasks. */
     fun cancelAll(context: Context) {
         try {
@@ -292,7 +301,7 @@ object NudgeNotifier {
      * "Time's up: X. Done, or more time?" when a countdown reaches zero. It
      * replaces the timer notification (one notification per running task),
      * counts the overtime up, and alerts once unless [alert] is false (a
-     * repost after a reboot or app start).
+     * repost after a reboot or a swipe).
      */
     fun postTimeUp(context: Context, timer: TimerState, now: Long, alert: Boolean = true) {
         ensureChannels(context)
@@ -317,7 +326,7 @@ object NudgeNotifier {
         notify(context, NudgeConstants.TIMER_NOTIFICATION_ID, builder)
     }
 
-    /** A timer question: alerts on the nudge channel once, stays until answered. */
+    /** A timer question: alerts on the nudge channel once. */
     private fun askBuilder(context: Context, title: String, body: String, alert: Boolean) =
         NotificationCompat.Builder(context, if (alert) NudgeConstants.CHANNEL_NUDGES else NudgeConstants.CHANNEL_TIMER)
             .setSmallIcon(smallIcon(context))

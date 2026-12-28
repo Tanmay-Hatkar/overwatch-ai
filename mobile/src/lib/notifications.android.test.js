@@ -30,7 +30,6 @@ import * as Notifications from 'expo-notifications'
 import FocusGuard from '../../modules/focus-guard'
 import TaskNudges from '../../modules/task-nudges'
 import { listCommitments, updateCommitment } from '../api'
-import { clearTaskNudges, taskNudgesSession } from './taskNudgesConfig'
 import { applyReminderAction, syncCommitmentReminders } from './notifications'
 
 beforeEach(() => jest.clearAllMocks())
@@ -41,20 +40,12 @@ describe('syncCommitmentReminders on Android', () => {
       { id: 'xyz', text: 'XYZ', status: 'open', due_at: null, updated_at: new Date().toISOString() },
       { id: 'mtg', text: 'Meeting', status: 'open', due_at: new Date(Date.now() + 3600e3).toISOString() },
     ]
-    await syncCommitmentReminders(commitments)
+    await syncCommitmentReminders(commitments, 7)
 
     expect(Notifications.cancelAllScheduledNotificationsAsync).toHaveBeenCalled()
     expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled()
     expect(JSON.parse(TaskNudges.sync.mock.calls[0][0]).map((c) => c.id)).toEqual(['xyz', 'mtg'])
-  })
-})
-
-describe('syncCommitmentReminders after a sign-out', () => {
-  it('drops a list fetched before it', async () => {
-    const session = taskNudgesSession()
-    await clearTaskNudges()
-    await syncCommitmentReminders([{ id: 'old', text: 'Old', status: 'open', due_at: null }], session)
-    expect(TaskNudges.sync).not.toHaveBeenCalled()
+    expect(TaskNudges.sync.mock.calls[0][1]).toBe(7)
   })
 })
 

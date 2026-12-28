@@ -64,6 +64,15 @@ class TimerBlockTest {
     }
 
     @Test
+    fun `last night's block closed after midnight leaves tonight's guarded`() {
+        val lastNight = GuardedBlock("study", "Study", null, at(27, 23), at(28, 1))
+        val tonight = GuardedBlock("study", "Study", null, at(28, 23), at(29, 1))
+        val left = FocusPlan(listOf(lastNight, tonight), emptySet())
+            .withoutClosed(FocusPlanCodec.decodeClosedOn("""{"study":"2026-12-27"}"""), TimeZone.getTimeZone(zone))
+        assertEquals(listOf(tonight), left.blocks)
+    }
+
+    @Test
     fun `an unreadable closed list closes nothing`() {
         assertEquals(emptyMap<String, String>(), FocusPlanCodec.decodeClosedOn(null))
         assertEquals(emptyMap<String, String>(), FocusPlanCodec.decodeClosedOn("nope"))

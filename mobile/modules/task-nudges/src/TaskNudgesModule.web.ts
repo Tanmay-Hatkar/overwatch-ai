@@ -5,6 +5,9 @@ import type { NudgeSettings, TaskNudgesEvents } from './TaskNudges.types'
 class TaskNudgesModule extends NativeModule<TaskNudgesEvents> {
   async configure(): Promise<void> {}
   async clear(): Promise<void> {}
+  startFetch(): number {
+    return 0
+  }
   async sync(): Promise<[]> {
     return []
   }

@@ -70,18 +70,17 @@ describe('taskNudges', () => {
     await expect(reopenTask('c1')).resolves.toBeUndefined()
   })
 
-  it('drops commitments fetched before a sign-out, then syncs the next account', async () => {
-    let answer
-    listCommitments.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
-    const refresh = refreshTaskNudges()
-    await clearTaskNudges()
-    await configureTaskNudges('next-account')
-    answer([{ id: 'old-account' }])
-    expect(await refresh).toEqual([])
-    expect(TaskNudges.sync).not.toHaveBeenCalled()
-
+  it('numbers each fetch when it starts, so a slow older list is known to be older', async () => {
+    let answerFirst
+    listCommitments.mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)))
+    const first = refreshTaskNudges()
     await refreshTaskNudges()
-    expect(TaskNudges.sync).toHaveBeenCalledTimes(1)
+    answerFirst([{ id: 'older' }])
+    await first
+
+    const sent = TaskNudges.sync.mock.calls.map(([json, order]) => ({ id: JSON.parse(json)[0].id, order }))
+    expect(sent.map((s) => s.id)).toEqual(['c1', 'older'])
+    expect(sent[1].order).toBeLessThan(sent[0].order)
   })
 
   it('keeps the last plan when the refresh fetch fails', async () => {

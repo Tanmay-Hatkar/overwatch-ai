@@ -31,6 +31,9 @@ object NudgeEngine {
         NudgeNotifier.KEEP,
     )
 
+    /** Numbers every commitments fetch, the app's and the worker's, for [storeAndReplan]. */
+    val fetches = FetchOrder()
+
     private fun zone(): ZoneId = ZoneId.systemDefault()
 
     private fun items(context: Context) = NudgeCodec.decodeItems(NudgeStore.readItemsJson(context))
@@ -79,9 +82,13 @@ object NudgeEngine {
     }
 
     /**
-     * Store a fetched commitments list and re-plan from it, unless the user
-     * signed out (or in again) since [config] was read: the list then belongs
-     * to a session that is over.
+     * Store a fetched commitments list and re-plan from it, unless a list
+     * whose fetch started later was already stored, or the user signed out (or
+     * in again) since [config] was read: the list then belongs to a session
+     * that is over.
+     *
+     * Args:
+     *   order: what [fetches] gave when the fetch started.
      *
      * Returns:
      *   The plan now scheduled; empty when the list was dropped.
@@ -91,9 +98,10 @@ object NudgeEngine {
         context: Context,
         json: String,
         config: NudgeConfigStore.Config,
+        order: Long,
         confirmed: Boolean = false,
     ): List<PlannedNudge> {
-        if (NudgeConfigStore.read(context) != config) return emptyList()
+        if (NudgeConfigStore.read(context) != config || !fetches.apply(order)) return emptyList()
         NudgeStore.writeItemsJson(context, json)
         return replan(context, confirmed = confirmed)
     }
@@ -280,8 +288,9 @@ object NudgeEngine {
     /** Done or Drop: stop nudging now, and queue the server write. */
     private fun close(context: Context, commitmentId: String, status: String, now: Long, zone: ZoneId) {
         NudgeNotifier.cancel(context, NudgeNotifier.notificationId(commitmentId))
-        val today = NudgePlanner.localDate(now, zone).toString()
-        NudgeStore.writeClosed(context, NudgeStore.readClosed(context) + (commitmentId to today))
+        val item = items(context).find { it.id == commitmentId }
+        val day = if (status == "done") NudgePlanner.doneDay(item, now, zone) else NudgePlanner.localDate(now, zone)
+        NudgeStore.writeClosed(context, NudgeStore.readClosed(context) + (commitmentId to day.toString()))
         NudgeStore.writeDeferred(context, NudgeStore.readDeferred(context) - commitmentId)
         NudgeStore.enqueueStatus(context, commitmentId, status)
         taskClosed(context, commitmentId, if (status == "done") "done" else "dropped", now)
@@ -366,7 +375,16 @@ object NudgeEngine {
         syncTimer(context, now)
     }
 
-    /** Re-draw a running timer (after a reboot or app update). */
+    /**
+     * Put back a timer notification the user swiped away: a swipe hides it,
+     * the timer goes on. Silent, and leaves one that is still showing alone.
+     */
+    @Synchronized
+    fun restoreTimer(context: Context) {
+        if (!NudgeNotifier.isTimerShowing(context)) repostTimer(context)
+    }
+
+    /** Re-draw the timer (after a reboot, an app update or a clock change). */
     fun repostTimer(context: Context, now: Long = System.currentTimeMillis()) {
         val timer = NudgeStore.readTimer(context) ?: return
         NudgeNotifier.postTimer(context, timer, now)
@@ -409,6 +427,7 @@ object NudgeEngine {
     /** Forget everything on sign-out. */
     @Synchronized
     fun reset(context: Context) {
+        fetches.dropStarted()
         NudgeScheduler.cancelAll(context)
         NudgeNotifier.cancelAll(context)
         NudgeStore.clear(context)

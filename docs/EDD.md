@@ -281,7 +281,8 @@ reminders natively, so they arrive and can be answered without the app.
   already-missed tasks get a slot (Morning 9:00, After lunch 14:00, Evening
   19:00, least-used first, a slot near a planned nudge counts as used, daily
   budget 3); carried-over one-offs for 3 days; untimed rest after 7 days;
-  Later replaces the day's nudge until the task's time is changed; a nudge
+  Later replaces the nudge it answers until the task's time is changed (a
+  routine's own nudge after that instant stays); a nudge
   at a chosen time is keyed by that instant, so a moved task is nudged again;
   closed or running tasks are skipped. The
   newest open `must_do` gets the ladder (`LadderSteps`, per intensity) from
@@ -296,7 +297,10 @@ reminders natively, so they arrive and can be answered without the app.
   entry lasts up to 2 days, dropped early only when the worker's list,
   fetched after the write was sent, shows a one-off open again, or by
   `taskReopened`), `storeAndReplan` (stores a fetched list; dropped if the
-  user signed out since it was requested), `taskReopened` (JS `reopenTask`
+  user signed out since it was requested, or if a list whose fetch started
+  later was already stored: `FetchOrder` numbers the app's and the worker's
+  fetches), `restoreTimer` (silently puts back a swiped-away timer
+  notification, on app foreground and each worker run), `taskReopened` (JS `reopenTask`
   bridge: withdraws a queued Done / Drop and clears `closedOn`),
   `taskClosed` (JS `stopTimer` bridge and notification Done / Drop: stops
   that task's timer and forgets its Keep; an edit never stops a timer),

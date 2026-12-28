@@ -24,7 +24,8 @@ import java.time.temporal.ChronoUnit
  *    timed task carried over from an earlier day, and a task saved with a
  *    time that had already passed. Slot nudges share a small daily budget
  *    and spread over the slots instead of arriving together.
- *  - Later moves that day's nudge to the chosen instant.
+ *  - Later moves the nudge it answers to the chosen instant; a routine's next
+ *    nudge after that instant stays.
  *  - The one starred must-do climbs the escalation ladder instead, louder
  *    per step and per intensity. After [NudgeConstants.LADDER_IGNORED_DAYS_BEFORE_ASK]
  *    days without an answer it asks once whether to stop; after that it
@@ -116,7 +117,7 @@ object NudgePlanner {
             val deferredAt = deferredOn(item, day, ctx)
             if (deferredAt != null) {
                 out += laterNudge(item, deferredAt)
-                continue
+                if (!item.isRecurring || (occ.atMillis ?: Long.MAX_VALUE) <= deferredAt) continue
             }
             val slotFired = taskKey(item.id, day) in ctx.state.firedKeys
             if (slotFired) slotNudgesFired += 1
@@ -125,7 +126,8 @@ object NudgePlanner {
                 at != null && at > ctx.now ->
                     out += taskNudge(item, timeKey(item.id, at), at, NudgeCopy.chosenTime(item, at + leadMillis(item), ctx.zone))
                 slotFired -> Unit
-                at == null -> pool += PoolEntry(item, occ)
+                at == null ->
+                    pool += PoolEntry(item, occ.copy(availableFrom = maxOf(occ.availableFrom, deferredAt ?: 0L)))
                 timeKey(item.id, at) !in ctx.state.firedKeys && savedAfter(item, at) ->
                     pool += PoolEntry(item, occ.copy(atMillis = null, availableFrom = at, priority = PRIORITY_MISSED_TIME))
             }
@@ -203,6 +205,24 @@ object NudgePlanner {
      */
     fun timerTaskOpen(timer: TimerState, items: List<TaskItem>): Boolean =
         items.any { it.id == timer.commitmentId && it.isOpen }
+
+    /**
+     * The local day whose occurrence a Done at [nowMillis] closes: today,
+     * except for a routine whose occurrence today is still ahead, where the
+     * Done answers the one before (last night's, just after midnight). One the
+     * server already lists for today is itself what the Done closes.
+     */
+    fun doneDay(item: TaskItem?, nowMillis: Long, zone: ZoneId): LocalDate {
+        val today = localDate(nowMillis, zone)
+        if (item == null || !item.isRecurring) return today
+        val due = item.dueAtMillis
+        val next = when {
+            due == null -> slots(today, zone).first()
+            localDate(due, zone).isBefore(today) -> occurrence(item, today, zone)?.atMillis
+            else -> null
+        }
+        return if (next != null && next > nowMillis) today.minusDays(1) else today
+    }
 
     private fun closedOn(item: TaskItem, day: LocalDate, state: PlannerState): Boolean {
         val closedDay = state.closedOn[item.id] ?: return false

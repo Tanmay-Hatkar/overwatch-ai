@@ -110,6 +110,7 @@ jest.mock('expo-speech', () => ({
 jest.mock('./modules/task-nudges', () => ({
   __esModule: true,
   default: {
+    startFetch: jest.fn(((n) => () => (n += 1))(0)),
     configure: jest.fn(() => Promise.resolve(true)),
     clear: jest.fn(() => Promise.resolve(true)),
     sync: jest.fn(() => Promise.resolve([])),

@@ -390,6 +390,22 @@ class NudgePlannerTest {
     }
 
     @Test
+    fun `a time set after a slot nudge is caught up once when missed`() {
+        val fired = firedBy(at(9, 20), at(8), listOf(item("u")))
+        assertEquals(setOf(NudgePlanner.taskKey("u", today)), fired)
+        val timed = item("u", dueAt = at(15), updated = at(9, 20))
+        fun keys(task: TaskItem, now: Long, state: PlannerState) = plan(listOf(task), now, state).on(today).map { it.key }
+
+        val state = PlannerState(firedKeys = fired)
+        val own = NudgePlanner.timeKey("u", at(15))
+        assertEquals(listOf(own), keys(timed, at(15, 10), state))
+        assertTrue(keys(timed, at(15, 11), state.copy(firedKeys = fired + own)).isEmpty())
+        assertTrue(keys(timed, at(17, 1), state).isEmpty())
+        assertTrue(keys(timed, at(15, 10), state.copy(closedOn = mapOf("u" to today.toString()))).isEmpty())
+        assertTrue(keys(timed.copy(updatedAtMillis = at(15, 5)), at(15, 10), state).isEmpty())
+    }
+
+    @Test
     fun `editing a task after its nudge fired, without moving it, doesn't nudge again`() {
         val fired = firedBy(at(9, 20), at(8), listOf(item("m", dueAt = at(9, 15))))
         val renamed = item("m", dueAt = at(9, 15), updated = at(9, 20))

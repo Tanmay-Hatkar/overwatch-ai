@@ -139,7 +139,7 @@ object NudgePlanner {
             val at = occ.atMillis
             when {
                 at != null && at > ctx.now -> out += ownNudge(item, at, ctx)
-                slotFired -> Unit
+                slotFired && (at == null || savedAfter(item, at)) -> Unit
                 at == null ->
                     pool += PoolEntry(item, occ.copy(availableFrom = maxOf(occ.availableFrom, deferredAt ?: 0L)))
                 nudgedAt(item.id, at, day, ctx.state) -> Unit

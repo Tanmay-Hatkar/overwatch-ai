@@ -8,8 +8,9 @@
  *
  *  - keeps the user's consent (the in-app disclosure must be accepted
  *    before anything is switched on);
- *  - turns GET /focus/today into the plan the native side evaluates
- *    (toNativePlan) and hands it over (syncFocusPlan);
+ *  - turns GET /focus/today, plus the coming days' blocks (guardDays.js,
+ *    ADR-0046), into the plan the native side evaluates (toNativePlan) and
+ *    hands it over (syncFocusPlan);
  *  - posts answered nudges to POST /focus/events — outcome only — with a
  *    small retry outbox for when the phone is offline;
  *  - relays "Move it" to the Today screen, which opens the block's edit
@@ -20,7 +21,8 @@
 import { Platform } from 'react-native'
 import * as SecureStore from 'expo-secure-store'
 import FocusGuard from '../../modules/focus-guard'
-import { addFocusTarget, deleteFocusTarget, getFocusToday, postFocusEvent } from '../api'
+import { addFocusTarget, deleteFocusTarget, getFocusToday, listCommitments, postFocusEvent } from '../api'
+import { guardedBlocksAfter } from './guardDays'
 import { defaultsToAdd, isTestBlockId, testBlock } from './guardReadiness'
 import { flushUsageEvents, track, trackNativeError, trackPermission } from './usageLog'
 
@@ -111,8 +113,8 @@ function publishPlan(plan) {
 }
 
 /**
- * Follow the plan from the latest sync: {day, blocks} without any guard test,
- * or null while it isn't known (not synced yet, last sync failed, cleared).
+ * Follow today's plan from the latest sync: {day, blocks} without the coming
+ * days or any guard test, or null while it isn't known (not synced yet, last sync failed, cleared).
  * The current value is delivered at once. Returns an unsubscribe function.
  */
 export function subscribeFocusPlan(fn) {
@@ -168,8 +170,10 @@ export function androidTargets(targets) {
 }
 
 /**
- * Fetch today's plan and hand it to the native guard. No-op without
- * consent. Best-effort: a failed sync leaves the previous plan in force.
+ * Fetch the plan for today and the coming days and hand it to the native
+ * guard, so blocks are guarded on days the app isn't opened (ADR-0046). No-op
+ * without consent. Best-effort: if either request fails, the previous plan,
+ * with the days it already covers, stays in force.
  * Dropped if the plan is cleared (sign-out, withdrawn consent) mid-fetch, or
  * if a sync started later has already handed over its plan.
  *
@@ -180,8 +184,9 @@ export async function syncFocusPlan() {
   const order = ++lastSyncStarted
   if (!(await hasConsent())) return false
   let today
+  let commitments
   try {
-    today = await getFocusToday()
+    ;[today, commitments] = await Promise.all([getFocusToday(), listCommitments('open')])
   } catch {
     // offline or server error (api.js logs it) -- keep guarding with the cached plan
     if (generation === planGeneration && order > lastSyncApplied) publishPlan(null)
@@ -191,8 +196,10 @@ export async function syncFocusPlan() {
   if (order < lastSyncApplied) return true
   lastSyncApplied = order
   const plan = toNativePlan(today)
+  const comingDays = toNativePlan({ blocks: guardedBlocksAfter(commitments, today.day) })
   try {
-    await FocusGuard.setPlan(JSON.stringify(withTestBlock(plan)))
+    const guarded = { ...plan, blocks: [...plan.blocks, ...comingDays.blocks] }
+    await FocusGuard.setPlan(JSON.stringify(withTestBlock(guarded)))
     if (generation === planGeneration && order === lastSyncApplied) publishPlan({ day: today.day, blocks: plan.blocks })
     return true
   } catch (err) {

@@ -130,6 +130,7 @@ describe('TodayScreen — guard plan', () => {
     await fireEvent.press(screen.getAllByLabelText('Mark Interview prep done')[0])
     expect(await screen.findByText('The popup shows during your focus blocks.')).toBeTruthy()
     await waitFor(() => expect(screen.getAllByLabelText('Mark Interview prep not done').length).toBeGreaterThan(0))
-    expect(api.listCommitments).toHaveBeenCalledTimes(1)
+    // Today's own list is loaded once; the guard sync asks for open commitments only.
+    expect(api.listCommitments.mock.calls.filter(([status]) => !status)).toHaveLength(1)
   })
 })

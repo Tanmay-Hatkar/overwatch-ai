@@ -1,7 +1,7 @@
 package expo.modules.focusguard
 
 /**
- * One guarded block occurrence from the cached GET /focus/today payload.
+ * One guarded block occurrence from the cached plan.
  *
  * Times are epoch milliseconds (UTC instants), so the evaluator never needs
  * a clock or a time zone. The same commitment id can appear twice (a daily
@@ -20,7 +20,7 @@ data class GuardedBlock(
 }
 
 /**
- * Everything the device needs to guard today: the guarded blocks and the
+ * Everything the device needs to guard today and the coming days: the blocks and the
  * user's distracting Android packages (only `android_package` targets; web
  * domains belong to the browser extension).
  */

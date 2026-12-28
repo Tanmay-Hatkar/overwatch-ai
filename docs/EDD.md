@@ -222,9 +222,12 @@ private usage log does, while it is switched on (ADR-0036).
   guarded block `[start, end)`. JVM tests mirror the Python tables.
 - `NudgePolicy.kt` — pure quiet windows (launch debounce, re-arm, one
   5-minute snooze, silence after *Move it*), keyed per block occurrence.
-- `FocusGuardStore` — the cached plan from `GET /focus/today` (set by
+- `FocusGuardStore` — the cached plan (set by
   `mobile/src/lib/focusGuard.js`; cleared on sign-out, and a sync still
-  in flight at that moment is dropped), consent flag, and the queue of
+  in flight at that moment is dropped): today from `GET /focus/today` plus
+  the next seven days, worked out from `GET /commitments` by
+  `lib/guardDays.js` so the popup works on days the app isn't opened
+  (ADR-0046). It also holds the consent flag and the queue of
   answered nudges. JS drains the queue and posts outcome-only
   `POST /focus/events`, with an offline outbox.
 - Screens: `FocusDisclosureScreen` (standalone prominent disclosure and

@@ -37,7 +37,7 @@ data class NudgeState(
  *  - "5 min" quiets for [FocusConstants.SNOOZE_MS] and can be used once per
  *    occurrence;
  *  - "Move it" quiets the rest of this occurrence (the block is moving, and
- *    the next GET /focus/today sync brings its new time).
+ *    the next plan sync brings its new time).
  */
 object NudgePolicy {
 

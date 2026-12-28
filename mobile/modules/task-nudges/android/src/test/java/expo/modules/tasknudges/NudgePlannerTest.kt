@@ -513,6 +513,39 @@ class NudgePlannerTest {
         assertTrue(nudges.none { it.commitmentId == "u4" || it.commitmentId == "u3" })
     }
 
+    /** Today's nudges at 9:05, after u5 of five untimed tasks got the 9:00 slot nudge and was then answered. */
+    private fun restOfDay(state: PlannerState = PlannerState(), listed: List<String> = listOf("u1", "u2", "u3", "u4", "u5")) =
+        plan(
+            listed.map { item(it) },
+            now = at(9, 5),
+            state = state.copy(firedKeys = setOf(NudgePlanner.taskKey("u5", today))),
+        ).on(today)
+
+    @Test
+    fun `a slot nudge answered with Done still counts against the budget`() {
+        val nudges = restOfDay(PlannerState(closedOn = mapOf("u5" to today.toString())))
+        assertEquals(listOf(at(14), at(19)), nudges.map { it.fireAtMillis })
+    }
+
+    @Test
+    fun `a slot nudge answered with Later still counts against the budget`() {
+        val nudges = restOfDay(PlannerState(deferred = mapOf("u5" to Deferral(at(10, 5), null))))
+        assertEquals(listOf(at(10, 5), at(14), at(19)), nudges.map { it.fireAtMillis })
+        assertEquals("u5", nudges.first().commitmentId)
+    }
+
+    @Test
+    fun `a slot nudge answered with Start still counts against the budget`() {
+        val nudges = restOfDay(PlannerState(timerCommitmentId = "u5"))
+        assertEquals(listOf(at(14), at(19)), nudges.map { it.fireAtMillis })
+    }
+
+    @Test
+    fun `a slot nudge whose task is gone from the list still counts against the budget`() {
+        val nudges = restOfDay(listed = listOf("u1", "u2", "u3", "u4"))
+        assertEquals(listOf(at(14), at(19)), nudges.map { it.fireAtMillis })
+    }
+
     @Test
     fun `chosen times don't count against the budget`() {
         val timed = (1..4).map { item("t$it", dueAt = at(10 + it)) }

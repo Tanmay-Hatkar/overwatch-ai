@@ -38,13 +38,14 @@ import java.time.temporal.ChronoUnit
 object NudgePlanner {
 
     private const val MS_PER_MINUTE = 60_000L
+    private const val TASK_KEY_PREFIX = "task:"
 
     /**
      * Keys identify a nudge across re-plans, so one that fired is never
      * repeated. A nudge at a chosen time carries that instant, so moving the
      * task gives a new nudge; a slot nudge is one per day.
      */
-    fun taskKey(id: String, day: LocalDate) = "task:$id:$day"
+    fun taskKey(id: String, day: LocalDate) = "$TASK_KEY_PREFIX$id:$day"
     fun timeKey(id: String, atMillis: Long) = "time:$id:$atMillis"
     fun laterKey(id: String, atMillis: Long) = "later:$id:$atMillis"
     fun ladderKey(id: String, atMillis: Long) = "ladder:$id:$atMillis"
@@ -114,7 +115,6 @@ object NudgePlanner {
     private fun planDay(open: List<TaskItem>, day: LocalDate, ctx: Context): List<PlannedNudge> {
         val out = mutableListOf<PlannedNudge>()
         val pool = mutableListOf<PoolEntry>()
-        var slotNudgesFired = 0
         for (item in open) {
             if (closedOn(item, day, ctx.state)) continue
             val deferredAt = deferredOn(item, day, ctx)
@@ -135,7 +135,6 @@ object NudgePlanner {
                 if (!item.isRecurring || (occ.atMillis ?: Long.MAX_VALUE) <= deferredAt) continue
             }
             val slotFired = taskKey(item.id, day) in ctx.state.firedKeys
-            if (slotFired) slotNudgesFired += 1
             val at = occ.atMillis
             when {
                 at != null && at > ctx.now -> out += ownNudge(item, at, ctx)
@@ -148,10 +147,14 @@ object NudgePlanner {
                 else -> out += ownNudge(item, at, ctx)
             }
         }
-        val budget = ctx.settings.dailyBudget - slotNudgesFired
+        val budget = ctx.settings.dailyBudget - slotNudgesFired(day, ctx.state)
         out += assignSlots(pool, budget, day, ctx, out.map { it.fireAtMillis })
         return out
     }
+
+    /** Slot nudges already sent on [day], whatever became of their tasks since. */
+    private fun slotNudgesFired(day: LocalDate, state: PlannerState): Int =
+        state.firedKeys.count { it.startsWith(TASK_KEY_PREFIX) && it.endsWith(":$day") }
 
     /**
      * When [item] comes up on [day], or null when it doesn't.

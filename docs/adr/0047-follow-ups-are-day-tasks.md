@@ -15,7 +15,8 @@ owner's words: "a reminder for a follow up is useless", and "if I have to
 follow up then that is a scheduled task": it should be on the list on the day.
 
 They also want the app to notice when something is odd (it lands on a Sunday;
-several with no reply) and ask, with the user deciding.
+several with no reply; five on one day; the same one moved three times; "we'll
+decide by Friday") and ask, with the user deciding.
 
 ## Decision
 
@@ -31,9 +32,17 @@ several with no reply) and ask, with the user deciding.
 4. **Two questions, from plain rules, asked once.** They are returned in the
    response to the request that added or finished the follow-up. Each answer
    carries the change it stands for. They are not stored, so an unanswered one
-   changes nothing and doesn't come back.
+   changes nothing and doesn't come back. This first version asks about a
+   Sunday and the third one with no reply. **Deferred to separate work:** five
+   follow-ups on one day, the same one moved three times, "we'll decide by
+   Friday", and offering "try someone else" when there is no reply.
 5. **"Acme replied" closes the series** through `close_commitment` as
    `abandoned` (ADR-0043). `done` would only schedule the next one.
+6. **An every-N-days item stores the local day it was last finished
+   (`last_done_on`).** Done sets it and Undo puts it back. The evening
+   reflection counts one as done only on that day, so moving, renaming or
+   re-spacing it doesn't count. Daily and weekly items keep the ADR-0015
+   heuristic.
 
 ## Alternatives considered
 

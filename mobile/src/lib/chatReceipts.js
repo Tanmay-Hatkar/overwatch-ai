@@ -34,8 +34,8 @@ import { dayStart, localDay, repeatLabel } from './dayTasks'
  *   { kind, icon, title, detail, undo, progress } or null, where `undo` is
  *   { id } of the todo to delete, { ids, unschedule } for a day plan (todos
  *   to delete, todos to clear the time of), { reopen } for closed todos
- *   ([{ id, due_at }], plus due_on and times_done for one that has a day or
- *   repeats every N days, to set open again as it was), or null, and `progress` (for
+ *   ([{ id, due_at }], plus due_on, times_done and last_done_on for one that
+ *   has a day or repeats every N days, to set open again as it was), or null, and `progress` (for
  *   goals) is 0..1 with `done`/`target` for the ring.
  */
 export function receiptFor(result, now = new Date()) {
@@ -136,7 +136,8 @@ export function closeReceipt(closed, action, now = new Date()) {
 
 function reopenEntry(c) {
   const entry = { id: c.id, due_at: c.due_at ?? null }
-  return c.due_on || c.repeat_every_days ? { ...entry, due_on: c.due_on, times_done: c.times_done } : entry
+  if (!c.due_on && !c.repeat_every_days) return entry
+  return { ...entry, due_on: c.due_on, times_done: c.times_done, last_done_on: c.last_done_on }
 }
 
 /**

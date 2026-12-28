@@ -191,6 +191,7 @@ describe('day tasks (ADR-0047)', () => {
     due_on: '2027-01-01',
     repeat_every_days: 4,
     times_done: 2,
+    last_done_on: '2026-12-28',
   }
 
   it('says the day and how often, with no clock time', () => {
@@ -202,6 +203,8 @@ describe('day tasks (ADR-0047)', () => {
 
   it('undoing a close puts back the day and the count', () => {
     const receipt = receiptFor({ intent: 'close_commitment', close_action: 'abandoned', closed: [followUp] }, now)
-    expect(receipt.undo).toEqual({ reopen: [{ id: 'f1', due_at: null, due_on: '2027-01-01', times_done: 2 }] })
+    expect(receipt.undo).toEqual({
+      reopen: [{ id: 'f1', due_at: null, due_on: '2027-01-01', times_done: 2, last_done_on: '2026-12-28' }],
+    })
   })
 })

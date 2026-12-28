@@ -450,3 +450,15 @@ cases:
       recurrence: none
       kind: follow_up
       due_at_null: true
+
+  - id: follow_up_chasing_is_a_day_task
+    category: follow_ups
+    pipeline: chat
+    now: "2026-05-12T09:00:00"
+    timezone: America/Toronto
+    message: "chase the landlord on Friday"
+    expect:
+      intent: add_commitment
+      recurrence: none
+      kind: follow_up
+      due_at_null: true

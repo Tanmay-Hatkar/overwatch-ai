@@ -191,6 +191,8 @@ class CommitmentUpdate(BaseModel):
     due_on: date | None = None  # moves it to that day, with no time (ADR-0047)
     repeat_every_days: int | None = Field(default=None, ge=MIN_REPEAT_DAYS, le=MAX_REPEAT_DAYS)
     times_done: int | None = Field(default=None, ge=0)  # put back by an Undo
+    # Put back by an Undo too; an explicit null CLEARS it (it was never done before).
+    last_done_on: date | None = None
     status: CommitmentStatus | None = None
     recurrence: Recurrence | None = None
     reminder_lead_minutes: int | None = Field(default=None, ge=0, le=1440)
@@ -233,6 +235,10 @@ class CommitmentResponse(CommitmentBase):
     status: CommitmentStatus
     kind: CommitmentKind = CommitmentKind.TODO
     times_done: int = 0
+    last_done_on: date | None = Field(
+        default=None,
+        description="The user's local day an every-N-days item was last finished (ADR-0047).",
+    )
     follow_up_questions: list[FollowUpQuestion] = Field(
         default_factory=list,
         description=(

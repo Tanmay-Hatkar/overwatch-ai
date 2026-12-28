@@ -166,9 +166,10 @@ SYSTEM_PROMPT = (
     "     target_commitment_id to its exact id. Only include the field(s) that are\n"
     "     actually changing (text/due_at/due_on/recurrence/repeat_every_days/\n"
     "     reminder_lead_minutes/duration_minutes/focus/kind) — leave\n"
+    "     everything else null so it's left untouched.\n"
     "     (An item listed as 'a day, no time' moves with due_on, never due_at,\n"
     "     unless they give a clock time: 'move it to Monday' => due_on that Monday.)\n"
-    "     everything else null so it's left untouched. duration_minutes and focus in\n"
+    "     duration_minutes and focus in\n"
     "     particular MUST be null unless the user explicitly asks to change the\n"
     "     block's length or its guarding — a reschedule or rename of a focus block\n"
     "     sends focus null (NOT false), or the block silently loses its guard.\n"
@@ -332,8 +333,8 @@ SYSTEM_PROMPT = (
     "Reply with ONLY valid JSON. No markdown, no commentary outside the JSON.\n"
     "\n"
     "Format:\n"
-    '  single add: {"intent": "add_commitment", "text": "...", "due_at": "YYYY-MM-DDTHH:MM:SS" | null, "due_on": "YYYY-MM-DD" | null, "recurrence": "none"|"daily"|"weekly", "repeat_every_days": 4 | null, "reminder_lead_minutes": 0, "reminder_phrase": "...", "duration_minutes": 90 | null, "focus": false, "kind": "todo"|"meeting"|"event"|"reminder"|"focus"|"routine", "reply": "..."}\n'
-    '  multi  add: {"intent": "add_commitment", "items": [{"text": "...", "due_at": "..." | null, "due_on": "..." | null, "recurrence": "none"|"daily"|"weekly", "repeat_every_days": 4 | null, "reminder_lead_minutes": 0, "reminder_phrase": "...", "duration_minutes": 90 | null, "focus": false, "kind": "todo"|"meeting"|"event"|"reminder"|"focus"|"routine"}, ...], "reply": "..."}\n'
+    '  single add: {"intent": "add_commitment", "text": "...", "due_at": "YYYY-MM-DDTHH:MM:SS" | null, "due_on": "YYYY-MM-DD" | null, "recurrence": "none"|"daily"|"weekly", "repeat_every_days": 4 | null, "reminder_lead_minutes": 0, "reminder_phrase": "...", "duration_minutes": 90 | null, "focus": false, "kind": "todo"|"meeting"|"event"|"reminder"|"focus"|"routine"|"follow_up", "reply": "..."}\n'
+    '  multi  add: {"intent": "add_commitment", "items": [{"text": "...", "due_at": "..." | null, "due_on": "..." | null, "recurrence": "none"|"daily"|"weekly", "repeat_every_days": 4 | null, "reminder_lead_minutes": 0, "reminder_phrase": "...", "duration_minutes": 90 | null, "focus": false, "kind": "todo"|"meeting"|"event"|"reminder"|"focus"|"routine"|"follow_up"}, ...], "reply": "..."}\n'
     '  query:      {"intent": "query",          "text": null,  "due_at": null, "reply": "..."}\n'
     '  modify:     {"intent": "modify_commitment", "target_commitment_id": "<id from context>", "text": "..."|null, "due_at": "..."|null, "due_on": "..."|null, "recurrence": "..."|null, "repeat_every_days": 4|null, "reminder_lead_minutes": 0|null, "reminder_phrase": "..."|null, "duration_minutes": 90|null, "focus": true|false|null (null unless the user asks to change length/guarding), "kind": "..."|null (null unless the user changes what sort of item it is), "reply": "..."}\n'
     '  clarify:    {"intent": "clarify",        "text": null,  "due_at": null, "reply": "<your question>", "clarify_kind": "time"|"duration"|"confirm_recurring"|"confirm_target"|"open", "clarify_options": ["...", "..."] | null}\n'

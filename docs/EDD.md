@@ -165,6 +165,9 @@ A task can belong to a day without having a time, and can repeat every N days:
   moves the same row to N days after the user's local day it was done, at the
   same local time if it has one. Daily and weekly items keep their rhythm.
 - `times_done` — how often a repeating item has been finished.
+- `last_done_on` — the user's local day an every-N-days item was last finished.
+  Done sets it, Undo puts it back (an explicit `null` clears it), and the
+  evening reflection counts the item as done only on that day.
 
 A `follow_up` with no time always gets a day: one interval from today if it
 repeats, else today. "Today" comes from the client's timezone

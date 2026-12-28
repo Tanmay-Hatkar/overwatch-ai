@@ -77,4 +77,18 @@ describe('AddEditTodoModal (kind)', () => {
     expect(timed.due_at).toEqual(expect.any(String))
     expect(timed.due_on).toBeUndefined()
   })
+
+  it('keeps any day task without a time when its kind is tapped after Tomorrow', async () => {
+    const onSave = jest.fn()
+    const plants = { id: 'p1', text: 'Water the plants', kind: 'todo', due_at: null, due_on: '2027-01-01' }
+    const screen = await renderModal({ initial: plants, onSave })
+
+    await fireEvent.press(screen.getByText('Tomorrow'))
+    await fireEvent.press(screen.getByLabelText('Kind: Todo'))
+    await fireEvent.press(screen.getByText('Save'))
+
+    const tomorrow = new Date()
+    tomorrow.setDate(tomorrow.getDate() + 1)
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ due_at: null, due_on: localDay(tomorrow) }))
+  })
 })

@@ -33,6 +33,15 @@ describe('reopenChanges', () => {
     expect(reopenChanges(before)).toEqual({ status: 'open', due_on: '2027-01-01', times_done: 2 })
   })
 
+  it('puts back the day it was last done, or that it never was', () => {
+    expect(reopenChanges({ due_on: '2027-01-01', times_done: 1, last_done_on: '2026-12-28' })).toMatchObject({
+      last_done_on: '2026-12-28',
+    })
+    expect(reopenChanges({ due_on: '2027-01-01', times_done: 0, last_done_on: null })).toMatchObject({
+      last_done_on: null,
+    })
+  })
+
   it('never sends a null time, which would clear the block length', () => {
     expect(reopenChanges({ due_at: null })).toEqual({ status: 'open' })
   })

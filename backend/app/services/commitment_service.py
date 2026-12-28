@@ -207,6 +207,7 @@ class CommitmentService:
             recurrence=recurrence.value if recurrence is not None else None,
             repeat_every_days=every,
             times_done=payload.times_done,
+            last_done_on=payload.last_done_on,
             reminder_lead_minutes=payload.reminder_lead_minutes,
             reminder_phrase=payload.reminder_phrase,
             group_name=payload.group_name,
@@ -218,6 +219,8 @@ class CommitmentService:
             updated = self._repo.set_due_at(user_id, commitment_id, None)
         if updated is not None and (clears_due or self._clears_field(payload, "duration_minutes")):
             updated = self._repo.set_duration_minutes(user_id, commitment_id, None)
+        if updated is not None and self._clears_field(payload, "last_done_on"):
+            updated = self._repo.clear_last_done_on(user_id, commitment_id)
         return updated
 
     def _roll_forward(
@@ -228,8 +231,10 @@ class CommitmentService:
         its next time or day and stays open, so there is never a second copy.
         """
         due_at, due_on = None, None
-        if existing.recurrence is Recurrence.EVERY_N_DAYS or existing.due_on is not None:
-            due_at, due_on = next_due(existing, self._today(tz), tz)
+        today = self._today(tz)
+        every_n_days = existing.recurrence is Recurrence.EVERY_N_DAYS
+        if every_n_days or existing.due_on is not None:
+            due_at, due_on = next_due(existing, today, tz)
         elif existing.due_at is not None:
             due_at = self._next_occurrence(existing.due_at, existing.recurrence)
         logger.info("Recurring commitment %s rolled forward to %s", existing.id, due_at or due_on)
@@ -240,6 +245,7 @@ class CommitmentService:
             due_on=due_on,
             status=CommitmentStatus.OPEN,
             times_done=existing.times_done + 1,
+            last_done_on=today if every_n_days else None,
         )
         # A rolled-forward occurrence is a new instance, not the same
         # dormant plan — clear any stale-check state so the new

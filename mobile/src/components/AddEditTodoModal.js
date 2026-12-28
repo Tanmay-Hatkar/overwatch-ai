@@ -92,14 +92,15 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
   }, [visible, initial])
 
   // With no time picked, this one belongs to a day (ADR-0047).
-  const isDayTask = kind === 'follow_up' || !!initial?.due_on
+  const isDayKind = (value) => value === 'follow_up' || !!initial?.due_on
+  const isDayTask = isDayKind(kind)
 
   function pickKind(value) {
     setKind(value)
     const guard = guardForKind(value)
     if (guard !== null) setFocus(guard)
-    // "Tomorrow" is a day for a follow-up and 9 AM for anything else.
-    if (preset === 'tomorrow') setHasDueDate(value !== 'follow_up')
+    // "Tomorrow" is a day for a day task and 9 AM for anything else.
+    if (preset === 'tomorrow') setHasDueDate(!isDayKind(value))
   }
 
   function pickWhen(key) {

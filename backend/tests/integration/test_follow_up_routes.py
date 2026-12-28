@@ -43,6 +43,17 @@ def test_finishing_rolls_the_same_row_forward(authed_client: TestClient) -> None
     assert listed[0]["follow_up_questions"] == []
 
 
+def test_undo_with_a_null_clears_the_day_it_was_done(authed_client: TestClient) -> None:
+    created = _create(authed_client, EAST)
+    url = f"/commitments/{created['id']}?timezone={EAST}"
+    done = authed_client.patch(url, json={"status": "done"}).json()
+    assert done["last_done_on"] == _today(EAST).isoformat()
+    keys = ("due_on", "times_done", "last_done_on")
+    undo = {"status": "open", **{key: created[key] for key in keys}}
+    back = authed_client.patch(url, json=undo).json()
+    assert [back[key] for key in keys] == [created["due_on"], 0, None]
+
+
 def test_the_third_finish_returns_the_question(authed_client: TestClient) -> None:
     created = _create(authed_client, EAST)
     url = f"/commitments/{created['id']}?timezone={EAST}"

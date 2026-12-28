@@ -27,7 +27,9 @@ recurrence != none AND it was touched today AND its due_at now points past
 today (i.e. it already rolled forward) as done-today. This is a heuristic,
 not a ledger of individual completions — the same known gap ADR-0015
 already accepts (no audit trail of each individual recurring completion,
-only the latest roll-forward state).
+only the latest roll-forward state). An every-N-days item is exact instead:
+it stores the day it was last finished (last_done_on, ADR-0047), so moving,
+renaming or re-spacing one never counts as finishing it.
 """
 
 import logging
@@ -194,7 +196,7 @@ class ReflectionService:
             elif c.status == CommitmentStatus.ABANDONED and touched_today:
                 abandoned_today.append(c)
             elif c.status == CommitmentStatus.OPEN:
-                if self._is_recurring_rollforward_today(c, today, touched_today, user_tz):
+                if self._recurring_done_today(c, today, touched_today, user_tz):
                     done_today.append(c)
                 elif c.due_on is None or c.due_on <= today:  # a later day's task isn't open today
                     still_open.append(c)
@@ -202,24 +204,26 @@ class ReflectionService:
         return done_today, still_open, abandoned_today
 
     @staticmethod
-    def _is_recurring_rollforward_today(
+    def _recurring_done_today(
         c: CommitmentResponse, today: date, touched_today: bool, user_tz: ZoneInfo
     ) -> bool:
         """
-        Heuristic: a recurring commitment touched today whose due_at now
-        points past today has already rolled forward (ADR-0015) — treat it
-        as completed today rather than as an untouched open item. A day task
-        or an every-N-days one starts in the future (ADR-0047), so it must
-        also have been finished at least once.
+        Whether an open recurring commitment was completed today. An
+        every-N-days one says so itself (last_done_on). For daily and weekly
+        ones it is a heuristic: touched today and now due past today means
+        it has already rolled forward (ADR-0015). A daily or weekly day task
+        can start in the future (ADR-0047), so it must also have been
+        finished at least once.
         """
+        if c.recurrence is Recurrence.EVERY_N_DAYS:
+            return c.last_done_on == today
         day = commitment_day(c.due_at, c.due_on, user_tz)
-        starts_later = c.due_on is not None or c.recurrence is Recurrence.EVERY_N_DAYS
         return (
             c.recurrence != Recurrence.NONE
             and touched_today
             and day is not None
             and day > today
-            and (c.times_done > 0 or not starts_later)
+            and (c.times_done > 0 or c.due_on is None)
         )
 
     @staticmethod

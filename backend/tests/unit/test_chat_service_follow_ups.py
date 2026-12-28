@@ -149,6 +149,46 @@ def test_every_9_days_is_not_9_oclock(h: Harness) -> None:
     assert (c.due_on, c.due_at) == (day, None)
 
 
+@pytest.mark.parametrize(
+    "message",
+    [
+        "follow up with Acme on Jan 9",
+        "follow up with Acme on January 9, 2027",
+        "follow up with Acme on 9 January",
+        "follow up with Acme on 1/9",
+        "follow up with Acme on 2027-01-09",
+        "applied to Acme this morning, follow up Friday",
+    ],
+)
+def test_a_date_or_a_past_morning_is_not_9_oclock(h: Harness, message: str) -> None:
+    friday = h.today + timedelta(days=4)
+    c = h.add(message, due_at=f"{friday}T09:00:00").commitment
+    assert (c.due_on, c.due_at) == (friday, None)
+    later = friday + timedelta(days=3)
+    moved = h.say(
+        message,
+        intent="modify_commitment",
+        target_commitment_id=str(c.id),
+        due_at=f"{later}T09:00:00",
+    ).commitment
+    assert (moved.due_on, moved.due_at) == (later, None)
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "follow up with Acme Jan 9 at 9",
+        "follow up with Acme on Jan 5 9am",
+        "follow up with Acme at 9 Jan 5",
+        "applied this morning, follow up Friday morning",
+    ],
+)
+def test_nine_oclock_beside_a_date_is_kept(h: Harness, message: str) -> None:
+    friday = h.today + timedelta(days=4)
+    c = h.add(message, due_at=f"{friday}T09:00:00").commitment
+    assert c.due_at == datetime(friday.year, friday.month, friday.day, 9, tzinfo=TZ)
+
+
 def test_follow_up_text_saved_as_a_reminder_is_still_a_follow_up(h: Harness) -> None:
     c = h.add("remind me to follow up with Acme", kind="reminder").commitment
     assert (c.kind, c.due_on) == (CommitmentKind.FOLLOW_UP, h.today)
@@ -265,17 +305,64 @@ def test_the_morning_brief_shows_it_only_from_its_day(
     assert buckets == [[0, 0, 0], [1, 0, 0], [0, 1, 0]]
 
 
-def test_the_reflection_counts_a_finished_one_but_not_a_new_one(h: Harness) -> None:
+def _reflection_counts(h: Harness) -> list[int]:
+    """[done, open, abandoned] in the reflection for the harness's local day."""
     reflection = ReflectionService(h.service, None)
-    today = datetime.now(TZ).date()  # updated_at is the real clock's
+    return [len(b) for b in reflection._bucket_commitments(UID, h.today, TZ)]
+
+
+def test_the_reflection_counts_one_only_on_the_day_it_was_finished(h: Harness) -> None:
     c = h.add("x", repeat_every_days=14).commitment
-
-    def counts() -> list[int]:
-        return [len(b) for b in reflection._bucket_commitments(UID, today, TZ)]
-
-    assert counts() == [0, 0, 0]
+    assert _reflection_counts(h) == [0, 0, 0]
     h.close("followed up", "done", c)
-    assert counts() == [1, 0, 0]
+    assert _reflection_counts(h) == [1, 0, 0]
+    h.now += timedelta(days=1)
+    assert _reflection_counts(h) == [0, 0, 0]
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [{"due_on": date(2099, 1, 5)}, {"text": "Email Acme"}, {"repeat_every_days": 7}],
+)
+def test_the_reflection_does_not_count_a_changed_one(h: Harness, changes: dict) -> None:
+    h.now = datetime.now(TZ)  # updated_at is the real clock's
+    finished_on = h.today - timedelta(days=3)
+    c = h.add("x", repeat_every_days=4).commitment
+    h.now -= timedelta(days=3)
+    h.close("followed up", "done", c)
+    h.now += timedelta(days=3)
+    changed = h.service.update(UID, c.id, CommitmentUpdate(**changes), TZ)
+    assert (changed.times_done, changed.last_done_on) == (1, finished_on)
+    assert _reflection_counts(h) == [0, 0, 0]
+
+
+@pytest.mark.parametrize("finished_before", [False, True])
+def test_the_reflection_does_not_count_an_undone_finish(h: Harness, finished_before: bool) -> None:
+    c = h.add("x", repeat_every_days=14).commitment
+    if finished_before:
+        h.close("followed up", "done", c)
+        h.now += timedelta(days=1)
+    before = h.close("followed up", "done", c).closed[0]
+    assert _reflection_counts(h) == [1, 0, 0]
+    undo = CommitmentUpdate(
+        status=CommitmentStatus.OPEN,
+        due_on=before.due_on,
+        times_done=before.times_done,
+        last_done_on=before.last_done_on,
+    )
+    back = h.service.update(UID, c.id, undo, TZ)
+    assert back.last_done_on == (h.today - timedelta(days=1) if finished_before else None)
+    assert _reflection_counts(h) == [0, 0, 0]
+
+
+def test_the_reflection_counts_a_late_evening_finish_on_the_users_day(h: Harness) -> None:
+    c = h.add("x", repeat_every_days=14).commitment
+    h.now = MONDAY.replace(hour=23, minute=30)
+    assert h.now.astimezone(UTC).date() == h.today + timedelta(days=1)
+    h.close("followed up", "done", c)
+    assert _reflection_counts(h) == [1, 0, 0]
+    h.now += timedelta(hours=1)
+    assert _reflection_counts(h) == [0, 0, 0]
 
 
 def test_a_plain_untimed_todo_has_no_day(h: Harness) -> None:

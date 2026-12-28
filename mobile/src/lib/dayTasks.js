@@ -47,19 +47,21 @@ export function repeatLabel(commitment) {
 /**
  * What to send to put a finished or dropped commitment back exactly as it
  * was. Finishing a repeating one moved it on, so its old time or day goes
- * back too, and a day task's count of times done.
+ * back too, and a day task's count of times done and the day it was last done.
  *
  * Args:
  *   before: the commitment before the change.
  *
  * Returns:
  *   A PATCH /commitments/{id} body. Only a time or day it had is included:
- *   an explicit null would clear its block length.
+ *   an explicit null would clear its block length. A null last_done_on is
+ *   sent, to clear the day of a first finish.
  */
 export function reopenChanges(before) {
   const changes = { status: 'open' }
   if (before.due_at) changes.due_at = before.due_at
   if (before.due_on) changes.due_on = before.due_on
   if (before.times_done !== undefined) changes.times_done = before.times_done
+  if (before.last_done_on !== undefined) changes.last_done_on = before.last_done_on
   return changes
 }

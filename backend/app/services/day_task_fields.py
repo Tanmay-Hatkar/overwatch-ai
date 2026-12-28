@@ -23,7 +23,21 @@ logger = logging.getLogger(__name__)
 _DEFAULT_HOUR = 9
 _FOLLOW_UP_TEXT = re.compile(r"^follow[\s-]?up\b", re.IGNORECASE)
 _NINE_OR_MORNING = re.compile(r"\b(0?9(:00)?\s*(am|a\.m\.)?|nine|morning)\b", re.IGNORECASE)
-_NINE_DAYS = re.compile(r"\b(9|nine)\s+(days?|weeks?)\b", re.IGNORECASE)
+_MONTH = (
+    r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?"
+    r"|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
+)
+# A nine or a morning that is no time to be reminded at: "9 days", "Jan 9",
+# "9 January", "1/9", "2027-01-09", "this morning".
+_NOT_A_TIME = re.compile(
+    r"\b(?:9|nine)\s+(?:days?|weeks?)\b"
+    rf"|\b{_MONTH}\.?\s+0?9\b(?!\s*(?::|[ap]\.?m\b))"
+    rf"|(?<!\bat )\b0?9\s+(?:of\s+)?{_MONTH}\b"
+    r"|\b\d{1,4}/\d{1,2}(?:/\d{2,4})?\b"
+    r"|\b\d{4}-\d{2}-\d{2}\b"
+    r"|\b(?:this|yesterday|good)\s+morning\b",
+    re.IGNORECASE,
+)
 
 
 def parse_due_on(raw: Any, today: date) -> date | None:
@@ -100,9 +114,10 @@ def is_unasked_time(due_at: datetime, message: str, user_tz: ZoneInfo) -> bool:
 
     Returns:
         True when it is 9:00 local and the message names neither nine
-        o'clock nor the morning.
+        o'clock nor the morning. A date with a 9 in it, or "this morning",
+        names neither.
     """
     local = due_at.astimezone(user_tz)
     if (local.hour, local.minute) != (_DEFAULT_HOUR, 0):
         return False
-    return _NINE_OR_MORNING.search(_NINE_DAYS.sub("", message)) is None
+    return _NINE_OR_MORNING.search(_NOT_A_TIME.sub("", message)) is None

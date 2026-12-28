@@ -197,12 +197,14 @@ class CommitmentRepository:
         due_on: date | None = None,
         repeat_every_days: int | None = None,
         times_done: int | None = None,
+        last_done_on: date | None = None,
     ) -> CommitmentResponse | None:
         """
         Partial update of a commitment, scoped to its owner.
 
-        Only non-None fields are changed. To explicitly clear a due date or
-        a duration, use set_due_at() / set_duration_minutes(). A time and a
+        Only non-None fields are changed. To explicitly clear a due date,
+        a duration or a last-done day, use set_due_at() /
+        set_duration_minutes() / clear_last_done_on(). A time and a
         day replace each other (ADR-0047; due_at wins if both are given), and
         any other recurrence clears repeat_every_days.
 
@@ -229,6 +231,8 @@ class CommitmentRepository:
             updates["repeat_every_days"] = repeat_every_days
         if times_done is not None:
             updates["times_done"] = times_done
+        if last_done_on is not None:
+            updates["last_done_on"] = last_done_on
         if reminder_lead_minutes is not None:
             updates["reminder_lead_minutes"] = reminder_lead_minutes
         if reminder_phrase is not None:
@@ -302,6 +306,25 @@ class CommitmentRepository:
             "UPDATE commitments SET duration_minutes = %s, updated_at = %s "
             "WHERE id = %s AND user_id = %s",
             (duration_minutes, now, commitment_id, user_id),
+        )
+        self._commit()
+        return self.get(user_id, commitment_id)
+
+    def clear_last_done_on(self, user_id: UUID, commitment_id: UUID) -> CommitmentResponse | None:
+        """
+        Forget the day it was last finished: its only finish was undone.
+
+        Args:
+            user_id: Owner of the commitment.
+            commitment_id: The commitment to change.
+
+        Returns:
+            The updated commitment, or None if no such commitment for this user.
+        """
+        self._conn.execute(
+            "UPDATE commitments SET last_done_on = NULL, updated_at = %s "
+            "WHERE id = %s AND user_id = %s",
+            (datetime.now(UTC), commitment_id, user_id),
         )
         self._commit()
         return self.get(user_id, commitment_id)
@@ -462,6 +485,7 @@ class CommitmentRepository:
             due_on=row["due_on"],
             repeat_every_days=row["repeat_every_days"],
             times_done=row["times_done"],
+            last_done_on=row["last_done_on"],
             stale_check_sent_at=row["stale_check_sent_at"],
             created_at=row["created_at"],
             updated_at=row["updated_at"],

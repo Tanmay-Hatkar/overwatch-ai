@@ -7,6 +7,7 @@
  *   dayStart()       a due_on as local midnight
  *   localDay()       a Date as a due_on
  *   repeatLabel()    "every 4 days", "daily", or null
+ *   movesOnWhenDone()  whether finishing one can move it, so an undo restores it
  *   reopenChanges()  the PATCH body that undoes finishing or dropping one
  */
 
@@ -45,9 +46,18 @@ export function repeatLabel(commitment) {
 }
 
 /**
+ * Whether undoing a finish must put back more than the status: true for a
+ * day task and for anything that repeats, timed or not, since finishing a
+ * repeating one moved it on and counted it.
+ */
+export function movesOnWhenDone(commitment) {
+  return !!commitment.due_on || repeatLabel(commitment) !== null
+}
+
+/**
  * What to send to put a finished or dropped commitment back exactly as it
  * was. Finishing a repeating one moved it on, so its old time or day goes
- * back too, and a day task's count of times done and the day it was last done.
+ * back too, and its count of times done and the day it was last done.
  *
  * Args:
  *   before: the commitment before the change.

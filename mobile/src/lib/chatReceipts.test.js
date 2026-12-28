@@ -201,6 +201,18 @@ describe('day tasks (ADR-0047)', () => {
     expect(receipt.detail).not.toMatch(/\d:\d/)
   })
 
+  it('undoing a finish puts back the count of a timed weekly one, and a one-off is unchanged', () => {
+    const due = new Date(2027, 0, 4, 10, 0).toISOString()
+    const weekly = { id: 'w1', text: 'x', due_at: due, due_on: null, recurrence: 'weekly', times_done: 0, last_done_on: null }
+    const oneOff = { ...weekly, id: 'o1', recurrence: 'none' }
+    const closed = [weekly, oneOff]
+    const receipt = receiptFor({ intent: 'close_commitment', close_action: 'done', closed }, now)
+    expect(receipt.undo.reopen).toEqual([
+      { id: 'w1', due_at: due, due_on: null, times_done: 0, last_done_on: null },
+      { id: 'o1', due_at: due },
+    ])
+  })
+
   it('undoing a close puts back the day and the count', () => {
     const receipt = receiptFor({ intent: 'close_commitment', close_action: 'abandoned', closed: [followUp] }, now)
     expect(receipt.undo).toEqual({

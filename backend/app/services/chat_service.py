@@ -930,7 +930,7 @@ class ChatService:
             or existing.kind is CommitmentKind.FOLLOW_UP
             or existing.repeat_every_days is not None
         ):
-            day = self._unasked_day(result.due_at, message, user_tz)
+            day = self._unasked_day(result.due_at, message, user_tz, current=existing.due_at)
         if day is None:
             new_due = self._parse_due_at(result.due_at, user_tz)
             if new_due is not None:
@@ -1221,7 +1221,13 @@ class ChatService:
         except ValueError:
             return Recurrence.NONE
 
-    def _unasked_day(self, due_str: str | None, message: str, user_tz: ZoneInfo) -> date | None:
+    def _unasked_day(
+        self,
+        due_str: str | None,
+        message: str,
+        user_tz: ZoneInfo,
+        current: datetime | None = None,
+    ) -> date | None:
         """
         The day of an LLM due_at whose time is only its 9am default.
 
@@ -1229,6 +1235,8 @@ class ChatService:
             due_str: The due_at the LLM returned.
             message: What the user said.
             user_tz: The user's timezone.
+            current: The time the item being moved has now, if any. A 9am on
+                that same day changes its time, so it is not the default.
 
         Returns:
             The local day, moved up to today if it has passed; None when
@@ -1237,8 +1245,10 @@ class ChatService:
         resolved = self._resolve_due_at(due_str, user_tz)
         if resolved is None or not is_unasked_time(resolved, message, user_tz):
             return None
-        today = self._clock().astimezone(user_tz).date()
-        return max(to_user_date(resolved, user_tz), today)
+        day = to_user_date(resolved, user_tz)
+        if current is not None and day == to_user_date(current, user_tz):
+            return None
+        return max(day, self._clock().astimezone(user_tz).date())
 
     @staticmethod
     def _resolve_due_at(due_str: str | None, user_tz: ZoneInfo) -> datetime | None:

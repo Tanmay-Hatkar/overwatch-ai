@@ -38,6 +38,18 @@ _NOT_A_TIME = re.compile(
     r"|\b(?:this|yesterday|good)\s+morning\b",
     re.IGNORECASE,
 )
+# A clock time said relative to another: "in an hour", "in 30 minutes", "an
+# hour earlier", "push it back half an hour". Not a bare "later".
+_CLOCK_SPAN = (
+    r"(?:about\s+)?(?:(?:half\s+)?an?|a\s+(?:couple\s+of|few|half)|half|\d+(?:\.\d+)?|one|two"
+    r"|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty|forty[\s-]five|ninety)"
+    r"(?:\s+and\s+a\s+half)?[\s-]*(?:hours?|hrs?|minutes?|mins?)(?:\s+and\s+a\s+half)?"
+)
+_RELATIVE_TIME = re.compile(
+    rf"\b(?:in|by|back|forward)\s+{_CLOCK_SPAN}\b"
+    rf"|\b{_CLOCK_SPAN}\s+(?:earlier|later|sooner|from\s+now)\b",
+    re.IGNORECASE,
+)
 
 
 def parse_due_on(raw: Any, today: date) -> date | None:
@@ -114,10 +126,12 @@ def is_unasked_time(due_at: datetime, message: str, user_tz: ZoneInfo) -> bool:
 
     Returns:
         True when it is 9:00 local and the message names neither nine
-        o'clock nor the morning. A date with a 9 in it, or "this morning",
-        names neither.
+        o'clock, nor the morning, nor a relative time like "in an hour". A
+        date with a 9 in it, or "this morning", names none of them.
     """
     local = due_at.astimezone(user_tz)
     if (local.hour, local.minute) != (_DEFAULT_HOUR, 0):
+        return False
+    if _RELATIVE_TIME.search(message):
         return False
     return _NINE_OR_MORNING.search(_NOT_A_TIME.sub("", message)) is None

@@ -71,4 +71,35 @@ describe('TodayScreen — finishing a follow-up', () => {
     })
     expect(screen.queryByText('Keep going, or let it go?')).toBeNull()
   })
+
+  it.each([
+    ['weekly', (due) => ({ status: 'open', due_at: due, times_done: 1, last_done_on: null })],
+    ['none', () => ({ status: 'open' })],
+  ])('unticking a timed one that repeats %s sends what finishing changed', async (recurrence, expected) => {
+    const due = new Date()
+    due.setHours(23, 0, 0, 0)
+    const timed = {
+      id: 't1',
+      text: 'Follow up with Globex',
+      kind: 'follow_up',
+      status: 'open',
+      due_at: due.toISOString(),
+      due_on: null,
+      recurrence,
+      repeat_every_days: null,
+      times_done: 1,
+      last_done_on: null,
+    }
+    listCommitments.mockResolvedValue([timed])
+    updateCommitment.mockResolvedValue(timed)
+    const screen = await render(
+      <NavigationContainer>
+        <TodayScreen navigation={{ navigate: jest.fn() }} />
+      </NavigationContainer>,
+    )
+    await waitFor(() => screen.getAllByLabelText('Mark Follow up with Globex done'))
+    await act(async () => fireEvent.press(screen.getAllByLabelText('Mark Follow up with Globex done')[0]))
+    await act(async () => fireEvent.press(screen.getAllByLabelText('Mark Follow up with Globex not done')[0]))
+    expect(updateCommitment).toHaveBeenLastCalledWith('t1', expected(timed.due_at))
+  })
 })

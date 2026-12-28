@@ -250,6 +250,49 @@ def test_moving_a_timed_one_by_day_keeps_its_time(h: Harness, llm: dict) -> None
     assert (moved.due_on, moved.duration_minutes, moved.reminder_lead_minutes) == (None, 20, 10)
 
 
+def test_a_timed_one_can_be_made_an_hour_earlier(h: Harness) -> None:
+    ten = MONDAY + timedelta(days=4)
+    c = h.add("follow up with Acme Friday at 10", due_at=f"{ten.date()}T10:00:00").commitment
+    assert c.due_at == ten
+    for message in ("make it an hour earlier", "start it at the same time as standup"):
+        h.service.update(UID, c.id, CommitmentUpdate(due_at=ten), TZ)
+        moved = h.say(
+            message,
+            intent="modify_commitment",
+            target_commitment_id=str(c.id),
+            due_at=f"{ten.date()}T09:00:00",
+        ).commitment
+        assert moved.due_at == ten.replace(hour=9)
+
+
+@pytest.mark.parametrize("when", ["in an hour", "in 60 minutes", "in about an hour"])
+def test_in_an_hour_is_a_time_the_user_gave(h: Harness, when: str) -> None:
+    h.now = MONDAY.replace(hour=8)
+    nine = MONDAY.replace(hour=9)
+    llm = {"due_at": f"{h.today}T09:00:00"}
+    added = h.add(f"follow up with Acme {when}", **llm).commitment
+    assert (added.due_at, added.due_on) == (nine, None)
+
+    day_task = h.add("x", text="Follow up with Globex", repeat_every_days=4).commitment
+    moved = h.say(
+        f"do Globex {when}",
+        intent="modify_commitment",
+        target_commitment_id=str(day_task.id),
+        **llm,
+    ).commitment
+    assert (moved.due_at, moved.due_on) == (nine, None)
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["follow up with Acme later this week", "follow up with Acme on Friday for 30 minutes"],
+)
+def test_a_bare_later_or_a_length_is_not_a_time(h: Harness, message: str) -> None:
+    friday = h.today + timedelta(days=4)
+    c = h.add(message, due_at=f"{friday}T09:00:00").commitment
+    assert (c.due_on, c.due_at) == (friday, None)
+
+
 def test_follow_up_text_saved_as_a_reminder_is_still_a_follow_up(h: Harness) -> None:
     c = h.add("remind me to follow up with Acme", kind="reminder").commitment
     assert (c.kind, c.due_on) == (CommitmentKind.FOLLOW_UP, h.today)

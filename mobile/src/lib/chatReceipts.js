@@ -21,7 +21,7 @@
  */
 import { clockTime, isSameDay } from './today'
 import { kindMeta, kindNoun } from './kinds'
-import { dayStart, localDay, repeatLabel } from './dayTasks'
+import { dayStart, localDay, movesOnWhenDone, repeatLabel } from './dayTasks'
 
 /**
  * The receipt for a chat result, or null when nothing changed.
@@ -35,7 +35,7 @@ import { dayStart, localDay, repeatLabel } from './dayTasks'
  *   { id } of the todo to delete, { ids, unschedule } for a day plan (todos
  *   to delete, todos to clear the time of), { reopen } for closed todos
  *   ([{ id, due_at }], plus due_on, times_done and last_done_on for one that
- *   has a day or repeats every N days, to set open again as it was), or null, and `progress` (for
+ *   has a day or repeats, to set open again as it was), or null, and `progress` (for
  *   goals) is 0..1 with `done`/`target` for the ring.
  */
 export function receiptFor(result, now = new Date()) {
@@ -136,7 +136,7 @@ export function closeReceipt(closed, action, now = new Date()) {
 
 function reopenEntry(c) {
   const entry = { id: c.id, due_at: c.due_at ?? null }
-  if (!c.due_on && !c.repeat_every_days) return entry
+  if (!movesOnWhenDone(c)) return entry
   return { ...entry, due_on: c.due_on, times_done: c.times_done, last_done_on: c.last_done_on }
 }
 

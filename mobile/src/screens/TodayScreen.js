@@ -10,7 +10,7 @@ import {
   updateCommitment,
 } from '../api'
 import { useAuth } from '../contexts/AuthContext'
-import { reopenChanges } from '../lib/dayTasks'
+import { movesOnWhenDone, reopenChanges } from '../lib/dayTasks'
 import { dailyNoteFor, firstNameOf, greetingFor } from '../lib/focus'
 import { daySummary, pickNowNext, planToday, todaySections } from '../lib/today'
 import { formatDuration } from '../lib/duration'
@@ -167,9 +167,8 @@ export default function TodayScreen({ navigation }) {
     setCommitments((prev) =>
       prev.map((c) => (c.id === commitment.id ? { ...c, status: newStatus } : c)),
     )
-    // Finishing a day task moved it on (ADR-0047), so unticking puts it back.
-    const movedOn = commitment.due_on || commitment.repeat_every_days
-    const changes = newStatus === 'open' && movedOn ? reopenChanges(commitment) : { status: newStatus }
+    // Finishing a day task or a repeating one moved it on (ADR-0047), so unticking puts it back.
+    const changes = newStatus === 'open' && movesOnWhenDone(commitment) ? reopenChanges(commitment) : { status: newStatus }
     stopAsking(commitment.id)
     try {
       const updated = await updateCommitment(commitment.id, changes)

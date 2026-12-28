@@ -16,8 +16,9 @@ import ScreenHeader from '../components/ScreenHeader'
 import EmptyState from '../components/EmptyState'
 import ProgressRing from '../components/ProgressRing'
 import PlanCard from '../components/PlanCard'
-import { mergeReceipts, receiptFor } from '../lib/chatReceipts'
+import { changedTasks, mergeReceipts, receiptFor } from '../lib/chatReceipts'
 import { pendingPlanTurn, planUsage } from '../lib/dayPlan'
+import { syncFocusPlan } from '../lib/focusGuard'
 import { track } from '../lib/usageLog'
 import { refreshTaskNudges, stopTaskTimer } from '../lib/taskNudges'
 import QuickPlanChips from '../components/QuickPlanChips'
@@ -279,6 +280,8 @@ export default function ChatScreen({ navigation, route }) {
       logChatResult(trimmed.length, Date.now() - sentAt, result, logProps, !!planTurn)
       stopClosedTimers(result)
       if (changesPlan(result)) refreshTaskNudges()
+      const receipt = receiptFor(result) ?? undefined
+      if (changedTasks(receipt)) syncFocusPlan()
 
       const assistantTurn = {
         id: makeId(),
@@ -286,7 +289,7 @@ export default function ChatScreen({ navigation, route }) {
         content: result.reply,
         clarifyKind: result.intent === 'clarify' ? result.clarify_kind : undefined,
         clarifyOptions: result.intent === 'clarify' ? result.clarify_options : undefined,
-        receipt: receiptFor(result) ?? undefined,
+        receipt,
         plan: result.intent === 'plan_day' && result.plan?.length ? result.plan : undefined,
       }
       const lockedTurnId = result.intent === 'confirm_plan' && result.locked_in ? planTurn?.id : null
@@ -322,13 +325,15 @@ export default function ChatScreen({ navigation, route }) {
       const result = await lockDayPlan(turn.plan)
       logPlanLocked(result, 'button')
       refreshTaskNudges()
+      const receipt = receiptFor({ intent: 'confirm_plan', locked_in: result }) ?? undefined
+      if (changedTasks(receipt)) syncFocusPlan()
       const exchange = [
         { id: makeId(), role: 'user', content: LOCK_IN_MESSAGE },
         {
           id: makeId(),
           role: 'assistant',
           content: result.reply,
-          receipt: receiptFor({ intent: 'confirm_plan', locked_in: result }) ?? undefined,
+          receipt,
         },
       ]
       setHistory((prev) => [...markPlan(prev, turn.id, 'locked'), ...exchange].slice(-MAX_HISTORY_TURNS))
@@ -531,23 +536,38 @@ function markPlan(history, turnId, planState) {
  * locked-in day plan ({ ids, unschedule }): its new blocks are deleted and
  * the existing todos it gave a time to are put back to no time, or todos
  * chat closed ({ reopen }, ADR-0043): each is set open again at its old time.
+ * The distraction guard then gets the new plan, also when a later step fails.
  */
 async function undoChanges(undo) {
+  let changed = false
+  const step = async (request) => {
+    const applied = await undoStep(request)
+    changed = changed || applied
+    return applied
+  }
+  try {
+    await undoAll(undo, step)
+  } finally {
+    if (changed) syncFocusPlan()
+  }
+}
+
+async function undoAll(undo, step) {
   const deletes = undo.id ? [undo.id] : undo.ids ?? []
   for (const id of deletes) {
-    if (await undoStep(() => deleteCommitment(id))) {
+    if (await step(() => deleteCommitment(id))) {
       track('plan_deleted', { commitment_id: id, source: 'chat_undo' })
     }
   }
   for (const id of undo.unschedule ?? []) {
-    if (await undoStep(() => updateCommitment(id, { due_at: null }))) {
+    if (await step(() => updateCommitment(id, { due_at: null }))) {
       track('plan_changed', { commitment_id: id, source: 'chat_undo', timed: false })
     }
   }
   for (const { id, due_at: dueAt } of undo.reopen ?? []) {
     // Only a time it had is sent: an explicit null would clear its block length.
     const changes = dueAt ? { status: 'open', due_at: dueAt } : { status: 'open' }
-    if (await undoStep(() => updateCommitment(id, changes))) {
+    if (await step(() => updateCommitment(id, changes))) {
       track('plan_changed', { commitment_id: id, source: 'chat_undo', fields: 'status', status: 'open' })
     }
   }

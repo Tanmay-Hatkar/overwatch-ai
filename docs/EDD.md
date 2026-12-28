@@ -224,23 +224,38 @@ private usage log does, while it is switched on (ADR-0036).
 - `FocusGuardService` — an AccessibilityService subscribed only to
   `TYPE_WINDOW_STATE_CHANGED`, `canRetrieveWindowContent=false`. It reads
   only the foreground package name and its only action is opening
-  `NudgeActivity`.
+  `NudgeActivity`, which shows the task and when it ends, not its
+  `reminder_phrase` (ADR-0046), in the app's light or dark colours
+  (`res/values*/colors.xml`, copied from `theme.js`).
 - `FocusRules.kt` — a pure port of `focus_rules.py` for `android_package`
   targets: distracting iff the package is a target and now is inside a
   guarded block `[start, end)`. JVM tests mirror the Python tables.
 - `NudgePolicy.kt` — pure quiet windows (launch debounce, re-arm, one
   5-minute snooze, silence after *Move it*), keyed per block occurrence.
-- `FocusGuardStore` — the cached plan from `GET /focus/today` (set by
+- `FocusGuardStore` — the cached plan (set by
   `mobile/src/lib/focusGuard.js`; cleared on sign-out, and a sync still
-  in flight at that moment is dropped), consent flag, and the queue of
-  answered nudges. JS drains the queue and posts outcome-only
-  `POST /focus/events`, with an offline outbox.
+  in flight at that moment is dropped): today from `GET /focus/today` plus
+  the next seven days, worked out from `GET /commitments` by
+  `lib/guardDays.js` so the popup works on days the app isn't opened
+  (ADR-0046, which lists when it is synced). It also holds the consent flag
+  and the queue of answered nudges. JS drains the queue and posts
+  outcome-only `POST /focus/events`, with an offline outbox.
 - Screens: `FocusDisclosureScreen` (standalone prominent disclosure and
   affirmative consent, versioned) gates enabling the service;
   `FocusGuardScreen` picks distracting apps (`POST/DELETE /focus/targets`
   with `kind=android_package`). Both are hidden routes of the bottom
   tab navigator (no tab, bar hidden while open), opened from the shield
-  icon in Today's header on Android; back returns to Today.
+  icon in Today's header or from `GuardStatusCard` on Android; back returns
+  to Today.
+- `GuardStatusCard` (Today, Android only) lists what still stops the popup
+  (`lib/guardReadiness.js`: consent, chosen apps, accessibility service),
+  one action at a time, including Android's "Allow restricted settings"
+  steps for sideloaded builds. It offers a seven-app starting list, saved
+  through `POST /focus/targets`, and shrinks to one row once ready, saying
+  when the popup is active today or that no focus block is left. "Test
+  the guard" adds a block to the cached plan on the phone only, until the
+  test popup is answered or 3 minutes pass; its answers go to neither
+  `/focus/events` nor the usage log.
 - Usage log (ADR-0036): while JS has switched it on
   (`setUsageLogEnabled`), the service and nudge also queue
   `distraction_detected`, `nudge_shown` and `nudge_response` (with the
@@ -516,7 +531,8 @@ Targets:
   is built once per run from the real migrations and every table is
   truncated before each test (ADR-0038, `backend/tests/pg.py`)
 - Mobile: Jest + React Native Testing Library; the focus guard's pure
-  Kotlin (rules, nudge policy, plan codec) runs as JUnit on a plain JVM via
+  Kotlin (rules, nudge policy and content, plan codec, usage-log entries)
+  runs as JUnit on a plain JVM via
   `mobile/modules/focus-guard/scripts/test-jvm.sh` (CI job *Focus guard
   Kotlin tests*)
 - Manual end-to-end verification before marking a slice "done"

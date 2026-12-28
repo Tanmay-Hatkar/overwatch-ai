@@ -216,7 +216,7 @@ export default function FocusGuardScreen({ navigation }) {
       <ConfirmModal
         visible={confirmOff}
         title="Turn off the guard?"
-        message="Hyperfocus stops checking apps right away and forgets today's plan on this phone. You can also switch the service off in Android's Accessibility settings."
+        message="Hyperfocus stops checking apps right away and forgets your plan on this phone. You can also switch the service off in Android's Accessibility settings."
         confirmLabel="Turn off"
         destructive
         onConfirm={turnOff}

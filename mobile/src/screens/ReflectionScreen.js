@@ -6,6 +6,7 @@ import { getEveningReflection, listCommitments, updateCommitment } from '../api'
 import DailyNote, { statsFor } from '../components/DailyNote'
 import ConfirmModal from '../components/ConfirmModal'
 import { refreshTaskNudges, stopTaskTimer } from '../lib/taskNudges'
+import { syncFocusPlan } from '../lib/focusGuard'
 import { planToday } from '../lib/today'
 import { tomorrowFor } from '../lib/when'
 import { contentMaxWidth, font, makeStyles, radius, spacing, type, useTheme, weight } from '../theme'
@@ -82,6 +83,7 @@ export default function ReflectionScreen({ navigation }) {
       await updateCommitment(commitment.id, fields)
       if (fields.status === 'abandoned') stopTaskTimer(commitment.id, 'dropped')
       refreshTaskNudges()
+      syncFocusPlan()
     } catch {
       loadOpenItems()
     }

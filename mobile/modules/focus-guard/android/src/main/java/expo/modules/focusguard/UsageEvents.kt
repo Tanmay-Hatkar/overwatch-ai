@@ -62,6 +62,17 @@ object UsageEvents {
         )
 
     /**
+     * True for an entry about the throwaway "Test the guard" block. It is not
+     * real use, so it is never queued and no app name leaves the phone.
+     * The prefix matches TEST_BLOCK_ID_PREFIX in guardReadiness.js.
+     */
+    fun isGuardTest(entry: JSONObject): Boolean =
+        isGuardTestId(entry.optJSONObject("properties")?.optString("block_id").orEmpty())
+
+    /** True for the throwaway "Test the guard" block's id. */
+    fun isGuardTestId(blockId: String): Boolean = blockId.startsWith(TEST_BLOCK_ID_PREFIX)
+
+    /**
      * [queueJson] (a JSON array, or null) with [entry] appended, keeping only
      * the newest [max] entries. A corrupt queue is replaced, not appended to.
      */
@@ -82,5 +93,6 @@ object UsageEvents {
     private fun entry(type: String, atMillis: Long, properties: JSONObject): JSONObject =
         JSONObject().put("type", type).put("at", atMillis).put("properties", properties)
 
+    private const val TEST_BLOCK_ID_PREFIX = "guard-test-"
     private const val MESSAGE_MAX = 500
 }

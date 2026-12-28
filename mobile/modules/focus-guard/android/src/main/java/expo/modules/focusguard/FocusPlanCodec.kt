@@ -7,7 +7,7 @@ import org.json.JSONObject
  * JSON <-> [FocusPlan], for the plan JS hands over (`setPlan`) and the copy
  * persisted for the accessibility service.
  *
- * The shape is the one focusGuard.js builds from GET /focus/today:
+ * The shape is the one focusGuard.js builds:
  * `{"blocks":[{"id","text","reminderPhrase","startMillis","endMillis"}],
  *   "packages":["com.instagram.android", ...]}`.
  * Malformed entries are skipped rather than failing the whole plan, and an

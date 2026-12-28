@@ -104,6 +104,18 @@ export function receiptFor(result, now = new Date()) {
   return null
 }
 
+const TASK_RECEIPT_KINDS = ['added', 'updated', 'closed', 'planned']
+
+/**
+ * Whether a receipt records a change to the user's tasks, not only a goal.
+ *
+ * Args: receipt — receiptFor's result, or null.
+ * Returns: true when a task was added, changed, closed or planned.
+ */
+export function changedTasks(receipt) {
+  return TASK_RECEIPT_KINDS.includes(receipt?.kind)
+}
+
 /**
  * The receipt for a locked-in day plan: how many blocks, the day's span,
  * and an Undo that takes all of them back. Null when nothing was saved.

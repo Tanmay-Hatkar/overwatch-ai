@@ -29,6 +29,7 @@ import {
 import TodoItem from '../components/TodoItem'
 import SwipeRow from '../components/SwipeRow'
 import TimelineBlock, { AllDayEvent, NowLine, TimelineEvent } from '../components/TimelineBlock'
+import GuardStatusCard from '../components/GuardStatusCard'
 import NowNextCard from '../components/NowNextCard'
 import AddEditTodoModal from '../components/AddEditTodoModal'
 import ConfirmModal from '../components/ConfirmModal'
@@ -170,6 +171,7 @@ export default function TodayScreen({ navigation }) {
       await updateCommitment(commitment.id, { status: newStatus })
       if (newStatus === 'done') stopTaskTimer(commitment.id, 'done')
       refreshTaskNudges()
+      syncFocusPlan()
     } catch (err) {
       Alert.alert("Couldn't update", err.message || 'Try again.')
       load()
@@ -195,6 +197,7 @@ export default function TodayScreen({ navigation }) {
       await deleteCommitment(commitment.id)
       stopTaskTimer(commitment.id, 'deleted')
       refreshTaskNudges()
+      syncFocusPlan()
     } catch (err) {
       Alert.alert("Couldn't delete", err.message || 'Try again.')
       load()
@@ -287,6 +290,7 @@ export default function TodayScreen({ navigation }) {
         contentContainerStyle={styles.listContent}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={color.accent} />}
       >
+        <GuardStatusCard now={now} />
         <DailyNoteShortcut mode={noteMode} onPress={() => navigation.navigate('Reflect', { mode: noteMode })} />
         {focus && (
           <NowNextCard

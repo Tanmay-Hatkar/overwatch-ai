@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark navigation-bar icons on the light canvas need Android 8.1. -->
+    <style name="FocusNudgeTheme" parent="FocusNudgeTheme.Base">
+        <item name="android:navigationBarColor">@color/focus_nudge_background</item>
+        <item name="android:windowLightNavigationBar">@bool/focus_nudge_dark_bar_icons</item>
+    </style>
+</resources>

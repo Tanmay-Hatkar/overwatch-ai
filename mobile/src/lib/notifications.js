@@ -17,6 +17,7 @@ import { Platform } from 'react-native'
 import * as Notifications from 'expo-notifications'
 import { updateCommitment } from '../api'
 import { isTaskNudgesSupported, refreshTaskNudges, stopTaskTimer, syncTaskNudges } from './taskNudges'
+import { syncFocusPlan } from './focusGuard'
 import { track, trackNativeError, trackOnce, trackPermission } from './usageLog'
 
 const CHANNEL_ID = 'reminders'
@@ -137,7 +138,8 @@ export function staleCheckFireAt(c) {
 
 /**
  * Shared Snooze/Done handler. SNOOZE reschedules the same reminder
- * ~10 min later; DONE marks the commitment done via the API (best-effort).
+ * ~10 min later; DONE marks the commitment done via the API (best-effort)
+ * and then updates the distraction guard's plan (ADR-0046).
  *
  * Exported so ringAlarm.js's Tier-2 Snooze/Done taps can share this same
  * handler rather than duplicating the SNOOZE-reschedule / DONE-API-call
@@ -171,6 +173,7 @@ export async function applyReminderAction(actionId, extra) {
     try {
       await updateCommitment(extra.commitmentId, { status: 'done' })
       await stopTaskTimer(extra.commitmentId, 'done')
+      syncFocusPlan()
       await refreshTaskNudges()
     } catch {
       // ignore -- the user can mark it done in-app later

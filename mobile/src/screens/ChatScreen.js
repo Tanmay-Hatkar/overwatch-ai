@@ -351,7 +351,7 @@ export default function ChatScreen({ navigation, route }) {
 
   /** An answer moved a follow-up this turn added: its receipt shows the new day. */
   function followUpMoved(turnId, saved) {
-    const moved = (t) => t.id === turnId && t.receipt?.undo?.id === saved?.id && !!saved?.due_on
+    const moved = (t) => t.id === turnId && t.receipt?.undo?.id === saved?.id && !!(saved?.due_on || saved?.due_at)
     setHistory((prev) =>
       prev.map((t) => (moved(t) ? { ...t, receipt: { ...t.receipt, detail: commitmentDetail(saved) } } : t)),
     )

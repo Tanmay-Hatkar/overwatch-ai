@@ -212,7 +212,7 @@ class _ChatIntentResult(BaseModel):
     due_on: Any = None
     repeat_every_days: Any = None
     # Minutes before due_at to nudge: 0 = exact (alarm), >0 = heads-up.
-    reminder_lead_minutes: int | None = 0
+    reminder_lead_minutes: int | None = None
     # Natural-recall check-in line (ADR-0021). For add_commitment, always
     # set. For modify_commitment, only set (regenerated) when text/due_at
     # changed — see chat.py's prompt rules.

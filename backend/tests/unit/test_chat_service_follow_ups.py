@@ -189,6 +189,67 @@ def test_nine_oclock_beside_a_date_is_kept(h: Harness, message: str) -> None:
     assert c.due_at == datetime(friday.year, friday.month, friday.day, 9, tzinfo=TZ)
 
 
+def _freeze(monkeypatch: pytest.MonkeyPatch, now: datetime) -> None:
+    """Make chat's own "now", which past times are clamped to, the given moment."""
+
+    class Frozen(datetime):
+        @classmethod
+        def now(cls, tz: ZoneInfo | None = None) -> datetime:
+            return now.astimezone(tz)
+
+    monkeypatch.setattr("app.services.chat_service.datetime", Frozen)
+
+
+def test_the_default_9am_today_is_not_a_time_once_it_has_passed(
+    h: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    h.now = MONDAY.replace(hour=14)
+    _freeze(monkeypatch, h.now)
+    nine = f"{h.today}T09:00:00"
+    added = h.add("remind me to follow up with Acme today", due_at=nine).commitment
+    assert (added.due_on, added.due_at) == (h.today, None)
+
+    later = h.add("x", text="Follow up with Globex", repeat_every_days=4).commitment
+    moved = h.say(
+        "move Globex to today",
+        intent="modify_commitment",
+        target_commitment_id=str(later.id),
+        due_at=nine,
+    ).commitment
+    assert (moved.due_on, moved.due_at) == (h.today, None)
+
+
+def test_a_past_time_the_user_gave_still_becomes_now(
+    h: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    h.now = MONDAY.replace(hour=14)
+    _freeze(monkeypatch, h.now)
+    c = h.add("follow up with Acme today at 9am", due_at=f"{h.today}T09:00:00").commitment
+    assert (c.due_at, c.due_on) == (h.now, None)
+
+
+@pytest.mark.parametrize("llm", [{"due_on": "2099-03-09"}, {"due_at": "2099-03-09T09:00:00"}])
+def test_moving_a_timed_one_by_day_keeps_its_time(h: Harness, llm: dict) -> None:
+    # Toronto's clocks go forward on 2099-03-08, between the two days.
+    c = h.service.create(
+        UID,
+        CommitmentCreate(
+            text="Follow up with Acme",
+            kind=CommitmentKind.FOLLOW_UP,
+            due_at=datetime(2099, 3, 6, 9, 30, tzinfo=TZ),
+            repeat_every_days=4,
+            duration_minutes=20,
+            reminder_lead_minutes=10,
+        ),
+        TZ,
+    )
+    moved = h.say(
+        "move it to Monday", intent="modify_commitment", target_commitment_id=str(c.id), **llm
+    ).commitment
+    assert moved.due_at == datetime(2099, 3, 9, 9, 30, tzinfo=TZ)
+    assert (moved.due_on, moved.duration_minutes, moved.reminder_lead_minutes) == (None, 20, 10)
+
+
 def test_follow_up_text_saved_as_a_reminder_is_still_a_follow_up(h: Harness) -> None:
     c = h.add("remind me to follow up with Acme", kind="reminder").commitment
     assert (c.kind, c.due_on) == (CommitmentKind.FOLLOW_UP, h.today)

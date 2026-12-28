@@ -99,7 +99,7 @@ from app.services.day_task_fields import (
     parse_due_on,
     parse_repeat_days,
 )
-from app.services.follow_up_rules import day_label
+from app.services.follow_up_rules import at_same_time, day_label
 from app.services.goal_service import GoalService
 from app.services.timed_block_fields import parse_duration_minutes, parse_focus
 from app.services.timezone_utils import commitment_day, resolve_timezone, to_user_date
@@ -835,8 +835,9 @@ class ChatService:
         due_at = self._parse_due_at(draft.due_at, user_tz)
         if is_follow_up(text, kind):
             kind = CommitmentKind.FOLLOW_UP
-            if due_at is not None and is_unasked_time(due_at, message, user_tz):
-                due_on, due_at = due_on or to_user_date(due_at, user_tz), None
+            unasked_day = self._unasked_day(draft.due_at, message, user_tz)
+            if unasked_day is not None:
+                due_on, due_at = due_on or unasked_day, None
         # A lead time only makes sense with a due time; clamp to 0..1440.
         lead = max(0, min(1440, int(draft.reminder_lead_minutes or 0))) if due_at else 0
         return CommitmentCreate(
@@ -883,16 +884,7 @@ class ChatService:
         changes: dict = {}
         if result.text:
             changes["text"] = result.text.strip()
-        new_due = self._parse_due_at(result.due_at, user_tz)
-        if new_due is not None:
-            if existing.due_on is not None and is_unasked_time(new_due, message, user_tz):
-                changes["due_on"] = to_user_date(new_due, user_tz)  # a day task moved to a day
-            else:
-                changes["due_at"] = new_due
-        else:
-            new_day = parse_due_on(result.due_on, self._clock().astimezone(user_tz).date())
-            if new_day is not None:
-                changes["due_on"] = new_day
+        changes.update(self._when_changes(result, existing, user_tz, message))
         repeat_days = parse_repeat_days(result.repeat_every_days)
         if repeat_days is not None:
             changes["repeat_every_days"] = repeat_days
@@ -909,6 +901,46 @@ class ChatService:
             return existing
 
         return self._service.update(user_id, target_id, CommitmentUpdate(**changes), user_tz)
+
+    def _when_changes(
+        self,
+        result: _ChatIntentResult,
+        existing: CommitmentResponse,
+        user_tz: ZoneInfo,
+        message: str,
+    ) -> dict:
+        """
+        The new time or day a modify_commitment asks for.
+
+        Naming only a day moves the item to that day: one with a time keeps
+        its local clock time, and a day task stays without one (ADR-0047).
+
+        Args:
+            result: The parsed LLM result.
+            existing: The commitment before the edit.
+            user_tz: The user's timezone.
+            message: What the user said.
+
+        Returns:
+            {"due_at": ...}, {"due_on": ...}, or {} when neither changes.
+        """
+        day = None
+        if (
+            existing.due_on is not None
+            or existing.kind is CommitmentKind.FOLLOW_UP
+            or existing.repeat_every_days is not None
+        ):
+            day = self._unasked_day(result.due_at, message, user_tz)
+        if day is None:
+            new_due = self._parse_due_at(result.due_at, user_tz)
+            if new_due is not None:
+                return {"due_at": new_due}
+            day = parse_due_on(result.due_on, self._clock().astimezone(user_tz).date())
+        if day is None:
+            return {}
+        if existing.due_at is not None:
+            return {"due_at": max(at_same_time(existing.due_at, day, user_tz), self._clock())}
+        return {"due_on": day}
 
     @staticmethod
     def _block_changes(
@@ -1189,23 +1221,35 @@ class ChatService:
         except ValueError:
             return Recurrence.NONE
 
-    @staticmethod
-    def _parse_due_at(due_str: str | None, user_tz: ZoneInfo) -> datetime | None:
+    def _unasked_day(self, due_str: str | None, message: str, user_tz: ZoneInfo) -> date | None:
         """
-        Convert an LLM-emitted due_at string to a tz-aware UTC datetime.
+        The day of an LLM due_at whose time is only its 9am default.
+
+        Args:
+            due_str: The due_at the LLM returned.
+            message: What the user said.
+            user_tz: The user's timezone.
+
+        Returns:
+            The local day, moved up to today if it has passed; None when
+            there is no due_at or the user did give its time.
+        """
+        resolved = self._resolve_due_at(due_str, user_tz)
+        if resolved is None or not is_unasked_time(resolved, message, user_tz):
+            return None
+        today = self._clock().astimezone(user_tz).date()
+        return max(to_user_date(resolved, user_tz), today)
+
+    @staticmethod
+    def _resolve_due_at(due_str: str | None, user_tz: ZoneInfo) -> datetime | None:
+        """
+        Convert an LLM-emitted due_at string to a tz-aware UTC datetime,
+        which may be in the past.
 
         The LLM emits a naive wall-clock time (no offset), meaning the time in
         the USER'S timezone. We attach the user's timezone, then convert to UTC
         so reminders fire at the right absolute instant and every device renders
         it in its own local time. Invalid values are dropped (returns None).
-
-        A same-day relative phrase ("tonight", "in an hour") can resolve to an
-        instant that's already passed by the time it gets here — e.g. no
-        explicit rule for what "tonight" defaults to, or a plain LLM mistake.
-        Since this product's whole model is a reminder firing at a real future
-        moment, a past due_at is never useful and just leaves a commitment
-        permanently "overdue" from the instant it's created. Clamp forward to
-        "now" rather than silently accept it.
         """
         if not due_str:
             return None
@@ -1217,9 +1261,25 @@ class ChatService:
         except (ValueError, TypeError):
             logger.warning(f"chat: invalid due_at dropped: {due_str!r}")
             return None
+        return ChatService._roll_past_year(resolved, datetime.now(UTC), user_tz)
 
+    @staticmethod
+    def _parse_due_at(due_str: str | None, user_tz: ZoneInfo) -> datetime | None:
+        """
+        An LLM-emitted due_at as a UTC datetime that is never in the past.
+
+        A same-day relative phrase ("tonight", "in an hour") can resolve to an
+        instant that's already passed by the time it gets here — e.g. no
+        explicit rule for what "tonight" defaults to, or a plain LLM mistake.
+        Since this product's whole model is a reminder firing at a real future
+        moment, a past due_at is never useful and just leaves a commitment
+        permanently "overdue" from the instant it's created. Clamp forward to
+        "now" rather than silently accept it.
+        """
+        resolved = ChatService._resolve_due_at(due_str, user_tz)
+        if resolved is None:
+            return None
         now = datetime.now(UTC)
-        resolved = ChatService._roll_past_year(resolved, now, user_tz)
         if resolved < now:
             logger.warning(
                 f"chat: due_at {due_str!r} resolved to the past ({resolved.isoformat()}); "

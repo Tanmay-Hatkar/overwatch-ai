@@ -100,10 +100,10 @@ def next_due(
             day += timedelta(days=interval)
     if commitment.due_at is None:
         return None, day
-    return _at_same_time(commitment.due_at, day, user_tz), None
+    return at_same_time(commitment.due_at, day, user_tz), None
 
 
-def _at_same_time(due_at: datetime, day: date, user_tz: ZoneInfo) -> datetime:
+def at_same_time(due_at: datetime, day: date, user_tz: ZoneInfo) -> datetime:
     """`day` at the local clock time `due_at` has."""
     return datetime.combine(day, due_at.astimezone(user_tz).time(), tzinfo=user_tz)
 
@@ -165,7 +165,7 @@ def _sunday_question(
     changes = (
         {"due_on": monday.isoformat()}
         if due_at is None
-        else {"due_at": _at_same_time(due_at, monday, user_tz).isoformat()}
+        else {"due_at": at_same_time(due_at, monday, user_tz).isoformat()}
     )
     return FollowUpQuestion(
         kind="sunday",

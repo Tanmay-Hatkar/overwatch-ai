@@ -282,7 +282,7 @@ reminders natively, so they arrive and can be answered without the app.
   19:00, least-used first, a slot near a planned nudge counts as used, daily
   budget 3); carried-over one-offs for 3 days; untimed rest after 7 days;
   Later replaces the nudge it answers until the task's time is changed (a
-  routine's own nudge after that instant stays); a task's own nudge missed
+  routine's own nudge after that instant stays); a task's own nudge or a Later missed
   in the last 2 hours is planned at its past time, so it goes off at once; a nudge
   at a chosen time is keyed by that instant, so a moved task is nudged again;
   closed or running tasks are skipped. The

@@ -42,6 +42,7 @@ should get louder if it is ignored, without nagging about everything.
      shown once at the next re-plan, up to two hours late and only on its day.
      Not if the task was since closed, put off, or saved after that time. Slot
      nudges and ladder steps are not caught up.
+   - A reminder set with Later and missed the same way follows the same rule.
    - Slot nudges have a daily budget of 3. Each task gets one quiet nudge a
      day.
 3. **Capture asks when and how long.**
@@ -144,7 +145,7 @@ should get louder if it is ignored, without nagging about everything.
 - Notification-button writes are eventually consistent: they reach the
   server when the queued job runs (needs network).
 - A clock jump or a phone switched off can deliver several alarms at once,
-  and a task's own nudge more than two hours late is not shown.
+  and a task's own nudge or a Later more than two hours late is not shown.
   Ladder steps more than 30 minutes late are skipped, so Android's
   notification cooldown doesn't mute the last call.
 

@@ -37,7 +37,7 @@ object NudgeConstants {
      */
     const val STALE_LADDER_STEP_MINUTES = 30L
 
-    /** A task's own nudge missed (the phone was off) is still shown up to this late. */
+    /** A task's own nudge, or a Later, missed (the phone was off) is still shown up to this late. */
     const val CATCH_UP_MINUTES = 120L
 
     /** A nudge this close to a slot counts as that slot's use (no two at once). */

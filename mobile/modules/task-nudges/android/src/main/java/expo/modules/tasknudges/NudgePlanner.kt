@@ -24,7 +24,7 @@ import java.time.temporal.ChronoUnit
  *    timed task carried over from an earlier day, and a task saved with a
  *    time that had already passed. Slot nudges share a small daily budget
  *    and spread over the slots instead of arriving together.
- *  - A task's own nudge missed today (the phone was off) is still planned, at
+ *  - A task's own nudge, or a Later, missed today (the phone was off) is still planned, at
  *    its past time so it goes off at once, for [NudgeConstants.CATCH_UP_MINUTES].
  *  - Later moves the nudge it answers to the chosen instant; a routine's next
  *    nudge after that instant stays.
@@ -62,7 +62,7 @@ object NudgePlanner {
      *
      * Returns:
      *   Nudges that haven't fired yet: those after [nowMillis], and a task's
-     *   own nudge just missed.
+     *   own nudge or Later just missed.
      */
     fun plan(
         items: List<TaskItem>,
@@ -77,9 +77,16 @@ object NudgePlanner {
         val ctx = Context(nowMillis, zone, today, settings, state, mustDo)
         return (0 until NudgeConstants.HORIZON_DAYS)
             .flatMap { offset -> planDay(open, today.plusDays(offset.toLong()), ctx) }
-            .filter { it.fireAtMillis > nowMillis || it.key == timeKey(it.commitmentId, it.fireAtMillis) }
+            .filter { it.fireAtMillis > nowMillis || caughtUp(it, nowMillis) }
             .filter { it.key !in state.firedKeys }
             .sortedWith(compareBy<PlannedNudge>({ it.fireAtMillis }, { it.key }))
+    }
+
+    /** Whether a past nudge is still shown late: one at a time the user chose, and not too long ago. */
+    private fun caughtUp(nudge: PlannedNudge, now: Long): Boolean {
+        val at = nudge.fireAtMillis
+        val chosen = nudge.key == timeKey(nudge.commitmentId, at) || nudge.key == laterKey(nudge.commitmentId, at)
+        return chosen && now - at <= NudgeConstants.CATCH_UP_MINUTES * MS_PER_MINUTE
     }
 
     private data class Context(
@@ -113,7 +120,7 @@ object NudgePlanner {
             val deferredAt = deferredOn(item, day, ctx)
             val occ = occurrence(item, day, ctx.zone)
             if (occ == null) {
-                if (deferredAt != null) out += laterNudge(item, deferredAt)
+                if (deferredAt != null) out += laterNudge(item, deferredAt, ctx)
                 continue
             }
             if (item == ctx.mustDo) {
@@ -124,7 +131,7 @@ object NudgePlanner {
                 }
             }
             if (deferredAt != null) {
-                out += laterNudge(item, deferredAt)
+                out += laterNudge(item, deferredAt, ctx)
                 if (!item.isRecurring || (occ.atMillis ?: Long.MAX_VALUE) <= deferredAt) continue
             }
             val slotFired = taskKey(item.id, day) in ctx.state.firedKeys
@@ -138,7 +145,7 @@ object NudgePlanner {
                 nudgedAt(item.id, at, day, ctx.state) -> Unit
                 savedAfter(item, at) ->
                     pool += PoolEntry(item, occ.copy(atMillis = null, availableFrom = at, priority = PRIORITY_MISSED_TIME))
-                ctx.now - at <= NudgeConstants.CATCH_UP_MINUTES * MS_PER_MINUTE -> out += ownNudge(item, at, ctx)
+                else -> out += ownNudge(item, at, ctx)
             }
         }
         val budget = ctx.settings.dailyBudget - slotNudgesFired
@@ -284,8 +291,8 @@ object NudgePlanner {
         return taskNudge(item, timeKey(item.id, at), at, NudgeCopy.chosenTime(item, start, ctx.zone, late = start <= ctx.now))
     }
 
-    private fun laterNudge(item: TaskItem, at: Long) =
-        taskNudge(item, laterKey(item.id, at), at, NudgeCopy.later(item))
+    private fun laterNudge(item: TaskItem, at: Long, ctx: Context) =
+        taskNudge(item, laterKey(item.id, at), at, NudgeCopy.later(at, ctx.zone, late = at <= ctx.now))
 
     /**
      * Whether an alarm that went off [lateMillis] after its time should be
@@ -409,7 +416,7 @@ object NudgePlanner {
         }
         val out = mutableListOf<PlannedNudge>()
         val deferredAt = deferredOn(item, day, ctx)
-        if (deferredAt != null) out += laterNudge(item, deferredAt)
+        if (deferredAt != null) out += laterNudge(item, deferredAt, ctx)
         val steps = LadderSteps.times(ctx.settings.intensity, base, day, ctx.zone)
         steps.forEachIndexed { index, step ->
             if (deferredAt != null && step.atMillis <= deferredAt) return@forEachIndexed

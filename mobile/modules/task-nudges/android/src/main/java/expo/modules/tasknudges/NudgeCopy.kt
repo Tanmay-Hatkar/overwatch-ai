@@ -85,9 +85,9 @@ object NudgeCopy {
         item.reminderPhrase?.takeIf { item.dueAtMillis == null && it.isNotBlank() && !CLOCK_TIME.containsMatchIn(it) }
             ?: SLOT_LINES[Math.floorMod(dayIndex, SLOT_LINES.size)]
 
-    /** Body of the nudge at the time the user pushed it to with Later (the title names the task). */
-    @Suppress("UNUSED_PARAMETER")
-    fun later(item: TaskItem): String = "You moved this to now. Ready to start?"
+    /** Body of the nudge at the time the user pushed it to with Later (the title names the task); [late] when missed. */
+    fun later(atMillis: Long, zone: ZoneId, late: Boolean): String =
+        if (late) "You moved this to ${clock(atMillis, zone)}. Start now?" else "You moved this to now. Ready to start?"
 
     // Ladder steps, mildest first. Each step has two variants, picked by day.
     private val CHILL = listOf(

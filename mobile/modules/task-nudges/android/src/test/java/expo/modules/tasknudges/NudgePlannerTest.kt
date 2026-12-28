@@ -280,6 +280,49 @@ class NudgePlannerTest {
     }
 
     @Test
+    fun `a Later missed while the phone was off is caught up once, up to two hours late`() {
+        val tasks = listOf(
+            item("one-off", dueAt = at(9)),
+            item("untimed"),
+            item("must", dueAt = at(9), mustDo = true),
+            item("weekly", dueAt = at(9, 0, yesterday), recurrence = "weekly"),
+        )
+        for (task in tasks) {
+            val nudged = setOf(
+                NudgePlanner.timeKey(task.id, at(9)),
+                NudgePlanner.taskKey(task.id, today),
+                NudgePlanner.ladderKey(task.id, at(9)),
+            )
+            val state = PlannerState(firedKeys = nudged, deferred = mapOf(task.id to Deferral(at(10), task.dueAtMillis)))
+            fun past(now: Long, state: PlannerState) = plan(listOf(task), now, state).filter { it.fireAtMillis <= now }
+
+            val missed = past(at(10, 10), state).single()
+            assertEquals(task.id, at(10), missed.fireAtMillis)
+            assertEquals(NudgeKind.TASK, missed.kind)
+            val body = missed.body.replace('\u202F', ' ')
+            assertTrue(body, body.contains("10:00 AM"))
+            assertFalse(body, body.contains("to now"))
+            assertEquals(1, past(at(12), state).size)
+            assertTrue(task.id, past(at(12, 1), state).isEmpty())
+            assertTrue(task.id, past(at(10, 11), state.copy(firedKeys = nudged + missed.key)).isEmpty())
+        }
+    }
+
+    @Test
+    fun `a missed Later is not caught up once its task is done, moved or started`() {
+        val task = item("m", dueAt = at(9))
+        val state = PlannerState(
+            firedKeys = setOf(NudgePlanner.timeKey("m", at(9))),
+            deferred = mapOf("m" to Deferral(at(10), at(9))),
+        )
+        fun keys(task: TaskItem, state: PlannerState) = plan(listOf(task), at(10, 10), state).on(today).map { it.key }
+        assertTrue(keys(task.copy(status = "done"), state).isEmpty())
+        assertTrue(keys(task, state.copy(closedOn = mapOf("m" to today.toString()))).isEmpty())
+        assertTrue(keys(task, state.copy(timerCommitmentId = "m")).isEmpty())
+        assertEquals(listOf(NudgePlanner.timeKey("m", at(15))), keys(task.copy(dueAtMillis = at(15)), state))
+    }
+
+    @Test
     fun `a must-do already nudged at its time isn't caught up once its ladder ends`() {
         val must = item("must", dueAt = at(9, 0, today.minusDays(2)), recurrence = "daily", mustDo = true)
         for (key in listOf(NudgePlanner.stopKey("must", today), NudgePlanner.ladderKey("must", at(9)))) {

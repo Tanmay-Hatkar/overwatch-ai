@@ -8,7 +8,7 @@ import expo.modules.core.interfaces.Package
 
 /**
  * Puts a running timer's notification back whenever the app's process comes
- * back, without the app being opened (ADR-0047). Some phones (Xiaomi) remove
+ * back, without the app being opened (ADR-0047). Some phones remove
  * it with the process when the app is swiped away; the process then returns
  * for the distraction guard's service, an alarm or the hourly refresh.
  *

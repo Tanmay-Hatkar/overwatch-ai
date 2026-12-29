@@ -15,11 +15,11 @@ import {
   subscribeGuardTestAnswers,
 } from '../lib/focusGuard'
 import { BLOCKER, DEFAULT_APP_NAMES, TEST_BLOCK_MS, blockers, guardWindow } from '../lib/guardReadiness'
+import { accessibilityListName } from '../lib/phoneSettings'
 import { clockTime } from '../lib/today'
 import { GUARD_SERVICE, useGuardService } from '../lib/useGuardService'
-import { accessibilityListName } from '../lib/xiaomi'
 import { font, makeStyles, radius, spacing, useTheme, weight } from '../theme'
-import { BLOCKED_POPUP_TITLE, BlockedPopupSteps, LinkButton, StoppedGuardSteps, XiaomiHelp } from './GuardHelp'
+import { BLOCKED_POPUP_TITLE, BlockedPopupSteps, LinkButton, StoppedGuardSteps, TurningOnHelp } from './PhoneHelp'
 
 const TEST_MINUTES = TEST_BLOCK_MS / 60_000
 
@@ -164,7 +164,6 @@ export default function GuardStatusCard({ now }) {
           <Text style={[styles.note, styles.grow]}>{`${state.appCount} ${state.appCount === 1 ? 'app' : 'apps'} on your list`}</Text>
           <LinkButton label="Edit apps" onPress={openPicker} />
         </View>
-        <XiaomiHelp />
       </View>
     )
   }
@@ -186,7 +185,6 @@ export default function GuardStatusCard({ now }) {
       {current === BLOCKER.APPS && saveProblem && <Text style={styles.note}>{SAVE_NOTE[saveProblem]}</Text>}
       {current === BLOCKER.APPS && <LinkButton label="Choose apps myself" onPress={openPicker} />}
       {current === BLOCKER.SERVICE && <RestrictedHelp />}
-      {current === BLOCKER.SERVICE && <XiaomiHelp startOpen />}
       {later.map((b) => (
         <Text key={b} style={styles.note}>{`Then: ${COPY[b].step}`}</Text>
       ))}
@@ -338,6 +336,7 @@ function RestrictedHelp() {
       <Text style={styles.stepLine}>3. Tap “Allow restricted settings”</Text>
       <Text style={styles.stepLine}>4. Come back here, open Accessibility settings and switch it on</Text>
       <LinkButton label="Open App info" onPress={openAppSettings} />
+      <TurningOnHelp />
     </View>
   )
 }

@@ -1,5 +1,6 @@
 package expo.modules.tasknudges
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -70,6 +71,25 @@ object NudgeNotifier {
         } catch (e: Exception) {
             Log.w(TAG, "Could not create channels", e)
         }
+    }
+
+    /**
+     * What Android reports as switched off for reminders: "off" (none are
+     * shown), "silent" and "hiddenOnLockScreen". A maker's own switches may
+     * not show here. Channels exist from Android 8.
+     */
+    fun limits(context: Context): Map<String, Boolean> {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return emptyMap()
+        val off = !NotificationManagerCompat.from(context).areNotificationsEnabled()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return mapOf("off" to off)
+        val nudges = manager.getNotificationChannel(NudgeConstants.CHANNEL_NUDGES) ?: return mapOf("off" to off)
+        val timer = manager.getNotificationChannel(NudgeConstants.CHANNEL_TIMER)
+        return mapOf(
+            "off" to (off || nudges.importance == NotificationManager.IMPORTANCE_NONE),
+            "silent" to (nudges.importance < NotificationManager.IMPORTANCE_DEFAULT || nudges.sound == null),
+            "hiddenOnLockScreen" to listOfNotNull(nudges, timer)
+                .any { it.lockscreenVisibility == Notification.VISIBILITY_SECRET },
+        )
     }
 
     /**

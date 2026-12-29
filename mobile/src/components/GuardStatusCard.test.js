@@ -6,6 +6,9 @@
 import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals'
 import { AppState, Platform } from 'react-native'
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react-native'
+import { requireOptionalNativeModule } from 'expo'
+
+jest.mock('expo', () => ({ requireOptionalNativeModule: jest.fn(() => null) }))
 
 const mockNavigate = jest.fn()
 const mockFocusEffects = new Set()
@@ -267,7 +270,11 @@ describe('GuardStatusCard', () => {
 
       await act(async () => jest.advanceTimersByTimeAsync(7_000))
       expect(getByText('The guard has stopped')).toBeTruthy()
-      expect(getByText('1. Open App info and tap “Force stop”')).toBeTruthy()
+      expect(getByText('1. Let Hyperfocus run in the background without battery limits')).toBeTruthy()
+      expect(getByText('2. Open App info and tap “Force stop”')).toBeTruthy()
+      expect(getByText('3. Open Hyperfocus again and switch the guard on in Accessibility')).toBeTruthy()
+      await fireEvent.press(getByLabelText('Open battery settings'))
+      expect(guard.openPhoneSettings).toHaveBeenLastCalledWith('battery')
       await fireEvent.press(getByLabelText('Open App info'))
       expect(guard.openAppSettings).toHaveBeenCalled()
 
@@ -287,15 +294,16 @@ describe('GuardStatusCard', () => {
       expect(queryByText('The guard has stopped')).toBeNull()
     })
 
-    it('starts the recovery with Autostart on a Xiaomi phone', async () => {
+    it('adds the maker’s own background setting to the recovery', async () => {
       jest.useFakeTimers()
       onPhone('Redmi')
       setup()
       serviceIs({ enabled: true, running: false })
       const { getByText, getByLabelText } = await render(<GuardStatusCard now={NOW} />)
       await act(async () => jest.advanceTimersByTimeAsync(12_000))
-      expect(getByText(/^1\. Allow Background autostart/)).toBeTruthy()
-      expect(getByText('2. Open App info and tap “Force stop”')).toBeTruthy()
+      expect(getByText('2. Let Hyperfocus start in the background')).toBeTruthy()
+      expect(getByText('On your phone this is called “Background autostart”.')).toBeTruthy()
+      expect(getByText('3. Open App info and tap “Force stop”')).toBeTruthy()
       await fireEvent.press(getByLabelText('Open autostart'))
       expect(guard.openPhoneSettings).toHaveBeenCalledWith('autostart')
     })
@@ -342,32 +350,100 @@ describe('GuardStatusCard', () => {
       expect(await findByText(/Couldn't start the test/)).toBeTruthy()
     })
 
-    it.each(['Xiaomi', 'Redmi', 'POCO'])('lists what a %s phone needs while setting up', async (brand) => {
-      onPhone(brand)
-      setup({ serviceOn: false })
-      guard.openPhoneSettings.mockImplementation(async (page) => page !== 'quick_ball')
-      const { findByLabelText, findByText } = await render(<GuardStatusCard now={NOW} />)
-      expect(await findByText(/open “Downloaded services”/)).toBeTruthy()
-      expect(await findByText(/can’t read these settings back/)).toBeTruthy()
+    it('gives a phone it has no entry for complete steps, one flow for every phone', async () => {
+      onPhone('samsung')
+      setup()
+      serviceIs({ enabled: true, running: true, popupBlockedAt: BLOCKED_AT })
+      const { findByText, findByLabelText, queryByText } = await render(<GuardStatusCard now={NOW} />)
+      expect(await findByText('Your phone blocked the popup')).toBeTruthy()
       for (const [button, page] of [
-        ['Open permissions', 'popups'],
-        ['Open autostart', 'autostart'],
-        ['Open notifications', 'lock_screen'],
-        ['Open Quick ball', 'quick_ball'],
+        ['Open App info', 'popups'],
+        ['Open battery settings', 'battery'],
+        ['Open notifications', 'notifications'],
       ]) {
         await fireEvent.press(await findByLabelText(button))
         expect(guard.openPhoneSettings).toHaveBeenLastCalledWith(page)
       }
-      expect(await findByText('Settings › Additional settings › Quick ball')).toBeTruthy()
+      expect(queryByText(/On your phone this is called/)).toBeNull()
+    })
+
+    it.each(['Xiaomi', 'Redmi', 'POCO'])('adds the names and extra steps known for a %s phone', async (brand) => {
+      onPhone(brand)
+      setup()
+      serviceIs({ enabled: true, running: true, popupBlockedAt: BLOCKED_AT })
+      guard.openPhoneSettings.mockImplementation(async (page) => page !== 'autostart')
+      const { findByLabelText, findByText } = await render(<GuardStatusCard now={NOW} />)
+      expect(
+        await findByText('On your phone this is called “Display pop-up windows while running in the background”.'),
+      ).toBeTruthy()
+      for (const [button, page] of [
+        ['Open permissions', 'popups'],
+        ['Open battery settings', 'battery'],
+        ['Open notifications', 'notifications'],
+        ['Open autostart', 'autostart'],
+      ]) {
+        await fireEvent.press(await findByLabelText(button))
+        expect(guard.openPhoneSettings).toHaveBeenLastCalledWith(page)
+      }
+      expect(await findByText('Security › Background autostart › Hyperfocus')).toBeTruthy()
       expect(await findByText(/wouldn’t open that page/)).toBeTruthy()
     })
 
-    it('shows no Xiaomi help on other phones', async () => {
+    it('names the maker’s list, and its extra step only once Android refuses the switch', async () => {
+      onPhone('Redmi')
+      setup({ serviceOn: false })
+      const { findByText, findByLabelText, queryByText } = await render(<GuardStatusCard now={NOW} />)
+      expect(await findByText(/open “Downloaded services”/)).toBeTruthy()
+      expect(queryByText(/Quick ball/)).toBeNull()
+      await fireEvent.press(await findByLabelText('Android won’t let you turn it on?'))
+      expect(await findByText('On your phone this is called “Quick ball”.')).toBeTruthy()
+    })
+
+    it('calls the list by Android’s names on a phone without an entry', async () => {
       onPhone('samsung')
       setup({ serviceOn: false })
-      const { findByText, queryByText } = await render(<GuardStatusCard now={NOW} />)
+      const { findByText } = await render(<GuardStatusCard now={NOW} />)
       expect(await findByText(/“Downloaded apps” or “Installed apps”/)).toBeTruthy()
-      expect(queryByText(/Xiaomi/)).toBeNull()
+    })
+
+    it('shows no phone help while the guard is ready, whatever the brand', async () => {
+      onPhone('Redmi')
+      setup()
+      const { findByText, queryByText } = await render(<GuardStatusCard now={NOW} />)
+      expect(await findByText('Guard ready')).toBeTruthy()
+      expect(queryByText(/Your phone|On your phone|settings your/i)).toBeNull()
+    })
+
+    it.each([
+      ['samsung', { enabled: true, running: true, popupBlockedAt: BLOCKED_AT }],
+      ['Xiaomi', { enabled: true, running: true, popupBlockedAt: BLOCKED_AT }],
+      ['Redmi', { enabled: true, running: false }],
+      ['POCO', { enabled: false, running: false }],
+    ])('never names a brand on a %s phone (%j)', async (brand, status) => {
+      jest.useFakeTimers()
+      onPhone(brand)
+      setup()
+      serviceIs(status)
+      const screen = await render(<GuardStatusCard now={NOW} />)
+      await act(async () => jest.advanceTimersByTimeAsync(12_000))
+      const shown = JSON.stringify(screen.toJSON())
+      expect(shown).toMatch(/blocked the popup|has stopped|popup is off/)
+      expect(shown).not.toMatch(/xiaomi|redmi|poco|miui|samsung/i)
+    })
+
+    it.each([
+      [{ off: true }, /reminders are switched off/],
+      [{ silent: true }, /reminders are silent now/],
+      [{ hiddenOnLockScreen: true }, /hidden on the lock screen now/],
+      [{ silent: true, hiddenOnLockScreen: true }, /silent and hidden on the lock screen/],
+      [{ off: false, silent: false, hiddenOnLockScreen: false }, /Some phones switch these off/],
+    ])('says what Android reports about reminders: %j', async (limits, text) => {
+      requireOptionalNativeModule.mockReturnValue({ notificationLimits: () => limits, is24HourClock: () => false })
+      setup()
+      serviceIs({ enabled: true, running: true, popupBlockedAt: BLOCKED_AT })
+      const { findByText } = await render(<GuardStatusCard now={NOW} />)
+      expect(await findByText(text)).toBeTruthy()
+      requireOptionalNativeModule.mockReturnValue(null)
     })
   })
 })

@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.TextView
@@ -16,10 +18,12 @@ import androidx.core.content.ContextCompat
  * The full-screen alarm (ADR-0050), over the lock screen: its time, what it is
  * for, Stop and Snooze. With several ringing it shows the newest, then the
  * next. [AlarmService] makes the sound; the screen only does if Android
- * wouldn't start that service.
+ * wouldn't start that service, so it also gives up by itself.
  */
 class AlarmActivity : AppCompatActivity() {
 
+    private val handler = Handler(Looper.getMainLooper())
+    private val giveUp = Runnable { AlarmClock.giveUpOld(this) }
     private var sound: AlarmSound? = null
 
     private val changed = object : BroadcastReceiver() {
@@ -54,11 +58,14 @@ class AlarmActivity : AppCompatActivity() {
     /** Show the newest ringing alarm, or close when none is. */
     private fun show() {
         AlarmClock.giveUpOld(this)
-        val alarm = AlarmStore.ringing(this).lastOrNull()
+        handler.removeCallbacks(giveUp)
+        val ringing = AlarmStore.ringing(this)
+        val alarm = ringing.lastOrNull()
         if (alarm == null) {
             finish()
             return
         }
+        handler.postDelayed(giveUp, AlarmPlan.giveUpDelay(ringing, System.currentTimeMillis()))
         findViewById<TextView>(R.id.alarmTime).text = AlarmNotifier.clock(this, alarm.sinceMillis)
         findViewById<TextView>(R.id.alarmText).text = 
             AlarmNotifier.title(this, AlarmStore.items(this).find { it.id == alarm.id })
@@ -77,6 +84,7 @@ class AlarmActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         unregisterReceiver(changed)
+        handler.removeCallbacks(giveUp)
         sound?.stop()
         super.onDestroy()
     }

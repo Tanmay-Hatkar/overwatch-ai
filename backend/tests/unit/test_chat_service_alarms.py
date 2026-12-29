@@ -162,6 +162,30 @@ def test_moving_an_alarm_past_todays_time_sets_the_next_one(h: Harness) -> None:
     assert (renamed.reply, len(renamed.alarms)) == ("Renamed.", 1)
 
 
+@pytest.mark.parametrize(
+    ("day", "due_at", "reply"),
+    [
+        # 8:00 AM has passed today, so it is the next 8:00 AM, never "now".
+        ("2030-05-14", _at(15, 8), "Alarm set for 8:00 AM tomorrow."),
+        ("2030-05-17", _at(17, 8), "Alarm set for 8:00 AM on Friday, May 17."),
+    ],
+)
+def test_moving_an_alarm_to_a_day_keeps_its_clock_time(
+    h: Harness, day: str, due_at: datetime, reply: str
+) -> None:
+    alarm = h.alarm("2030-05-15T08:00:00").commitment
+    assert alarm is not None
+    h.now = _at(14, 14)
+    moved = h.say(
+        "move my alarm",
+        intent="modify_commitment",
+        target_commitment_id=str(alarm.id),
+        due_on=day,
+    )
+    assert [a.due_at for a in moved.alarms] == [due_at]
+    assert moved.reply == reply
+
+
 def test_turning_things_into_alarms_and_back(h: Harness) -> None:
     def change(target: object, **llm: object) -> ChatResponse:
         return h.say("x", intent="modify_commitment", target_commitment_id=str(target), **llm)

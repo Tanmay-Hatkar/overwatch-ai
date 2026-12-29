@@ -42,6 +42,7 @@ object AlarmPlan {
     const val GIVE_UP_MINUTES = 10L
 
     private const val MS_PER_MINUTE = 60_000L
+    private const val GIVE_UP_SLACK_MS = 500L
 
     /**
      * The first time [item] rings after [now], or null when it never does.
@@ -85,4 +86,8 @@ object AlarmPlan {
 
     /** Whether a ring due (or started) at [sinceMillis] is too old to go on with. */
     fun givesUp(sinceMillis: Long, now: Long): Boolean = now - sinceMillis >= GIVE_UP_MINUTES * MS_PER_MINUTE
+
+    /** How long from [now] until the oldest of [ringing] (at least one) has to go quiet. */
+    fun giveUpDelay(ringing: List<RingingAlarm>, now: Long): Long =
+        maxOf(0L, ringing.minOf { it.sinceMillis } + GIVE_UP_MINUTES * MS_PER_MINUTE - now) + GIVE_UP_SLACK_MS
 }

@@ -39,7 +39,7 @@ export default function UpcomingScreen() {
   const styles = useStyles()
   const { color } = useTheme()
   const now = useNow()
-  const { commitments, events, loading, refreshing, asking, load, refresh, toggle, remove, turnOff, save, stopAsking } =
+  const { commitments, events, loading, refreshing, asking, load, refresh, toggle, remove, save, stopAsking } =
     useCommitments('upcoming')
   const [week, setWeek] = useState(0)
   const [editing, setEditing] = useState(null)
@@ -126,11 +126,6 @@ export default function UpcomingScreen() {
     setPendingDelete(commitment)
   }
 
-  async function handleTurnOff(alarm) {
-    setEditing(null)
-    await turnOff(alarm)
-  }
-
   async function confirmDelete() {
     setPendingDelete(null)
     if (pendingDelete) await remove(pendingDelete, now)
@@ -192,7 +187,6 @@ export default function UpcomingScreen() {
         onSave={handleSave}
         onCancel={() => setEditing(null)}
         onDelete={handleDelete}
-        onTurnOff={handleTurnOff}
       />
       <ConfirmModal
         visible={!!pendingDelete}

@@ -33,7 +33,6 @@ import { track } from './usageLog'
  *       updated_at change here; load() shows a repeating task's next day,
  *     save(editing, fields, source): create (editing null) or update;
  *       resolves true once saved,
- *     turnOff(alarm): drop an alarm (ADR-0050), so a daily one stops for good,
  *     stopAsking(id),
  *   }
  *   Every change shows an alert if it fails, and none of them throws.
@@ -132,17 +131,6 @@ export function useCommitments(screen) {
     }
   }
 
-  async function turnOff(alarm) {
-    try {
-      await updateCommitment(alarm.id, { status: 'abandoned' })
-      track('plan_changed', { commitment_id: alarm.id, source: 'manual', fields: 'status', status: 'abandoned' })
-      await stopTaskTimer(alarm.id, 'dropped')
-      await load()
-    } catch (err) {
-      Alert.alert("Couldn't turn it off", err.message || 'Try again.')
-    }
-  }
-
   async function save(editing, fields, source = 'manual') {
     try {
       if (editing) {
@@ -160,5 +148,5 @@ export function useCommitments(screen) {
     }
   }
 
-  return { commitments, events, loading, refreshing, asking, load, refresh, toggle, remove, turnOff, save, stopAsking }
+  return { commitments, events, loading, refreshing, asking, load, refresh, toggle, remove, save, stopAsking }
 }

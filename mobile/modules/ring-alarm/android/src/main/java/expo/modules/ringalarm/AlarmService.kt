@@ -29,7 +29,7 @@ object AlarmRinger {
     fun refresh(context: Context) {
         val app = context.applicationContext
         if (AlarmStore.ringing(app).isEmpty()) {
-            app.stopService(Intent(app, AlarmService::class.java))
+            AlarmService.running?.end?.stopIfQuiet()
             NotificationManagerCompat.from(app).cancel(AlarmNotifier.RINGING_ID)
         } else {
             try {
@@ -68,10 +68,16 @@ class AlarmService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
     private val giveUp = Runnable { AlarmClock.giveUpOld(this) }
+    internal val end = AlarmServiceEnd({ AlarmStore.ringing(this).isNotEmpty() }, { stopSelf(it) })
     private var sound: AlarmSound? = null
     private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        running = this
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val alarm = AlarmStore.ringing(this).lastOrNull()
@@ -87,17 +93,15 @@ class AlarmService : Service() {
         } catch (e: Exception) {
             Log.w(RingConstants.TAG, "Ringing without a foreground service", e)
         }
-        if (alarm == null) {
-            stopSelf()
-            return START_NOT_STICKY
-        }
+        end.onForeground(startId)
+        val ringing = AlarmStore.ringing(this)
+        if (ringing.isEmpty()) return START_NOT_STICKY
         if (sound == null) {
             holdAwake()
             sound = AlarmSound(this).also { it.start() }
         }
-        val oldest = AlarmStore.ringing(this).minOf { it.sinceMillis }
         handler.removeCallbacks(giveUp)
-        handler.postDelayed(giveUp, maxOf(0L, oldest + AlarmPlan.GIVE_UP_MINUTES * 60_000L - System.currentTimeMillis()) + 500L)
+        handler.postDelayed(giveUp, AlarmPlan.giveUpDelay(ringing, System.currentTimeMillis()))
         return START_STICKY
     }
 
@@ -112,6 +116,7 @@ class AlarmService : Service() {
     }
 
     override fun onDestroy() {
+        running = null
         handler.removeCallbacks(giveUp)
         sound?.stop()
         sound = null
@@ -120,6 +125,10 @@ class AlarmService : Service() {
     }
 
     companion object {
+        @Volatile
+        internal var running: AlarmService? = null
+            private set
+
         /** Whether an alarm's sound is on, from the service or its stand-in, the screen. */
         @Volatile
         var isSounding = false

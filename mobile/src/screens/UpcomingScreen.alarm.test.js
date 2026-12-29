@@ -1,7 +1,7 @@
 /**
  * UpcomingScreen.alarm.test.js — alarms on Upcoming (ADR-0050, ADR-0051): they
  * look like alarms, one that already rang isn't offered another day, and the
- * edit sheet turns one off.
+ * edit sheet deletes one.
  */
 import { describe, it, expect, jest, beforeAll, afterAll, beforeEach } from '@jest/globals'
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native'
@@ -24,8 +24,7 @@ jest.mock('../contexts/AuthContext', () => {
 jest.mock('../lib/notifications', () => ({ syncCommitmentReminders: jest.fn() }))
 jest.mock('../lib/ringAlarm', () => ({ reconcileRingAlarms: () => {} }))
 
-import { Alert } from 'react-native'
-import { deleteCommitment, updateCommitment } from '../api'
+import { deleteCommitment } from '../api'
 import UpcomingScreen from './UpcomingScreen'
 
 const NOW = new Date(2026, 11, 30, 14, 0) // a Wednesday
@@ -43,13 +42,7 @@ beforeAll(() => {
   })
 })
 afterAll(() => jest.useRealTimers())
-beforeEach(() => {
-  jest.clearAllMocks()
-  updateCommitment.mockImplementation((id, changes) => {
-    mockTasks = mockTasks.map((t) => (t.id === id ? { ...t, ...changes } : t))
-    return Promise.resolve(mockTasks.find((t) => t.id === id))
-  })
-})
+beforeEach(() => jest.clearAllMocks())
 
 async function open(tasks) {
   mockTasks = tasks
@@ -83,24 +76,6 @@ describe('alarms on Upcoming', () => {
     expect(screen.getByText('Alarm · 8:00 PM · every week')).toBeTruthy()
   })
 
-  it('turns one off from its sheet, so it is gone for good', async () => {
-    const screen = await open([alarm('a', 'Catch the train', { due_at: at(31, 8), recurrence: 'weekly' })])
-    await press(screen.getByLabelText('Edit Catch the train'))
-    await press(screen.getByText('Turn off alarm'))
-    expect(updateCommitment).toHaveBeenCalledWith('a', { status: 'abandoned' })
-    await waitFor(() => expect(screen.queryByText('Catch the train')).toBeNull())
-  })
-
-  it('says so when turning one off fails', async () => {
-    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
-    updateCommitment.mockRejectedValue(new Error('No connection.'))
-    const screen = await open([alarm('a', 'Catch the train', { due_at: at(31, 8) })])
-    await press(screen.getByLabelText('Edit Catch the train'))
-    await press(screen.getByText('Turn off alarm'))
-    expect(alert).toHaveBeenCalledWith("Couldn't turn it off", 'No connection.')
-    expect(screen.getByText('Catch the train')).toBeTruthy()
-  })
-
   it('asks about deleting an alarm, not a todo', async () => {
     const screen = await open([alarm('a', 'Catch the train', { due_at: at(31, 8) })])
     await press(screen.getByLabelText('Edit Catch the train'))
@@ -108,5 +83,6 @@ describe('alarms on Upcoming', () => {
     expect(screen.getByText('Delete alarm?')).toBeTruthy()
     await press(screen.getByText('Delete'))
     expect(deleteCommitment).toHaveBeenCalledWith('a')
+    await waitFor(() => expect(screen.queryByText('Catch the train')).toBeNull())
   })
 })

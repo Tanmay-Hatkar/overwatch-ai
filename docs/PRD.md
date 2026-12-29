@@ -164,7 +164,8 @@ where it's deliberately headed next, not the original MVP guess.
   day gets louder if ignored
 - Alarms (ADR-0050): "set an alarm for 8", "wake me at 6:30 every day" rings
   the Android phone at that time, full screen, until Stop or Snooze. "Remind
-  me" stays a reminder
+  me" stays a reminder. Alarms are made in chat; the edit sheet changes or
+  deletes one
 - Ring alarm for ignored meetings and events (ADR-0019, ADR-0044)
 - Home-screen widget (ADR-0020)
 - **Usage-aware, plan-aware distraction intervention — in progress.**

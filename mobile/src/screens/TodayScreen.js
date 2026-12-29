@@ -71,7 +71,7 @@ export default function TodayScreen({ navigation }) {
   const { user, preview } = useAuth()
   const onboarding = useOnboarding()
   const now = useNow()
-  const { commitments, events, loading, refreshing, asking, load, refresh, toggle, remove, turnOff, save, stopAsking } =
+  const { commitments, events, loading, refreshing, asking, load, refresh, toggle, remove, save, stopAsking } =
     useCommitments('today')
   const [modalVisible, setModalVisible] = useState(false)
   const [editing, setEditing] = useState(null) // commitment being edited, or null for "new"
@@ -119,11 +119,6 @@ export default function TodayScreen({ navigation }) {
 
   async function handleDone(commitment) {
     if (commitment.status !== 'done') await toggle(commitment)
-  }
-
-  async function handleTurnOff(alarm) {
-    setModalVisible(false)
-    await turnOff(alarm)
   }
 
   async function confirmDelete() {
@@ -287,7 +282,6 @@ export default function TodayScreen({ navigation }) {
         onSave={handleSave}
         onCancel={() => setModalVisible(false)}
         onDelete={handleDelete}
-        onTurnOff={handleTurnOff}
       />
 
       <ConfirmModal

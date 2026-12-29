@@ -935,7 +935,11 @@ class ChatService:
             before (a rename) keeps the LLM's reply.
         """
         renamed = result.intent == "modify_commitment" and not (
-            result.due_at or result.kind or result.recurrence or result.repeat_every_days
+            result.due_at
+            or result.due_on
+            or result.kind
+            or result.recurrence
+            or result.repeat_every_days
         )
         if not alarms or renamed:
             return result.reply
@@ -1005,6 +1009,7 @@ class ChatService:
         its local clock time, and a day task, or what this edit makes one,
         has none (ADR-0049). clear_time drops the time of a follow-up or
         every-N-days item, which stays on the day named or the one it had.
+        An alarm's time may come back already past: the service moves it on.
 
         Args:
             result: The parsed LLM result.
@@ -1026,7 +1031,7 @@ class ChatService:
         )
         is_alarm = (parse_kind(result.kind) or existing.kind) is CommitmentKind.ALARM
         if is_alarm and (alarm_at := self._resolve_due_at(result.due_at, user_tz)) is not None:
-            return {"due_at": alarm_at}  # the service moves a passed time on
+            return {"due_at": alarm_at}
         if belongs_to_day and result.clear_time is True:
             due_at = self._parse_due_at(result.due_at, user_tz) or existing.due_at
             day = parse_due_on(result.due_on, today) or (
@@ -1043,7 +1048,8 @@ class ChatService:
         if day is None:
             return {}
         if existing.due_at is not None:
-            return {"due_at": max(at_same_time(existing.due_at, day, user_tz), self._clock())}
+            moved = at_same_time(existing.due_at, day, user_tz)
+            return {"due_at": moved if is_alarm else max(moved, self._clock())}
         return {"due_on": day}
 
     @staticmethod

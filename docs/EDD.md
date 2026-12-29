@@ -208,7 +208,8 @@ past becomes the next such time), `ring_after_done` (a stopped daily or weekly
 alarm moves on once, even if Stop is sent twice) and `alarm_confirmation`, the
 "Alarm set for 8:00 AM tomorrow." that `ChatService` puts in the reply. An
 alarm with no time becomes a `clarify` question. The day planner sees an alarm
-as a reminder.
+as a reminder. The app's edit sheet offers the kind only for an item that is
+already an alarm.
 
 ### Reminder phrase
 
@@ -440,7 +441,10 @@ what Android withholds.
 - `AlarmClock`: `setAlarmClock`, Stop, Snooze, giving up after 10 minutes. A
   fire for a time no longer set is dropped.
 - `AlarmService`: foreground service (`systemExempted`), alarm sound and
-  vibration. `AlarmActivity`: the full-screen alarm over the lock screen.
+  vibration. `AlarmServiceEnd` (pure) ends it only once every start was
+  handled; Android crashes the app otherwise.
+- `AlarmActivity`: the full-screen alarm over the lock screen. It makes the
+  sound, with the same 10-minute limit, if Android refuses the service.
 - `AlarmStore`: device-protected storage, so `AlarmBootReceiver` can set the
   alarms on `LOCKED_BOOT_COMPLETED`, before the first unlock. It holds an
   alarm's id, time, repeat and title, and what the server hasn't been told.

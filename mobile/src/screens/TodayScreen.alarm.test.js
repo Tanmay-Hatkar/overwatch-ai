@@ -1,7 +1,7 @@
 /**
  * TodayScreen.alarm.test.js — an alarm on Today (ADR-0050): a notice while
- * this phone would keep it from ringing properly, and turning it off from
- * its sheet. One scenario per file; see TodayScreen.test.js.
+ * this phone would keep it from ringing properly, and deleting it from its
+ * sheet. One scenario per file; see TodayScreen.test.js.
  */
 import { afterAll, beforeAll, it, expect, jest } from '@jest/globals'
 import { Platform } from 'react-native'
@@ -11,8 +11,8 @@ import { NavigationContainer } from '@react-navigation/native'
 jest.mock('../api', () => ({
   listCommitments: jest.fn(),
   createCommitment: jest.fn(),
-  updateCommitment: jest.fn(() => Promise.resolve({})),
-  deleteCommitment: jest.fn(),
+  updateCommitment: jest.fn(),
+  deleteCommitment: jest.fn(() => Promise.resolve(null)),
   getFocusToday: jest.fn(),
 }))
 jest.mock('../contexts/AuthContext', () => {
@@ -36,7 +36,7 @@ jest.mock('../onboarding/onboardingStore', () => ({
 
 import RingAlarm from '../../modules/ring-alarm'
 import TaskNudges from '../../modules/task-nudges'
-import { listCommitments, updateCommitment } from '../api'
+import { deleteCommitment, listCommitments } from '../api'
 import TodayScreen from './TodayScreen'
 
 const realOS = Platform.OS
@@ -47,7 +47,7 @@ afterAll(() => {
   Platform.OS = realOS
 })
 
-it('says what is off, and turns the alarm off for good', async () => {
+it('says what is off, and deletes the alarm for good', async () => {
   RingAlarm.alarmReadiness.mockResolvedValue({ notifications: false, exact: true, fullScreen: true })
   const due = new Date()
   due.setHours(due.getHours() + 1)
@@ -64,9 +64,12 @@ it('says what is off, and turns the alarm off for good', async () => {
     fireEvent.press(screen.getByLabelText('Edit Tea'))
   })
   await act(async () => {
-    fireEvent.press(screen.getByText('Turn off alarm'))
+    fireEvent.press(screen.getByText('Delete alarm'))
   })
-  expect(updateCommitment).toHaveBeenCalledWith('a1', { status: 'abandoned' })
-  expect(TaskNudges.stopTimer).toHaveBeenCalledWith('a1', 'dropped')
+  await act(async () => {
+    fireEvent.press(screen.getByText('Delete'))
+  })
+  expect(deleteCommitment).toHaveBeenCalledWith('a1')
+  expect(TaskNudges.stopTimer).toHaveBeenCalledWith('a1', 'deleted')
   await waitFor(() => expect(screen.queryByText('Allow notifications')).toBeNull())
 })

@@ -75,6 +75,16 @@ class AlarmPlanTest {
     }
 
     @Test
+    fun `with several ringing, the oldest goes quiet ten minutes after it began`() {
+        val ringing = listOf(RingingAlarm("b", at(4, 8, 5), at(4, 8, 5)), RingingAlarm("a", at(4, 8), at(4, 8)))
+        val quietAt = at(4, 8, 8) + AlarmPlan.giveUpDelay(ringing, at(4, 8, 8))
+        assertTrue(quietAt in at(4, 8, 10)..at(4, 8, 10) + 1_000L)
+        assertTrue(AlarmPlan.givesUp(at(4, 8), quietAt))
+        assertFalse(AlarmPlan.givesUp(at(4, 8, 5), quietAt))
+        assertTrue(AlarmPlan.giveUpDelay(ringing, at(4, 9)) in 0L..1_000L)
+    }
+
+    @Test
     fun `a past alarm this phone never had set is left alone`() {
         assertNull(AlarmPlan.remember(alarm(at(4, 8)), null, at(4, 9), zone).setAtMillis)
         assertEquals(at(5, 8), AlarmPlan.remember(alarm(at(1, 8), "daily"), null, at(4, 9), zone).setAtMillis)

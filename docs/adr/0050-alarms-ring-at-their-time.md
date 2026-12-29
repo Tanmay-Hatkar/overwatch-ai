@@ -28,7 +28,8 @@ for ten minutes (ADR-0019), and only once Today had been opened.
    alarm opens over the lock screen; on an unlocked phone Android shows a
    heads-up notification with the same buttons. The service's type is
    `systemExempted`, the one Android gives apps with the exact-alarm permission
-   for carrying on an alarm.
+   for carrying on an alarm. If Android refuses the service, the full-screen
+   alarm makes the sound and gives up after the same ten minutes.
 4. **The task-nudges module sets it**, on every list of commitments it gets
    (app, hourly refresh, restart, app update), and leaves alarms out of its own
    plan. The chat response carries the alarms it saved (`alarms`), and the app
@@ -46,6 +47,10 @@ for ten minutes (ADR-0019), and only once Today had been opened.
    setting covers only the ring for ignored meetings and events, which is
    unchanged. When Android withholds notifications, exact alarms or full
    screen, chat and Today say so, with a button to the setting.
+8. **Alarms are made in chat.** The edit sheet changes an alarm's title and
+   time, deletes it, or turns it into another kind. It offers the Alarm kind
+   only for an item that was an alarm when it opened, and has no "turn off":
+   Delete, or "cancel my 8 am alarm" in chat, ends one for good.
 
 ## Alternatives considered
 

@@ -1,7 +1,7 @@
 /**
  * AddEditTodoModal.alarm.test.js — an alarm in the edit sheet (ADR-0050): it
- * is called an alarm, always has a time, and can be turned off or made a
- * reminder.
+ * is called an alarm, always has a time, and can be made a reminder. Other
+ * items can't be made alarms here.
  */
 import { describe, it, expect, jest } from '@jest/globals'
 import { fireEvent, render } from '@testing-library/react-native'
@@ -14,15 +14,13 @@ function renderModal(props) {
 }
 
 describe('AddEditTodoModal (alarm)', () => {
-  it('shows an alarm as one, without what only a task has, and turns it off', async () => {
-    const onTurnOff = jest.fn()
-    const screen = await renderModal({ initial: ALARM, onTurnOff })
+  it('shows an alarm as one, without what only a task has', async () => {
+    const screen = await renderModal({ initial: ALARM })
     expect(screen.getByText('Edit alarm')).toBeTruthy()
     for (const label of ['Anytime', 'Duration', 'Guard this block', "Today's must-do"]) {
       expect(screen.queryByText(label)).toBeNull()
     }
-    await fireEvent.press(screen.getByText('Turn off alarm'))
-    expect(onTurnOff).toHaveBeenCalledWith(ALARM)
+    expect(screen.getByText('Delete alarm')).toBeTruthy()
   })
 
   it('becomes a reminder at the same time', async () => {
@@ -34,19 +32,21 @@ describe('AddEditTodoModal (alarm)', () => {
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ kind: 'reminder', due_at: ALARM.due_at }))
   })
 
-  it('gives an item with no time one when it is made an alarm', async () => {
+  it('can go back to being an alarm before saving, with the time it had', async () => {
     const onSave = jest.fn()
-    for (const when of [{ due_on: null }, { due_on: '2030-01-04' }]) {
-      const initial = { id: 't1', text: 'Tea', kind: 'todo', status: 'open', due_at: null, must_do: true, ...when }
-      const screen = await renderModal({ initial, onSave })
-      await fireEvent.press(screen.getByLabelText('Kind: Alarm'))
-      await fireEvent.press(screen.getByText('Save'))
-      const saved = onSave.mock.calls.at(-1)[0]
-      expect(saved).toMatchObject({ kind: 'alarm', focus: false, duration_minutes: null, must_do: false })
-      expect(saved.due_on).toBeUndefined()
-      const at = new Date(saved.due_at)
-      expect(at.getTime()).toBeGreaterThan(0)
-      if (when.due_on) expect([at.getFullYear(), at.getMonth(), at.getDate()]).toEqual([2030, 0, 4])
+    const screen = await renderModal({ initial: ALARM, onSave })
+    await fireEvent.press(screen.getByLabelText('Kind: Reminder'))
+    await fireEvent.press(screen.getByText('Anytime'))
+    await fireEvent.press(screen.getByLabelText('Kind: Alarm'))
+    await fireEvent.press(screen.getByText('Save'))
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ kind: 'alarm', due_at: ALARM.due_at }))
+  })
+
+  it('does not offer to make a new or other item an alarm', async () => {
+    for (const initial of [null, { ...ALARM, kind: 'reminder' }]) {
+      const screen = await renderModal({ initial })
+      expect(screen.getByLabelText('Kind: Reminder')).toBeTruthy()
+      expect(screen.queryByLabelText('Kind: Alarm')).toBeNull()
       await screen.unmount()
     }
   })

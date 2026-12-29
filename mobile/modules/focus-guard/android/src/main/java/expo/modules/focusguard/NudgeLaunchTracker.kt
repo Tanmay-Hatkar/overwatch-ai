@@ -3,7 +3,7 @@ package expo.modules.focusguard
 /**
  * Follows a nudge from "asked Android to open it" to "its screen appeared",
  * so one that never appeared is not recorded as shown (ADR-0047). Some
- * phones (Xiaomi) silently hold a background app's screen back and open it
+ * phones silently hold a background app's screen back and open it
  * later, inside Hyperfocus; by then its launch is no longer pending and
  * [NudgeActivity] closes it.
  *

@@ -97,7 +97,7 @@ object NudgeConstants {
     const val EXTRA_FULL_SCREEN = "fullScreen"
     const val EXTRA_FIRE_AT = "fireAt"
 
-    /** MIUI (Xiaomi) keeps a notification with this extra on the lock screen after it was seen unlocked. */
+    /** Meant to keep a notification on MIUI's lock screen after it was seen unlocked (ADR-0047, not yet confirmed). */
     const val EXTRA_MIUI_KEPT_ON_KEYGUARD = "miui.keptOnKeyguard"
     const val EXTRA_POSTED_AT = "postedAt"
 

@@ -15,7 +15,7 @@ import { Ionicons } from '@react-native-vector-icons/ionicons'
 import ScreenHeader from '../components/ScreenHeader'
 import { BackButton } from './FocusDisclosureScreen'
 import ConfirmModal from '../components/ConfirmModal'
-import { BLOCKED_POPUP_TITLE, BlockedPopupSteps, StoppedGuardSteps, XiaomiHelp } from '../components/GuardHelp'
+import { BLOCKED_POPUP_TITLE, BlockedPopupSteps, StoppedGuardSteps } from '../components/PhoneHelp'
 import { listFocusTargets } from '../api'
 import {
   androidTargets,
@@ -161,7 +161,6 @@ export default function FocusGuardScreen({ navigation }) {
           <Text style={styles.settingsText}>Open Accessibility settings</Text>
         </Pressable>
       )}
-      {!blocked && <XiaomiHelp />}
       <Text style={styles.sectionTitle}>Distracting apps</Text>
       <Text style={styles.sectionSub}>
         {chosen.size === 0 ? 'Pick the apps that pull you away.' : `${chosen.size} picked`}

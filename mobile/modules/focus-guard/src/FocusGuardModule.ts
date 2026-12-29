@@ -10,7 +10,7 @@ declare class FocusGuardModule extends NativeModule<FocusGuardModuleEvents> {
   openAccessibilitySettings(): Promise<void>
   /** This app's Android App info page ("Allow restricted settings" for sideloaded builds). */
   openAppSettings(): Promise<void>
-  /** Open the closest page a Xiaomi phone has for this; false when none opened. */
+  /** Open the closest page this phone has for this; false when none opened. */
   openPhoneSettings(page: PhoneSettingsPage): Promise<boolean>
   listLaunchableApps(): Promise<LaunchableApp[]>
   drainAnsweredNudges(): Promise<AnsweredNudge[]>

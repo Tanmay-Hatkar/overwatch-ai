@@ -35,7 +35,6 @@ import {
   hasConsent,
   listLaunchableApps,
   openAccessibilitySettings,
-  openAppSettings,
   openPhoneSettings,
   setAppDistracting,
   syncFocusPlan,
@@ -118,9 +117,8 @@ describe('FocusGuardScreen', () => {
       expect(await screen.findByText('Your phone blocked the popup')).toBeTruthy()
       expect(screen.getByText(/11:50.*never appeared/)).toBeTruthy()
       expect(screen.queryByText('Guard is on')).toBeNull()
-      expect(screen.queryByText(/Xiaomi/)).toBeNull()
       await fireEvent.press(screen.getByLabelText('Open App info'))
-      expect(openAppSettings).toHaveBeenCalled()
+      expect(openPhoneSettings).toHaveBeenCalledWith('popups')
 
       guardServiceStatus.mockResolvedValue({ enabled: true, running: true, popupBlockedAt: 0 })
       await act(async () => listen.mock.calls.forEach(([, listener]) => listener('active')))
@@ -128,13 +126,13 @@ describe('FocusGuardScreen', () => {
       expect(screen.queryByText('Your phone blocked the popup')).toBeNull()
     })
 
-    it('opens the Xiaomi settings list on those phones', async () => {
+    it('uses the setting’s own name on a phone it knows', async () => {
       onPhone('Redmi')
       guardServiceStatus.mockResolvedValue({ enabled: true, running: true, popupBlockedAt: blockedAt })
       const { screen } = await renderScreen()
       await fireEvent.press(await screen.findByLabelText('Open permissions'))
       expect(openPhoneSettings).toHaveBeenCalledWith('popups')
-      expect(screen.queryByLabelText('Settings your Xiaomi phone needs')).toBeNull()
+      expect(screen.getByText(/On your phone this is called “Display pop-up windows/)).toBeTruthy()
     })
   })
 

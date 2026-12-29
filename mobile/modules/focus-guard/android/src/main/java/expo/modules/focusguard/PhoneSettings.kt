@@ -6,17 +6,18 @@ import android.net.Uri
 import android.provider.Settings
 
 /**
- * Settings pages of Xiaomi phones (MIUI, HyperOS) the guard and the timer
- * depend on (ADR-0047). Android has no standard page for most of them, and
- * their names differ between versions, so each has fallbacks.
+ * Settings pages the guard and the timer depend on (ADR-0048). Every phone has
+ * Android's standard pages. A maker's own page is tried first where one is
+ * known, and simply doesn't open on other phones, so nothing here asks which
+ * phone it is. The makers' pages were seen on a Redmi K20 with MIUI 12.
  */
 object PhoneSettings {
 
-    private const val SECURITY_APP = "com.miui.securitycenter"
+    private const val MIUI_SECURITY_APP = "com.miui.securitycenter"
 
     /**
      * Open the closest page to [page] that this phone has: "popups",
-     * "autostart", "quick_ball" or "lock_screen".
+     * "battery", "notifications", "autostart" or "quick_ball".
      *
      * @return false when none opened
      */
@@ -24,13 +25,14 @@ object PhoneSettings {
 
     private fun candidates(context: Context, page: String): List<Intent> = when (page) {
         "popups" -> listOf(
-            Intent("miui.intent.action.APP_PERM_EDITOR").setPackage(SECURITY_APP)
+            Intent("miui.intent.action.APP_PERM_EDITOR").setPackage(MIUI_SECURITY_APP)
                 .putExtra("extra_pkgname", context.packageName),
             appInfo(context),
         )
-        "autostart" -> listOf(Intent("miui.intent.action.OP_AUTO_START").setPackage(SECURITY_APP), appInfo(context))
+        "autostart" -> listOf(Intent("miui.intent.action.OP_AUTO_START").setPackage(MIUI_SECURITY_APP), appInfo(context))
         "quick_ball" -> listOf(Intent("miui.intent.action.TOUCH_ASSISTANT_SETTINGS"), Intent(Settings.ACTION_SETTINGS))
-        "lock_screen" -> listOf(
+        "battery" -> listOf(appInfo(context))
+        "notifications" -> listOf(
             Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
             appInfo(context),
         )

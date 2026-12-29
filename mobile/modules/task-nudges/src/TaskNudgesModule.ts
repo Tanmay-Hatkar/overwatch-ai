@@ -1,6 +1,7 @@
 import { NativeModule, requireNativeModule } from 'expo'
 import type {
   NativeUsageEvent,
+  NotificationLimits,
   NudgeSettings,
   PlannedNudge,
   TaskNudgesEvents,
@@ -19,6 +20,8 @@ declare class TaskNudgesModule extends NativeModule<TaskNudgesEvents> {
   reopenTask(commitmentId: string): Promise<boolean>
   /** The phone's 12/24-hour clock setting. */
   is24HourClock(): boolean
+  /** Which notifications Android reports as off, silent or hidden. */
+  notificationLimits(): NotificationLimits
   getSettings(): Promise<NudgeSettings>
   setIntensity(intensity: string): Promise<boolean>
   drainEvents(): Promise<NativeUsageEvent[]>

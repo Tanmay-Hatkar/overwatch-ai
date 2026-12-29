@@ -22,7 +22,7 @@ private class MissingContextException :
  * JS -> native: hand over the cached plan (setPlan / clearPlan), switch the
  * guard on after in-app consent (setEnabled), read the service's real state
  * (getServiceStatus), open the system Accessibility settings, the App info
- * page or a Xiaomi settings page, list launchable apps for the picker,
+ * page or another settings page, list launchable apps for the picker,
  * drain answered nudges, and switch and drain the usage-log queue (ADR-0036).
  * Native -> JS: the "nudgeAnswered" event (no payload) tells a live bridge
  * to drain the queue; the queue is the single source of answers, so an
@@ -110,7 +110,7 @@ class FocusGuardModule : Module() {
             context.startActivity(PhoneSettings.appInfo(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
 
-        /** Open a Xiaomi settings page by name (see [PhoneSettings.open]); false when the phone has none. */
+        /** Open a phone settings page by name (see [PhoneSettings.open]); false when the phone has none. */
         AsyncFunction("openPhoneSettings") { page: String ->
             val context = appContext.reactContext ?: throw MissingContextException()
             PhoneSettings.open(context, page)

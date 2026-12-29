@@ -345,9 +345,9 @@ export async function guardServiceStatus() {
 }
 
 /**
- * Open one of xiaomi.js's settings pages.
+ * Open one of the settings pages phoneSettings.js names.
  *
- * @param {'popups'|'autostart'|'quick_ball'|'lock_screen'} page
+ * @param {'popups'|'battery'|'notifications'|'autostart'|'quick_ball'} page
  * @returns {Promise<boolean>} false when the phone has no page to open
  */
 export async function openPhoneSettings(page) {

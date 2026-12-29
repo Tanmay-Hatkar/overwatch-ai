@@ -1,0 +1,143 @@
+/**
+ * UpcomingScreen.test.js — looking around the three weeks, moving what slipped
+ * and undoing it (ADR-0051). The fake API keeps the tasks, and a time and a
+ * day exclusive like the server, so Undo is checked against what is stored.
+ */
+import { describe, it, expect, jest, beforeAll, afterAll, beforeEach } from '@jest/globals'
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native'
+import { NavigationContainer } from '@react-navigation/native'
+
+let mockTasks = []
+jest.mock('../api', () => ({
+  listCommitments: jest.fn(() => Promise.resolve(mockTasks)),
+  updateCommitment: jest.fn(),
+  createCommitment: jest.fn(),
+  deleteCommitment: jest.fn(() => Promise.resolve(null)),
+  getTodayCalendarEvents: jest.fn(() => Promise.resolve([])),
+  getCalendarConnection: jest.fn(() => Promise.resolve({ connected: false })),
+  getFocusToday: jest.fn(),
+}))
+jest.mock('../contexts/AuthContext', () => {
+  const auth = { user: { name: 'Ada Lovelace', email: 'ada@example.com' }, logout: () => {} }
+  return { useAuth: () => auth, useOptionalAuth: () => auth }
+})
+jest.mock('../lib/notifications', () => ({ syncCommitmentReminders: jest.fn() }))
+jest.mock('../lib/ringAlarm', () => ({ reconcileRingAlarms: () => {} }))
+
+import { getCalendarConnection, getTodayCalendarEvents, updateCommitment } from '../api'
+import { syncCommitmentReminders } from '../lib/notifications'
+import UpcomingScreen from './UpcomingScreen'
+
+const NOW = new Date(2026, 11, 30, 14, 0) // a Wednesday
+const at = (day, h) => new Date(2026, 11, day, h).toISOString()
+const task = (id, text, fields) => ({ id, text, kind: 'todo', status: 'open', due_at: null, due_on: null, recurrence: 'none', ...fields })
+
+beforeAll(() => {
+  jest.useFakeTimers({
+    now: NOW,
+    doNotFake: [
+      'nextTick', 'setImmediate', 'clearImmediate', 'setTimeout', 'clearTimeout', 'setInterval',
+      'clearInterval', 'queueMicrotask', 'requestAnimationFrame', 'cancelAnimationFrame',
+      'requestIdleCallback', 'cancelIdleCallback', 'hrtime', 'performance',
+    ],
+  })
+})
+afterAll(() => jest.useRealTimers())
+beforeEach(() => {
+  jest.clearAllMocks()
+  updateCommitment.mockImplementation((id, changes) => {
+    const cleared = changes.due_at ? { due_on: null } : changes.due_on ? { due_at: null } : {}
+    mockTasks = mockTasks.map((t) => (t.id === id ? { ...t, ...changes, ...cleared } : t))
+    return Promise.resolve(mockTasks.find((t) => t.id === id))
+  })
+})
+
+async function open(tasks) {
+  mockTasks = tasks
+  const screen = await render(
+    <NavigationContainer>
+      <UpcomingScreen />
+    </NavigationContainer>,
+  )
+  await waitFor(() => screen.getByText('Dec 28 – Jan 3'))
+  await act(async () => {})
+  return screen
+}
+const press = (node) => act(async () => fireEvent.press(node))
+
+describe('UpcomingScreen', () => {
+  it('opens on this week, and says so in one line when a week is empty', async () => {
+    const screen = await open([])
+    expect(screen.getByText('Nothing planned this week.')).toBeTruthy()
+    await press(screen.getByText('Last week'))
+    expect(screen.getByText('Nothing was planned last week.')).toBeTruthy()
+    await press(screen.getByText('Next week'))
+    expect(screen.getByText('Nothing planned next week.')).toBeTruthy()
+    expect(screen.getByText('Jan 4 – Jan 10')).toBeTruthy()
+  })
+
+  it('moves a missed follow-up to a day with no time, and Undo puts it back', async () => {
+    const followUp = task('f1', 'Follow up with Acme', { kind: 'follow_up', due_on: '2026-12-23', recurrence: 'every_n_days', repeat_every_days: 4 })
+    const screen = await open([followUp, task('d', 'Plan dinner', { due_at: at(22, 18), status: 'done' })])
+    await press(screen.getByText('Last week'))
+    expect(screen.getByText('Tuesday')).toBeTruthy()
+    expect(screen.queryByLabelText('Move Plan dinner to today')).toBeNull()
+
+    await press(screen.getByLabelText('Move Follow up with Acme to tomorrow'))
+    expect(updateCommitment).toHaveBeenLastCalledWith('f1', { due_on: '2026-12-31' })
+    expect(screen.getByText('Moved to tomorrow')).toBeTruthy()
+    expect(screen.queryByText('Follow up with Acme')).toBeNull()
+    expect(syncCommitmentReminders).toHaveBeenCalledTimes(2) // on opening, and after the move
+
+    await press(screen.getByLabelText('Undo'))
+    expect(mockTasks[0]).toEqual(followUp)
+    expect(screen.getByText('Follow up with Acme')).toBeTruthy()
+    expect(screen.queryByLabelText('Undo')).toBeNull()
+  })
+
+  it('offers a task with no day once, picks a day for it, and Undo makes it dayless again', async () => {
+    const loose = task('l', 'Fix the bike', { duration_minutes: 30 })
+    const screen = await open([loose])
+    await press(screen.getByText('Next week'))
+    expect(screen.queryByText('Needs a day')).toBeNull()
+    await press(screen.getByText('This week'))
+    await press(screen.getByLabelText('Pick a day for Fix the bike'))
+    expect(screen.queryByLabelText('Tuesday, December 29')).toBeNull() // gone already
+    await press(screen.getByLabelText('Sunday, January 10'))
+    expect(new Date(mockTasks[0].due_at)).toEqual(new Date(2027, 0, 10, 9, 0))
+
+    await press(screen.getByLabelText('Undo'))
+    expect(updateCommitment.mock.calls.slice(1)).toEqual([['l', { due_at: null }], ['l', { duration_minutes: 30 }]])
+    expect(screen.getByText('Needs a day')).toBeTruthy()
+  })
+
+  it('keeps the task and offers no Undo when a move fails', async () => {
+    const { Alert } = require('react-native')
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+    updateCommitment.mockRejectedValue(new Error('offline'))
+    const screen = await open([task('m', 'Send invoice', { due_at: at(29, 9) })])
+    await press(screen.getByLabelText('Move Send invoice to today'))
+    expect(alert).toHaveBeenCalledWith("Couldn't save", 'offline')
+    expect(screen.queryByLabelText('Undo')).toBeNull()
+    expect(screen.getByText('Send invoice')).toBeTruthy()
+    alert.mockRestore()
+  })
+
+  it('opens the edit sheet from a task, and ticks one off', async () => {
+    const screen = await open([task('m', 'Send invoice', { due_at: at(31, 9) })])
+    await press(screen.getByLabelText('Edit Send invoice'))
+    expect(screen.getByDisplayValue('Send invoice')).toBeTruthy()
+    await press(screen.getByText('Cancel'))
+    await press(screen.getByLabelText('Mark Send invoice done'))
+    expect(updateCommitment).toHaveBeenLastCalledWith('m', { status: 'done' })
+  })
+
+  it('shows calendar events read-only on today, and says they stop there', async () => {
+    getTodayCalendarEvents.mockResolvedValueOnce([{ id: 'e', title: 'Dentist', start_at: at(30, 16), end_at: at(30, 17), all_day: false }])
+    getCalendarConnection.mockResolvedValueOnce({ connected: true })
+    const screen = await open([task('r', 'Morning run', { due_at: at(30, 7), recurrence: 'daily' })])
+    expect(screen.getByLabelText(/^Calendar event: Dentist/)).toBeTruthy()
+    expect(screen.getByText('Google Calendar events show for today only.')).toBeTruthy()
+    expect(screen.getByText('Every day: Morning run')).toBeTruthy()
+  })
+})

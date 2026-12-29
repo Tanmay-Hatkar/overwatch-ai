@@ -49,6 +49,15 @@ async function renderReflection() {
   return screen
 }
 
+// What the phone's nudge module does on a notification answer or a refresh.
+const taskChanged = () => act(async () => { onTaskNudgesChanged.mock.calls[0][0]() })
+
+function deferred() {
+  let resolve
+  const promise = new Promise((done) => { resolve = done })
+  return { promise, resolve }
+}
+
 const press = (element) => act(async () => { fireEvent.press(element) })
 
 describe('ReflectionScreen — counts', () => {
@@ -90,9 +99,63 @@ describe('ReflectionScreen — counts', () => {
     const screen = await renderReflection()
     listCommitments.mockResolvedValue([invoice, { ...mom, status: 'done' }, plants, dentist])
     getEveningReflection.mockResolvedValue({ content: 'Mom called.', done_count: 2, open_count: 2, abandoned_count: 0 })
-    await act(async () => { onTaskNudgesChanged.mock.calls[0][0]() })
+    await taskChanged()
     expect(screen.getByText('2 still open')).toBeTruthy()
     expect(screen.getByText('2 done')).toBeTruthy()
+  })
+
+  it('keeps the note and list when a Done is tapped offline, and catches up on the next change', async () => {
+    const screen = await renderReflection()
+    const offline = new TypeError('Network request failed')
+    getEveningReflection.mockRejectedValue(offline)
+    listCommitments.mockRejectedValue(offline)
+    await taskChanged()
+    expect(screen.getByText('A calm day.')).toBeTruthy()
+    expect(screen.getByText('3 still open')).toBeTruthy()
+    expect(screen.getByText('Call mom')).toBeTruthy()
+    expect(screen.queryByText('Network request failed')).toBeNull()
+
+    getEveningReflection.mockResolvedValue({ content: 'Mom called.', done_count: 2, open_count: 2, abandoned_count: 0 })
+    listCommitments.mockResolvedValue([invoice, { ...mom, status: 'done' }, plants, dentist])
+    await taskChanged()
+    expect(screen.getByText('Mom called.')).toBeTruthy()
+    expect(screen.getByText('2 still open')).toBeTruthy()
+  })
+
+  it('shows the error when the first load fails, then the note once a reload works', async () => {
+    getEveningReflection.mockRejectedValueOnce(new TypeError('Network request failed'))
+    const screen = await render(
+      <NavigationContainer>
+        <ReflectionScreen navigation={{ navigate: jest.fn() }} />
+      </NavigationContainer>,
+    )
+    expect(await screen.findByText('Network request failed')).toBeTruthy()
+    await taskChanged()
+    expect(screen.getByText('A calm day.')).toBeTruthy()
+    expect(screen.queryByText('Network request failed')).toBeNull()
+  })
+
+  it('ignores a slow older note that arrives after a newer one', async () => {
+    const screen = await renderReflection()
+    const slow = deferred()
+    getEveningReflection.mockReturnValueOnce(slow.promise)
+    await taskChanged()
+    getEveningReflection.mockResolvedValue({ content: 'Mom called.', done_count: 2, open_count: 2, abandoned_count: 0 })
+    await taskChanged()
+    await act(async () => { slow.resolve({ content: 'Before the Done.', done_count: 1, open_count: 3, abandoned_count: 0 }) })
+    expect(screen.getByText('Mom called.')).toBeTruthy()
+    expect(screen.getByText('2 done')).toBeTruthy()
+  })
+
+  it('does not bring back an item moved while an older list was loading', async () => {
+    const screen = await renderReflection()
+    const slow = deferred()
+    listCommitments.mockReturnValueOnce(slow.promise)
+    await taskChanged()
+    await press(screen.getByLabelText('Move Send invoice to tomorrow'))
+    await act(async () => { slow.resolve([invoice, mom, plants, dentist]) })
+    expect(screen.queryByText('Send invoice')).toBeNull()
+    expect(screen.getByText('2 still open')).toBeTruthy()
   })
 
   it("falls back to the note's number when the list can't load", async () => {

@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
 import { useFocusEffect } from '@react-navigation/native'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
@@ -33,6 +33,10 @@ export const OPEN_ITEMS_LIMIT = 5
  * The "still open" tile is the length of that list, so it always agrees with
  * it and goes down as items are finished, moved or let go (ADR-0052). The
  * number saved with the note is used only when the list can't load.
+ *
+ * The screen reloads on focus and when a task changes outside it. A reload
+ * that fails leaves the note and list already shown in place, and an answer
+ * older than what is shown is dropped.
  */
 export default function ReflectionScreen({ navigation }) {
   const styles = useStyles()
@@ -43,10 +47,14 @@ export default function ReflectionScreen({ navigation }) {
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState(null)
   const [lettingGo, setLettingGo] = useState(null) // commitment awaiting the confirm
+  const noteOrder = useRef({ started: 0, shown: 0 })
+  const listOrder = useRef({ started: 0, shown: 0 })
 
   const loadOpenItems = useCallback(async () => {
+    const request = ++listOrder.current.started
     try {
-      setOpenItems(stillOpen(await listCommitments(), new Date()))
+      const commitments = await listCommitments()
+      if (isNewer(listOrder.current, request)) setOpenItems(stillOpen(commitments, new Date()))
     } catch {
       // Best-effort: the reflection still shows; pull-to-refresh retries.
     }
@@ -54,15 +62,18 @@ export default function ReflectionScreen({ navigation }) {
 
   const load = useCallback(
     async (forceRegenerate = false) => {
+      const request = ++noteOrder.current.started
       try {
         const data = await getEveningReflection({ forceRegenerate })
-        setReflection(data)
-        setError(null)
+        if (isNewer(noteOrder.current, request)) {
+          setReflection(data)
+          setError(null)
+        }
       } catch (err) {
-        setError(err.message || 'Could not load your reflection.')
+        const nothingShown = noteOrder.current.shown === 0
+        if (forceRegenerate || nothingShown) setError(err.message || 'Could not load your reflection.')
       } finally {
         setLoading(false)
-        setRefreshing(false)
       }
       loadOpenItems()
     },
@@ -80,10 +91,13 @@ export default function ReflectionScreen({ navigation }) {
   async function handleRefresh() {
     setRefreshing(true)
     await load(true)
+    setRefreshing(false)
   }
 
   async function change(commitment, fields) {
     const letGo = fields.status === 'abandoned'
+    supersede(listOrder.current)
+    if (letGo) supersede(noteOrder.current)
     setOpenItems((prev) => prev.filter((c) => c.id !== commitment.id))
     if (letGo) countLetGo(1)
     try {
@@ -127,13 +141,12 @@ export default function ReflectionScreen({ navigation }) {
           contentContainerStyle={styles.content}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={color.accent} />}
         >
-          {error ? (
-            <Text style={styles.error}>{error}</Text>
-          ) : (
+          {error && <Text style={styles.error}>{error}</Text>}
+          {reflection && (
             <DailyNote
               icon="moon-outline"
               label="Evening note"
-              content={reflection?.content}
+              content={reflection.content}
               stats={statsFor(counts, [['done_count', 'done'], ['open_count', 'still open'], ['abandoned_count', 'let go']])}
               actionLabel="Renegotiate in chat"
               onAction={() => navigation.navigate('Chat')}
@@ -156,6 +169,30 @@ export default function ReflectionScreen({ navigation }) {
       />
     </View>
   )
+}
+
+/**
+ * Take a request's answer unless something newer is already shown.
+ *
+ * Args:
+ *   order: { started, shown } — the last request started and the one shown.
+ *   request: the answered request's number.
+ * Returns: true when the answer should be shown; it is then recorded as shown.
+ */
+function isNewer(order, request) {
+  if (request < order.shown) return false
+  order.shown = request
+  return true
+}
+
+/**
+ * Drop the answers still on their way: the user just changed what they describe.
+ *
+ * Args: order — { started, shown }, as in isNewer.
+ */
+function supersede(order) {
+  order.started += 1
+  order.shown = order.started
 }
 
 /**

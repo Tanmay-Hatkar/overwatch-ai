@@ -17,7 +17,7 @@ import { useCommitments } from '../lib/useCommitments'
 import { useNow } from '../lib/useNow'
 import { contentMaxWidth, makeStyles, radius, spacing, type, useTheme } from '../theme'
 
-const EMPTY = { [-1]: 'Nothing was planned last week.', 0: 'Nothing planned this week.', 1: 'Nothing planned next week.' }
+const EMPTY = { [-1]: 'Nothing to show from last week.', 0: 'Nothing planned this week.', 1: 'Nothing planned next week.' }
 
 /**
  * UpcomingScreen — looking around beyond today (ADR-0051): last week, this
@@ -51,6 +51,7 @@ export default function UpcomingScreen() {
   const days = useMemo(() => planWeek(commitments, week, now, events), [commitments, week, now, events])
   const dayless = week === 0 ? needsDay(commitments) : []
   const routines = week >= 0 ? dailyRoutines(commitments) : []
+  const mayMissFinishes = week < 0 && commitments.some((c) => c.status !== 'abandoned' && repeatLabel(c))
   const forgetUndo = useCallback(() => setUndoable(null), [])
 
   function startAction() {
@@ -150,6 +151,7 @@ export default function UpcomingScreen() {
           ))}
           {dayless.length > 0 && <NeedsDayCard commitments={dayless} now={now} actions={actions} />}
           {hasCalendar && week >= 0 && <Text style={styles.line}>Google Calendar events show for today only.</Text>}
+          {mayMissFinishes && <Text style={styles.line}>Finished repeating tasks may not be listed here yet.</Text>}
         </ScrollView>
       )}
 

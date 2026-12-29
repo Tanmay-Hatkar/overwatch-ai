@@ -71,10 +71,40 @@ describe('UpcomingScreen', () => {
     const screen = await open([])
     expect(screen.getByText('Nothing planned this week.')).toBeTruthy()
     await press(screen.getByText('Last week'))
-    expect(screen.getByText('Nothing was planned last week.')).toBeTruthy()
+    expect(screen.getByText('Nothing to show from last week.')).toBeTruthy()
     await press(screen.getByText('Next week'))
     expect(screen.getByText('Nothing planned next week.')).toBeTruthy()
     expect(screen.getByText('Jan 4 – Jan 10')).toBeTruthy()
+  })
+
+  const MAY_MISS = 'Finished repeating tasks may not be listed here yet.'
+  it.each([
+    ['daily', { due_at: at(31, 7), recurrence: 'daily' }],
+    ['weekly', { due_at: at(31, 7), recurrence: 'weekly' }],
+    ['every-N-days', { due_on: '2026-12-31', recurrence: 'every_n_days', repeat_every_days: 3, last_done_on: '2026-12-28' }],
+  ])('says on an empty Last week that finishes of a %s task may be missing', async (_, fields) => {
+    const screen = await open([task('r', 'Water plants', fields)])
+    expect(screen.queryByText(MAY_MISS)).toBeNull()
+    await press(screen.getByText('Last week'))
+    expect(screen.getByText('Nothing to show from last week.')).toBeTruthy()
+    expect(screen.getByText(MAY_MISS)).toBeTruthy()
+    await press(screen.getByText('Next week'))
+    expect(screen.queryByText(MAY_MISS)).toBeNull()
+  })
+
+  it('says so under a Last week with days too, but only when something repeats', async () => {
+    const done = task('d', 'Plan dinner', { due_at: at(22, 18), status: 'done' })
+    const plain = await open([done, task('x', 'Old habit', { recurrence: 'daily', status: 'abandoned' })])
+    await press(plain.getByText('Last week'))
+    expect(plain.getByText('Plan dinner')).toBeTruthy()
+    expect(plain.queryByText(MAY_MISS)).toBeNull()
+    await plain.unmount()
+
+    const repeating = await open([done, task('w', 'Review', { due_at: at(31, 9), recurrence: 'weekly' })])
+    await press(repeating.getByText('Last week'))
+    expect(repeating.getByText('Plan dinner')).toBeTruthy()
+    expect(repeating.getByText(MAY_MISS)).toBeTruthy()
+    expect(repeating.queryByText('Nothing to show from last week.')).toBeNull()
   })
 
   it('moves a missed follow-up to a day with no time, and Undo puts it back', async () => {

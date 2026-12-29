@@ -61,10 +61,16 @@ list. Both reasons still hold: this must not become another calendar or tracker.
 
 - Google Calendar events show on today only. With a calendar connected, a line
   on the page says so.
-- Daily and weekly tasks keep no record of past finishes, so Last week can't
-  show them as done.
-- A finished task shows on the day it was planned for, which may not be the day
-  it was done.
+- Last week can't show everything that was done:
+  - Daily and weekly tasks keep no record of past finishes, so none show.
+  - An every-N-days task keeps only its latest finish. Done on Dec 24 and again
+    on Dec 29, it shows on Dec 29 only.
+  - A finished task shows on the day it was planned for, not the day it was
+    done. One due Dec 10 and done Dec 24 shows in none of the three weeks.
+
+  When the user has a repeating task, a line on Last week says finished ones may
+  not be listed. The follow-up is a finish history on the server: one record for
+  each finish, with its day.
 
 ## References
 

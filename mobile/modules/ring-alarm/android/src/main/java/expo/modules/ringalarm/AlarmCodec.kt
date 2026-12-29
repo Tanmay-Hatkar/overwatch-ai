@@ -6,8 +6,11 @@ import org.json.JSONObject
 /** An alarm ringing now: which one, its time when it rang, and since when. */
 data class RingingAlarm(val id: String, val dueAtMillis: Long, val sinceMillis: Long)
 
-/** What happened to an alarm ([RingConstants].EVENT_*), kept until the server can be told. */
-data class AlarmEvent(val id: String, val event: String, val atMillis: Long, val lateMillis: Long)
+/**
+ * What happened to an alarm ([RingConstants].EVENT_*), kept until the server
+ * can be told. [occurrenceMillis] is the alarm's own time the ring was for.
+ */
+data class AlarmEvent(val id: String, val event: String, val atMillis: Long, val occurrenceMillis: Long, val lateMillis: Long)
 
 /** JSON in and out of [AlarmStore] (ADR-0050). Pure (org.json only); unreadable data reads as empty. */
 object AlarmCodec {
@@ -49,12 +52,13 @@ object AlarmCodec {
 
     fun encodeEvents(events: List<AlarmEvent>): String = JSONArray().also { array ->
         events.forEach {
-            array.put(JSONObject().put("id", it.id).put("event", it.event).put("at", it.atMillis).put("late", it.lateMillis))
+            array.put(JSONObject().put("id", it.id).put("event", it.event).put("at", it.atMillis)
+                .put("occurrence", it.occurrenceMillis).put("late", it.lateMillis))
         }
     }.toString()
 
     fun decodeEvents(json: String?): List<AlarmEvent> = decodeList(json) {
-        AlarmEvent(it.getString("id"), it.getString("event"), it.getLong("at"), it.getLong("late"))
+        AlarmEvent(it.getString("id"), it.getString("event"), it.getLong("at"), it.getLong("occurrence"), it.getLong("late"))
     }
 
     private fun <T> decodeList(json: String?, read: (JSONObject) -> T): List<T> =

@@ -53,8 +53,9 @@ def ring_after_done(
     """
     When a daily or weekly alarm rings next, once this one is finished.
 
-    One already set for a later day stays: the phone sends a Stop again when
-    the reply to it was lost, and that must not skip a morning.
+    One already set for a later day stays, so ticking it off early skips no
+    morning. A Stop sent again is dropped before this, by its occurrence
+    (ADR-0052).
 
     Args:
         due_at: Its time before finishing.

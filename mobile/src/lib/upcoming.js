@@ -10,11 +10,12 @@
  *   needsDay()        open tasks with no day at all
  *   dayTitle()        "Today", "Tomorrow", "Yesterday" or "Monday"
  *
- * A finished every-N-days task has moved on to its next day; `last_done_on`
- * says where it was last done, so that day shows it as done. Daily and weekly
- * ones keep no such record, so their past finishes can't be shown.
+ * A finished weekly or every-N-days task has moved on to its next day;
+ * `last_done_on` (ADR-0052) says where it was last done, so that day shows it as
+ * done. Only the latest finish is kept. Daily ones are named once instead, so
+ * theirs is left out.
  */
-import { isAlarm } from './alarms'
+import { isAlarm } from './kinds'
 import { dayStart, localDay } from './dayTasks'
 import { blockPhase, blockSpan, clockTime, isSameDay, planToday } from './today'
 
@@ -70,7 +71,7 @@ export function dayOf(commitment) {
  *   'todo'      { commitment, phase }    a task for the day with no time
  *   'repeat'    { commitment, start }    a later turn of a weekly task; `start`
  *                                        is null when it has no time
- *   'was-done'  { commitment }           an every-N-days task done that day
+ *   'was-done'  { commitment }           a weekly or every-N-days task last done that day
  *
  * Args:
  *   commitments: from GET /commitments.
@@ -97,7 +98,7 @@ function dayRows(commitments, date, isPast, now, events) {
   const timed = calendar.timeline.map((entry) => ({ key: `event:${entry.event.id}`, kind: 'event', entry, at: entry.start }))
   const untimed = []
   for (const c of commitments) {
-    if (c.last_done_on && c.last_done_on === localDay(date)) untimed.push({ key: `${c.id}:done`, kind: 'was-done', commitment: c })
+    if (c.recurrence !== 'daily' && c.last_done_on === localDay(date)) untimed.push({ key: `${c.id}:done`, kind: 'was-done', commitment: c })
     if (c.status !== 'open' && c.status !== 'done') continue
     const day = dayOf(c)
     if (day && isSameDay(day, date)) addOwnDay(c, isPast, now, timed, untimed)

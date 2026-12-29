@@ -40,7 +40,8 @@ object AlarmBridge {
 
     /**
      * An alarm that was stopped, or that nobody answered, is finished: a one-off
-     * is done, a daily or weekly one moves to its next time on the server.
+     * is done, a daily or weekly one moves to its next time on the server, once
+     * even if the write is sent again (ADR-0052).
      */
     private fun queue(context: Context, alarm: AlarmEvent) {
         val about = mapOf("commitment_id" to alarm.id, "kind" to "alarm")
@@ -50,7 +51,7 @@ object AlarmBridge {
             return
         }
         NudgeStore.enqueueEvent(context, "reminder_response", about + mapOf("action" to alarm.event), alarm.atMillis)
-        if (alarm.event in FINISHED) NudgeStore.enqueueStatus(context, alarm.id, "done")
+        if (alarm.event in FINISHED) NudgeStore.enqueueStatus(context, StatusOp(alarm.id, "done", alarm.occurrenceMillis))
     }
 
     private val FINISHED = setOf(RingConstants.EVENT_STOPPED, RingConstants.EVENT_MISSED)

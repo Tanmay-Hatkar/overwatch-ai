@@ -55,3 +55,13 @@ export function guardForKind(kind) {
   if (['meeting', 'event', 'reminder', 'alarm', 'follow_up'].includes(kind)) return false
   return null
 }
+
+/** Whether a commitment is an alarm. */
+export function isAlarm(commitment) {
+  return commitment?.kind === 'alarm'
+}
+
+/** Whether an alarm's time has gone: it rang and is over, so there is nothing to move or ask about. */
+export function hasRung(commitment, now) {
+  return isAlarm(commitment) && new Date(commitment.due_at) <= now
+}

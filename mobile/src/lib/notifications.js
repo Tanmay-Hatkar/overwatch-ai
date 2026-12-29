@@ -16,7 +16,7 @@
 import { Platform } from 'react-native'
 import * as Notifications from 'expo-notifications'
 import { updateCommitment } from '../api'
-import { isAlarm } from './alarms'
+import { isAlarm } from './kinds'
 import { isTaskNudgesSupported, refreshTaskNudges, stopTaskTimer, syncTaskNudges } from './taskNudges'
 import { syncFocusPlan } from './focusGuard'
 import { track, trackNativeError, trackOnce, trackPermission } from './usageLog'

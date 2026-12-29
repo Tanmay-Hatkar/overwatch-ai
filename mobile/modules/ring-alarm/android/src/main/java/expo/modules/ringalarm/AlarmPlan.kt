@@ -84,6 +84,19 @@ object AlarmPlan {
     fun snoozed(item: AlarmItem, now: Long): AlarmMemory =
         AlarmMemory(item.dueAtMillis, now + SNOOZE_MINUTES * MS_PER_MINUTE, snoozed = true)
 
+    /**
+     * The alarm's own time that a ring going off at [ringMillis] was for, sent
+     * with its Stop so the server counts that Stop once (ADR-0052). A snoozed
+     * ring is for the time before it, also past midnight.
+     */
+    fun occurrence(item: AlarmItem, ringMillis: Long, zone: ZoneId): Long {
+        val step = item.repeatDays ?: return item.dueAtMillis
+        if (ringMillis <= item.dueAtMillis) return item.dueAtMillis
+        val due = Instant.ofEpochMilli(item.dueAtMillis).atZone(zone)
+        val next = Instant.ofEpochMilli(nextRing(item, ringMillis, zone)!!).atZone(zone).toLocalDate()
+        return next.minusDays(step).atTime(due.toLocalTime()).atZone(zone).toInstant().toEpochMilli()
+    }
+
     /** Whether a ring due (or started) at [sinceMillis] is too old to go on with. */
     fun givesUp(sinceMillis: Long, now: Long): Boolean = now - sinceMillis >= GIVE_UP_MINUTES * MS_PER_MINUTE
 

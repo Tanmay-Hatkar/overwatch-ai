@@ -150,6 +150,16 @@ def test_stopping_an_alarm(alarms: Alarms) -> None:
     assert alarms.patch(weekly, status="done").due_at == _at(21, 8)
 
 
+def test_a_stop_sent_again_after_midnight_skips_no_day(alarms: Alarms) -> None:
+    late = _at(14, 23, 55)
+    alarm = alarms.add(due_at=late, recurrence="daily")
+    alarms.now = _at(14, 23, 58)
+    assert alarms.patch(alarm, status="done", occurrence_due_at=late).due_at == _at(15, 23, 55)
+    alarms.now = _at(15, 0, 1)
+    again = alarms.patch(alarm, status="done", occurrence_due_at=late)
+    assert (again.due_at, again.times_done) == (_at(15, 23, 55), 1)
+
+
 def test_an_alarm_can_become_something_else(alarms: Alarms) -> None:
     assert alarms.patch(alarms.add(), kind="reminder").kind is CommitmentKind.REMINDER
     meeting = alarms.patch(alarms.add(), kind="meeting")

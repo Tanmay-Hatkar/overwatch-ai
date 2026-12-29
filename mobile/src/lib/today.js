@@ -30,8 +30,8 @@
  */
 import { is24HourClock } from './phoneClock'
 
-import { isAlarm } from './alarms'
-import { dayStart, localDay } from './dayTasks'
+import { isAlarm } from './kinds'
+import { dayStart, localDay, repeatLabel } from './dayTasks'
 
 // How far ahead a block can start and still be "up next". Beyond this, the
 // card would be nagging about tomorrow at 9pm tonight.
@@ -167,6 +167,24 @@ export function planToday(commitments, now = new Date(), events = []) {
   plan.earlier.sort(byDue)
   plan.later.sort(byDue)
   return plan
+}
+
+/**
+ * What is still open tonight: carried-over items, today's, and ones with no
+ * day. The evening's list shows these and its count is their number; the
+ * server counts by the same rule (reflection_service.py, _is_still_open). A
+ * routine with no time that was done today is left out: it stays on the list
+ * for tomorrow, with no time that could move on (ADR-0052).
+ *
+ * @param {Array} commitments
+ * @param {Date} now
+ * @returns {Array} the open commitments, in the order to show them
+ */
+export function stillOpen(commitments, now = new Date()) {
+  const plan = planToday(commitments, now)
+  const today = plan.timeline.filter((b) => b.commitment.status === 'open').map((b) => b.commitment)
+  const doneToday = (c) => !c.due_on && repeatLabel(c) !== null && c.last_done_on === localDay(now)
+  return [...plan.earlier, ...today, ...plan.untimed.filter((c) => !doneToday(c))]
 }
 
 /**

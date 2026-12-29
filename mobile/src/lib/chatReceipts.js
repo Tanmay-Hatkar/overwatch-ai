@@ -20,8 +20,7 @@
  * those gets an Undo.
  */
 import { clockTime, isSameDay } from './today'
-import { isAlarm } from './alarms'
-import { kindMeta, kindNoun } from './kinds'
+import { isAlarm, kindMeta, kindNoun } from './kinds'
 import { dayStart, localDay, movesOnWhenDone, repeatLabel } from './dayTasks'
 
 /**

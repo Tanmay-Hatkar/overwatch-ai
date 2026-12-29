@@ -150,7 +150,7 @@ object NudgeEngine {
         NudgeStore.writeFired(context, fired)
         val deferred = NudgeStore.readDeferred(context).filterValues { it.atMillis > now - MS_PER_DAY }
         NudgeStore.writeDeferred(context, deferred)
-        val pendingIds = NudgeStore.readOps(context).map { it.first }.toSet()
+        val pendingIds = NudgeStore.readOps(context).map { it.commitmentId }.toSet()
         val closed = NudgePlanner.liveClosed(NudgeStore.readClosed(context), pendingIds, items, today, confirmed)
         NudgeStore.writeClosed(context, closed)
         val anchors = NudgePlanner.storedAnchors(items, NudgeStore.readAnchors(context), today)
@@ -327,8 +327,10 @@ object NudgeEngine {
 
     /** Done or Drop: stop nudging now, and queue the server write. */
     private fun close(context: Context, commitmentId: String, status: String, now: Long, zone: ZoneId) {
-        val day = NudgePlanner.closedDay(item(context, commitmentId), now, zone)
-        NudgeStore.enqueueStatus(context, commitmentId, status)
+        val item = item(context, commitmentId)
+        val day = NudgePlanner.closedDay(item, now, zone)
+        val occurrence = if (status == "done") NudgePlanner.finishedOccurrence(item, day, zone) else null
+        NudgeStore.enqueueStatus(context, StatusOp(commitmentId, status, occurrence))
         taskClosed(context, commitmentId, if (status == "done") "done" else "dropped", now, day)
     }
 

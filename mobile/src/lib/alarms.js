@@ -44,11 +44,6 @@ const NOT_SET = {
   action: null,
 }
 
-/** Whether a commitment is an alarm. */
-export function isAlarm(commitment) {
-  return commitment?.kind === 'alarm'
-}
-
 /**
  * Set alarms on the phone now, from the commitments a chat reply returned.
  *

@@ -84,6 +84,33 @@ class NudgePlannerTest {
         assertTrue(NudgePlanner.nudgeOutdated(reminder, alarm, at(12), zone))
     }
 
+    // -- Which occurrence a Done finished (ADR-0052) ----------------------------------
+
+    @Test
+    fun `a Done names the occurrence of the day it closed`() {
+        val monday = at(9)
+        val nextDay = today.plusDays(1)
+        val daily = item("d", dueAt = monday, recurrence = "daily")
+        assertEquals(monday, NudgePlanner.finishedOccurrence(daily, today, zone))
+        // Offline since: the phone still has the old time, but this was the next day's nudge.
+        assertEquals(at(9, 0, nextDay), NudgePlanner.finishedOccurrence(daily, nextDay, zone))
+        // Finished before its day came.
+        assertEquals(monday, NudgePlanner.finishedOccurrence(daily, today.minusDays(1), zone))
+
+        val weekly = item("w", dueAt = monday, recurrence = "weekly")
+        assertEquals(monday, NudgePlanner.finishedOccurrence(weekly, nextDay, zone))
+        assertEquals(at(9, 0, today.plusDays(7)), NudgePlanner.finishedOccurrence(weekly, today.plusDays(7), zone))
+    }
+
+    @Test
+    fun `a Done names the time itself for other tasks, never the lead, and nothing without a time`() {
+        val nextDay = today.plusDays(1)
+        assertEquals(at(9), NudgePlanner.finishedOccurrence(item("n", dueAt = at(9), recurrence = "every_n_days"), nextDay, zone))
+        assertEquals(at(9), NudgePlanner.finishedOccurrence(item("l", dueAt = at(9), recurrence = "daily", lead = 15), today, zone))
+        assertEquals(null, NudgePlanner.finishedOccurrence(item("u", recurrence = "daily"), today, zone))
+        assertEquals(null, NudgePlanner.finishedOccurrence(null, today, zone))
+    }
+
     // -- Day tasks: follow-ups with a day and no time (ADR-0049) --------------------
 
     @Test

@@ -148,6 +148,46 @@ object NudgeCodec {
         }
     }
 
+    // -- Status writes ------------------------------------------------------------
+
+    fun encodeOps(ops: List<StatusOp>): String {
+        val array = JSONArray()
+        ops.forEach { op ->
+            array.put(
+                JSONObject()
+                    .put("id", op.commitmentId)
+                    .put("status", op.status)
+                    .put("occurrence", op.occurrenceMillis ?: JSONObject.NULL),
+            )
+        }
+        return array.toString()
+    }
+
+    /** The queued writes; ones queued by an older app version have no occurrence. */
+    fun decodeOps(json: String?): List<StatusOp> {
+        if (json.isNullOrBlank()) return emptyList()
+        return try {
+            val array = JSONArray(json)
+            (0 until array.length()).map { i ->
+                val o = array.getJSONObject(i)
+                StatusOp(
+                    commitmentId = o.getString("id"),
+                    status = o.getString("status"),
+                    occurrenceMillis = if (o.isNull("occurrence")) null else o.getLong("occurrence"),
+                )
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    /** The PATCH /commitments/{id} body for a queued write. */
+    fun encodeStatusChange(op: StatusOp): String {
+        val body = JSONObject().put("status", op.status)
+        op.occurrenceMillis?.let { body.put("occurrence_due_at", Instant.ofEpochMilli(it).toString()) }
+        return body.toString()
+    }
+
     // -- Timer ---------------------------------------------------------------
 
     fun encodeTimer(timer: TimerState): String = JSONObject()

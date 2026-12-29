@@ -117,38 +117,24 @@ object NudgeStore {
 
     // -- Server writes waiting for the network ------------------------------------
 
-    /** Queue PATCH /commitments/{id} {status}; a later write for the same id replaces it. */
+    /** Queue a Done / Drop; a later one for the same task replaces it. */
     @Synchronized
-    fun enqueueStatus(context: Context, commitmentId: String, status: String) {
-        writeOps(context, readOps(context).filter { it.first != commitmentId } + (commitmentId to status))
-    }
+    fun enqueueStatus(context: Context, op: StatusOp) =
+        writeOps(context, readOps(context).filter { it.commitmentId != op.commitmentId } + op)
 
-    private fun writeOps(context: Context, ops: List<Pair<String, String>>) {
-        val array = JSONArray()
-        ops.forEach { (id, s) -> array.put(JSONObject().put("id", id).put("status", s)) }
-        write(context, KEY_OPS, array.toString())
-    }
+    private fun writeOps(context: Context, ops: List<StatusOp>) = write(context, KEY_OPS, NudgeCodec.encodeOps(ops))
 
     @Synchronized
-    fun readOps(context: Context): List<Pair<String, String>> =
-        try {
-            val array = JSONArray(read(context, KEY_OPS) ?: "[]")
-            (0 until array.length()).map { i ->
-                val o = array.getJSONObject(i)
-                o.getString("id") to o.getString("status")
-            }
-        } catch (e: Exception) {
-            emptyList()
-        }
+    fun readOps(context: Context): List<StatusOp> = NudgeCodec.decodeOps(read(context, KEY_OPS))
 
-    /** Drop a sent write; one queued for the same task meanwhile, with another status, stays. */
+    /** Drop a sent write; a different one queued for the same task meanwhile stays. */
     @Synchronized
-    fun removeOp(context: Context, op: Pair<String, String>) = writeOps(context, readOps(context) - op)
+    fun removeOp(context: Context, op: StatusOp) = writeOps(context, readOps(context) - op)
 
     /** Withdraw whatever write is still queued for a task. */
     @Synchronized
     fun withdrawOp(context: Context, commitmentId: String) =
-        writeOps(context, readOps(context).filter { it.first != commitmentId })
+        writeOps(context, readOps(context).filter { it.commitmentId != commitmentId })
 
     // -- Usage-log events for JS (ADR-0036) ---------------------------------------
 

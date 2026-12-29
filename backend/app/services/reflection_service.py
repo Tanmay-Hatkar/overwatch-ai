@@ -14,22 +14,15 @@ docs/adr/0018-evening-reflection.md):
 Buckets are computed in Python from CommitmentService.list() — no new
 repository queries needed:
   - done_today: status=done, touched today.
-  - still_open: status=open (today + overdue both count — the reflection
-    doesn't need the morning briefing's today/overdue split, just "what's
-    still hanging").
+  - still_open: status=open and up to today: earlier, today's, and items with
+    no day. This is the list the app shows under the note, so the count and
+    the list agree; a later day's items are not "still open" tonight.
   - abandoned_today: status=abandoned, touched today.
 
-Recurring roll-forward heuristic: completing a recurring commitment rolls
-it forward to its next occurrence and reopens it instead of closing it
-(ADR-0015) — so it never actually reaches status=done in storage. We
-approximate "completed today" for these by also counting any row where
-recurrence != none AND it was touched today AND its due_at now points past
-today (i.e. it already rolled forward) as done-today. This is a heuristic,
-not a ledger of individual completions — the same known gap ADR-0015
-already accepts (no audit trail of each individual recurring completion,
-only the latest roll-forward state). An every-N-days item is exact instead:
-it stores the day it was last finished (last_done_on, ADR-0049), so moving,
-renaming or re-spacing one never counts as finishing it.
+Finishing a repeating commitment rolls it forward and reopens it instead of
+closing it (ADR-0015), so it never reaches status=done. It counts as done
+today by the day it was last finished (last_done_on, ADR-0052); moving or
+renaming one never does.
 """
 
 import logging
@@ -176,8 +169,7 @@ class ReflectionService:
     ) -> tuple[list[CommitmentResponse], list[CommitmentResponse], list[CommitmentResponse]]:
         """
         Partition the user's commitments into done-today, still-open, and
-        abandoned-today buckets for the reflection. See module docstring for
-        the recurring roll-forward heuristic.
+        abandoned-today buckets for the reflection (see module docstring).
 
         `updated_at`/`due_at` are stored UTC-aware; converted to `user_tz`
         before taking `.date()` so "today" means the user's calendar day,
@@ -196,35 +188,39 @@ class ReflectionService:
             elif c.status == CommitmentStatus.ABANDONED and touched_today:
                 abandoned_today.append(c)
             elif c.status == CommitmentStatus.OPEN:
-                if self._recurring_done_today(c, today, touched_today, user_tz):
+                finished_today = self._repeats_and_done_on(c, today)
+                if finished_today:
                     done_today.append(c)
-                elif c.due_on is None or c.due_on <= today:  # a later day's task isn't open today
+                if self._is_still_open(c, today, finished_today, user_tz):
                     still_open.append(c)
 
         return done_today, still_open, abandoned_today
 
     @staticmethod
-    def _recurring_done_today(
-        c: CommitmentResponse, today: date, touched_today: bool, user_tz: ZoneInfo
+    def _repeats_and_done_on(c: CommitmentResponse, today: date) -> bool:
+        """Whether an open repeating commitment was finished today."""
+        return c.recurrence is not Recurrence.NONE and c.last_done_on == today
+
+    @staticmethod
+    def _is_still_open(
+        c: CommitmentResponse, today: date, finished_today: bool, user_tz: ZoneInfo
     ) -> bool:
         """
-        Whether an open recurring commitment was completed today. An
-        every-N-days one says so itself (last_done_on). For daily and weekly
-        ones it is a heuristic: touched today and now due past today means
-        it has already rolled forward (ADR-0015). A daily or weekly day task
-        can start in the future (ADR-0049), so it must also have been
-        finished at least once.
+        Whether an open commitment is on tonight's "still open" list. The app
+        applies the same rule to its list (mobile/src/lib/today.js, stillOpen).
+
+        Args:
+            c: An open commitment.
+            today: The user's local date.
+            finished_today: Whether it repeats and was finished today.
+            user_tz: The user's timezone.
+
+        Returns:
+            True for today or earlier. One with no day is, unless it repeats
+            and was finished today: it has no time that could move on.
         """
-        if c.recurrence is Recurrence.EVERY_N_DAYS:
-            return c.last_done_on == today
         day = commitment_day(c.due_at, c.due_on, user_tz)
-        return (
-            c.recurrence != Recurrence.NONE
-            and touched_today
-            and day is not None
-            and day > today
-            and (c.times_done > 0 or c.due_on is None)
-        )
+        return not finished_today if day is None else day <= today
 
     @staticmethod
     def _format_list(commitments: list[CommitmentResponse]) -> str:

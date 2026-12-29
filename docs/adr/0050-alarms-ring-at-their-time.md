@@ -36,7 +36,8 @@ for ten minutes (ADR-0019), and only once Today had been opened.
    sets those at once, without fetching the list.
 5. **Daily and weekly alarms work out their next ring on the phone.** Stop is
    queued to the server as Done, which rolls the alarm forward (ADR-0015), but
-   the next ring doesn't wait for it.
+   the next ring doesn't wait for it. The Done names the ring it finished
+   (ADR-0052), so one sent again after a lost reply skips no day.
 6. **An alarm rings after a restart even if nobody unlocks the phone**, as after
    an update at night. Its id, time, repeat and title are kept in
    device-protected storage, and a direct-boot receiver sets it again. Tokens
@@ -83,7 +84,7 @@ for ten minutes (ADR-0019), and only once Today had been opened.
 ## References
 
 - ADR-0015 (recurring), ADR-0019 (ring alarm), ADR-0041 (kinds), ADR-0044
-  (task nudges)
+  (task nudges), ADR-0052 (a Done names its occurrence)
 - `backend/migrations/021_alarm_kind.sql`, `backend/app/services/alarm_rules.py`,
   `mobile/modules/ring-alarm/.../AlarmClock.kt`
 - https://developer.android.com/develop/background-work/services/fgs/service-types#system-exempted

@@ -69,22 +69,24 @@ object AlarmClock {
         val others = AlarmStore.ringing(context).filter { it.id != id }
         AlarmStore.writeRinging(context, others + RingingAlarm(id, item.dueAtMillis, now))
         AlarmRinger.refresh(context)
-        report(context, id, RingConstants.EVENT_RANG, now - atMillis)
+        report(context, item, RingConstants.EVENT_RANG, atMillis, now - atMillis)
     }
 
     /** Stop: this ring is over; a daily or weekly alarm is already set for its next one. */
     @Synchronized
     fun stop(context: Context, id: String) {
-        if (silence(context, id) != null) report(context, id, RingConstants.EVENT_STOPPED)
+        val ring = silence(context, id) ?: return
+        val item = AlarmStore.items(context).find { it.id == id } ?: return
+        report(context, item, RingConstants.EVENT_STOPPED, ring.sinceMillis)
     }
 
     /** Snooze: quiet now, and ring again in [AlarmPlan.SNOOZE_MINUTES]. */
     @Synchronized
     fun snooze(context: Context, id: String, now: Long = System.currentTimeMillis()) {
-        if (silence(context, id) == null) return
+        val ring = silence(context, id) ?: return
         val item = AlarmStore.items(context).find { it.id == id } ?: return
         remember(context, id, AlarmPlan.snoozed(item, now))
-        report(context, id, RingConstants.EVENT_SNOOZED)
+        report(context, item, RingConstants.EVENT_SNOOZED, ring.sinceMillis)
     }
 
     /** Give up on alarms that rang long enough without an answer, leaving a note that they did. */
@@ -107,7 +109,7 @@ object AlarmClock {
 
     private fun missed(context: Context, item: AlarmItem, atMillis: Long) {
         AlarmNotifier.postMissed(context, item, atMillis)
-        report(context, item.id, RingConstants.EVENT_MISSED)
+        report(context, item, RingConstants.EVENT_MISSED, atMillis)
     }
 
     private fun remember(context: Context, id: String, memory: AlarmMemory) {
@@ -116,8 +118,10 @@ object AlarmClock {
         if (at == null) cancel(context, id) else set(context, id, at)
     }
 
-    private fun report(context: Context, id: String, event: String, lateMillis: Long = 0L) {
-        AlarmStore.addEvent(context, AlarmEvent(id, event, System.currentTimeMillis(), maxOf(0L, lateMillis)))
+    /** Keep [event] for the server; [ringMillis] is when the ring it is about went off. */
+    private fun report(context: Context, item: AlarmItem, event: String, ringMillis: Long, lateMillis: Long = 0L) {
+        val occurrence = AlarmPlan.occurrence(item, ringMillis, zone())
+        AlarmStore.addEvent(context, AlarmEvent(item.id, event, System.currentTimeMillis(), occurrence, maxOf(0L, lateMillis)))
         // Nobody hears this before the first unlock; the event waits.
         context.sendBroadcast(Intent(RingConstants.ACTION_ALARM_EVENT).setPackage(context.packageName))
     }

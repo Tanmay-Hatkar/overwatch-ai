@@ -47,6 +47,17 @@ class AlarmPlanTest {
     }
 
     @Test
+    fun `a Stop names the ring it ended, also past midnight, snoozed, or offline for days`() {
+        fun ended(due: Long, recurrence: String, ring: Long) = AlarmPlan.occurrence(alarm(due, recurrence), ring, zone)
+        assertEquals(at(4, 8), ended(at(4, 8), "none", at(4, 8, 10)))
+        assertEquals(at(4, 8), ended(at(4, 8), "daily", at(4, 8)))
+        assertEquals(at(4, 23, 55), ended(at(4, 23, 55), "daily", at(5, 0, 5)))
+        assertEquals(at(6, 8), ended(at(4, 8), "daily", at(6, 8, 10)))
+        assertEquals(at(11, 8), ended(at(4, 8), "weekly", at(11, 8, 10)))
+        assertEquals(at(14, 8, month = 3), ended(at(13, 8, month = 3), "daily", at(14, 8, month = 3)))
+    }
+
+    @Test
     fun `a fresh list sets a new or moved alarm and keeps the rest`() {
         val item = alarm(at(4, 8))
         val set = AlarmPlan.remember(item, null, at(4, 7), zone)
@@ -116,7 +127,7 @@ class AlarmPlanTest {
         assertEquals(memory, AlarmCodec.decodeMemory(AlarmCodec.encodeMemory(memory)))
         val ringing = listOf(RingingAlarm("a", 1L, 2L))
         assertEquals(ringing, AlarmCodec.decodeRinging(AlarmCodec.encodeRinging(ringing)))
-        val events = listOf(AlarmEvent("a", "stop", 5L, 0L), AlarmEvent("b", "rang", 6L, 40L))
+        val events = listOf(AlarmEvent("a", "stop", 5L, 4L, 0L), AlarmEvent("b", "rang", 6L, 6L, 40L))
         assertEquals(events, AlarmCodec.decodeEvents(AlarmCodec.encodeEvents(events)))
         for (bad in listOf(null, "", "nope", "[1]")) {
             assertTrue(AlarmCodec.decodeItems(bad).isEmpty())

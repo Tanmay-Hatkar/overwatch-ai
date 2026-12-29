@@ -157,6 +157,78 @@ describe('UpcomingScreen', () => {
     expect(screen.getByLabelText('Mark Call Acme done')).toBeTruthy()
   })
 
+  const nextWeek = new Date(2027, 0, 6, 16).toISOString()
+  it.each([
+    ['daily', { due_at: at(30, 16), recurrence: 'daily', times_done: 4, last_done_on: null }, { due_at: at(31, 16), times_done: 5 }],
+    ['weekly', { due_at: at(30, 16), recurrence: 'weekly', times_done: 2, last_done_on: null }, { due_at: nextWeek, times_done: 3 }],
+    [
+      'every-N-days',
+      { due_on: '2026-12-30', recurrence: 'every_n_days', repeat_every_days: 3, times_done: 1, last_done_on: '2026-12-27' },
+      { due_on: '2027-01-02', times_done: 2, last_done_on: '2026-12-30' },
+    ],
+    [
+      'every-N-days, first time',
+      { due_on: '2026-12-30', recurrence: 'every_n_days', repeat_every_days: 3, times_done: 0, last_done_on: null },
+      { due_on: '2027-01-02', times_done: 1, last_done_on: '2026-12-30' },
+    ],
+  ])('undoes ticking a %s task: its day, count and last day done all go back', async (_, fields, rolled) => {
+    const before = task('r', 'Water plants', fields)
+    const screen = await open([before])
+    updateCommitment.mockImplementationOnce(() => {
+      mockTasks = [{ ...before, ...rolled }]
+      return Promise.resolve(mockTasks[0])
+    })
+    await press(screen.getByLabelText('Mark Water plants done'))
+    expect(screen.getByText('Marked done')).toBeTruthy()
+    expect(mockTasks[0]).not.toEqual(before)
+
+    await press(screen.getByLabelText('Undo'))
+    expect(mockTasks[0]).toEqual(before)
+    expect(screen.getByText('Today')).toBeTruthy()
+    expect(screen.getByLabelText('Mark Water plants done')).toBeTruthy()
+    expect(screen.queryByLabelText('Undo')).toBeNull()
+  })
+
+  it('keeps Undo when putting a ticked task back fails', async () => {
+    const { Alert } = require('react-native')
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+    const screen = await open([task('w', 'Water plants', { due_at: at(30, 16), recurrence: 'weekly' })])
+    await press(screen.getByLabelText('Mark Water plants done'))
+    updateCommitment.mockRejectedValueOnce(new Error('offline'))
+    await press(screen.getByLabelText('Undo'))
+    expect(alert).toHaveBeenCalledWith("Couldn't update", 'offline')
+    expect(screen.getByLabelText('Undo')).toBeTruthy()
+    alert.mockRestore()
+  })
+
+  it('unticks an ordinary task from its row, with no Undo bar', async () => {
+    const screen = await open([task('m', 'Send invoice', { due_at: at(31, 9) })])
+    await press(screen.getByLabelText('Mark Send invoice done'))
+    expect(screen.queryByLabelText('Undo')).toBeNull()
+    await press(screen.getByLabelText('Mark Send invoice not done'))
+    expect(mockTasks[0].status).toBe('open')
+  })
+
+  it('has one Undo, for the newest action, even when an older tick saves last', async () => {
+    const weekly = task('w', 'Water plants', { due_at: at(30, 16), recurrence: 'weekly' })
+    const screen = await open([weekly, task('m', 'Send invoice', { due_at: at(29, 9) })])
+    let finishTick
+    updateCommitment.mockReturnValueOnce(new Promise((resolve) => (finishTick = resolve)))
+    const ticked = fireEvent.press(screen.getByLabelText('Mark Water plants done'))
+    await waitFor(() => expect(updateCommitment).toHaveBeenCalledTimes(1))
+    await press(screen.getByLabelText('Move Send invoice to tomorrow'))
+    await act(async () => {
+      finishTick(weekly)
+      await ticked
+    })
+    expect(screen.getByText(/^Moved to tomorrow/)).toBeTruthy()
+    expect(screen.queryByText('Marked done')).toBeNull()
+
+    await press(screen.getByLabelText('Mark Water plants done'))
+    expect(screen.getByText('Marked done')).toBeTruthy()
+    expect(screen.queryByText(/^Moved to/)).toBeNull()
+  })
+
   it('keeps an old task with no day on today once ticked, even before the save lands', async () => {
     const screen = await open([task('l', 'Fix the bike', { updated_at: at(10, 9) })])
     let finishSave

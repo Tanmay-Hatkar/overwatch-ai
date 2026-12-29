@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, RefreshControl, ScrollView, Text, View } from 'react-native'
 import { useFocusEffect } from '@react-navigation/native'
 import { getCalendarConnection } from '../api'
@@ -10,6 +10,7 @@ import PickDaySheet from '../components/PickDaySheet'
 import ScreenHeader from '../components/ScreenHeader'
 import SegmentedControl from '../components/SegmentedControl'
 import UndoBar from '../components/UndoBar'
+import { repeatLabel } from '../lib/dayTasks'
 import { movedMessage, moveChanges, undoMove } from '../lib/moveDay'
 import { dailyRoutines, needsDay, planWeek, weekDays, WEEKS } from '../lib/upcoming'
 import { useCommitments } from '../lib/useCommitments'
@@ -25,8 +26,9 @@ const EMPTY = { [-1]: 'Nothing was planned last week.', 0: 'Nothing planned this
  *
  * A task still open on a past day, or with no day at all ("Needs a day", at
  * the end of this week), moves in one tap to today, tomorrow or a picked day,
- * and Undo puts it back. Tasks are ticked and edited as on Today. There are no
- * counts of how the week went (PRD §5: recall, never judgment).
+ * and Undo puts it back. Tasks are ticked and edited as on Today; ticking a
+ * repeating one moves it to its next day, so that gets an Undo too. There are
+ * no counts of how the week went (PRD §5: recall, never judgment).
  *
  * The server only offers today's calendar events, so that is where they
  * show; with a calendar connected, a line says so.
@@ -41,29 +43,38 @@ export default function UpcomingScreen() {
   const [editing, setEditing] = useState(null)
   const [pendingDelete, setPendingDelete] = useState(null)
   const [picking, setPicking] = useState(null) // the task whose day is being picked
-  const [movingId, setMovingId] = useState(null)
-  const [moved, setMoved] = useState(null) // the last move: { before, changes, message, at }
+  const [movingId, setMovingId] = useState(null) // the task being moved or put back
+  const [undoable, setUndoable] = useState(null) // the last move or repeating tick: { action, message, undo() }
+  const latestAction = useRef(0)
   const hasCalendar = useHasCalendar()
 
   const days = useMemo(() => planWeek(commitments, week, now, events), [commitments, week, now, events])
   const dayless = week === 0 ? needsDay(commitments) : []
   const routines = week >= 0 ? dailyRoutines(commitments) : []
-  const forgetMove = useCallback(() => setMoved(null), [])
+  const forgetUndo = useCallback(() => setUndoable(null), [])
+
+  function startAction() {
+    forgetUndo()
+    return ++latestAction.current
+  }
+
+  function offerUndo(action, message, undo) {
+    if (action === latestAction.current) setUndoable({ action, message, undo })
+  }
 
   async function handleMove(commitment, day) {
     if (!commitment) return
     setPicking(null)
-    forgetMove()
+    const action = startAction()
     setMovingId(commitment.id)
     const changes = moveChanges(commitment, day, new Date())
     if (await save(commitment, changes, 'upcoming')) {
-      setMoved({ before: commitment, changes, message: movedMessage(commitment, changes, new Date()), at: Date.now() })
+      offerUndo(action, movedMessage(commitment, changes, new Date()), () => putBack(commitment, changes))
     }
     setMovingId(null)
   }
 
-  async function handleUndo() {
-    const { before, changes } = moved
+  async function putBack(before, changes) {
     setMovingId(before.id)
     let current = { ...before, ...changes }
     let restored = true
@@ -71,17 +82,33 @@ export default function UpcomingScreen() {
       restored = restored && (await save(current, step, 'undo'))
       current = { ...current, ...step }
     }
-    if (restored) forgetMove()
     setMovingId(null)
+    return restored
   }
 
   async function handleToggle(commitment) {
-    forgetMove()
-    if (await toggle(commitment)) await load()
+    const action = startAction()
+    if (!(await toggle(commitment))) return
+    if (commitment.status === 'open' && repeatLabel(commitment)) {
+      offerUndo(action, 'Marked done', () => untick(commitment))
+    }
+    await load()
+  }
+
+  async function untick(before) {
+    setMovingId(before.id)
+    const restored = await toggle({ ...before, status: 'done' })
+    if (restored) await load()
+    setMovingId(null)
+    return restored
+  }
+
+  async function handleUndo() {
+    if (await undoable.undo()) setUndoable((current) => (current === undoable ? null : current))
   }
 
   function handleEdit(commitment) {
-    forgetMove()
+    startAction()
     setEditing(commitment)
   }
 
@@ -137,8 +164,14 @@ export default function UpcomingScreen() {
             />
           </View>
         )}
-        {moved && (
-          <UndoBar key={moved.at} message={moved.message} disabled={movingId !== null} onUndo={handleUndo} onExpire={forgetMove} />
+        {undoable && (
+          <UndoBar
+            key={undoable.action}
+            message={undoable.message}
+            disabled={movingId !== null}
+            onUndo={handleUndo}
+            onExpire={forgetUndo}
+          />
         )}
       </View>
 

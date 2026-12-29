@@ -104,9 +104,20 @@ export default function TodoItem({ commitment, onToggle, onPress, onMove, phase 
             {hasIcons && <View style={styles.icons}>{icons}</View>}
           </View>
         )}
-        <Text style={[styles.text, isDone && styles.textDone]} numberOfLines={2}>
-          {commitment.text}
-        </Text>
+        <View style={styles.titleRow}>
+          <Text style={[styles.text, isDone && styles.textDone]} numberOfLines={2}>
+            {commitment.text}
+          </Text>
+          {!!onMove && !isDone && (
+            <IconButton
+              icon="time-outline"
+              label={`Move ${commitment.text} to another time`}
+              tone="plain"
+              onPress={() => onMove(commitment)}
+              style={styles.move}
+            />
+          )}
+        </View>
 
         {hasMeta && (
           <View style={styles.metaRow}>
@@ -118,15 +129,6 @@ export default function TodoItem({ commitment, onToggle, onPress, onMove, phase 
           </View>
         )}
       </View>
-      {!!onMove && !isDone && (
-        <IconButton
-          icon="time-outline"
-          label={`Move ${commitment.text} to another time`}
-          tone="plain"
-          onPress={() => onMove(commitment)}
-          style={styles.move}
-        />
-      )}
     </Pressable>
   )
 }
@@ -196,11 +198,12 @@ const useStyles = makeStyles(({ color }) => ({
   },
   checkboxChecked: { backgroundColor: color.textPrimary, borderColor: color.textPrimary },
   textCol: { flex: 1 },
-  // The full touch target, without making the row taller.
-  move: { alignSelf: 'center', marginVertical: -spacing.sm, marginRight: -spacing.sm },
+  titleRow: { flexDirection: 'row', alignItems: 'flex-start' },
+  // The full touch target, on the title's first line, without making the row taller.
+  move: { marginVertical: -spacing.md, marginRight: -spacing.md },
   chipRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, marginBottom: spacing.xs + 2 },
   icons: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  text: { ...type.rowTitle, color: color.textPrimary },
+  text: { ...type.rowTitle, flex: 1, color: color.textPrimary },
   textDone: { textDecorationLine: 'line-through', color: color.textMuted },
   metaRow: {
     flexDirection: 'row',

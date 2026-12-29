@@ -45,7 +45,7 @@ at all except opening that form.
 
 ### Negative
 
-- Task rows are about 40dp narrower for the button.
+- Titles of open rows are about 30dp narrower for the button.
 - Upcoming (ADR-0051) has its own day-based choices and Undo bar. Once both are
   merged, the bars and `undoMove` should become one.
 

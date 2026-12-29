@@ -99,7 +99,9 @@ class NudgeCopyAndCodecTest {
         val zone = java.time.ZoneId.of("America/Toronto")
         val end = java.time.LocalDateTime.of(2026, 12, 21, 9, 48).atZone(zone).toInstant().toEpochMilli()
         // Newer JDKs put a narrow no-break space before AM; compare it as a plain space.
-        val text = NudgeCopy.countdownBody(end, zone, java.util.Locale.US).replace('\u202F', ' ')
+        val text = NudgeCopy.countdownBody(end, zone, false, java.util.Locale.US).replace('\u202F', ' ')
         assertEquals("Until 9:48 AM · tap Done when you finish", text)
+        val late = java.time.LocalDateTime.of(2026, 12, 21, 21, 48).atZone(zone).toInstant().toEpochMilli()
+        assertEquals("Until 21:48 · tap Done when you finish", NudgeCopy.countdownBody(late, zone, true, java.util.Locale.US))
     }
 }

@@ -17,6 +17,8 @@ declare class TaskNudgesModule extends NativeModule<TaskNudgesEvents> {
   stopTimer(commitmentId: string, outcome: 'done' | 'dropped' | 'deleted'): Promise<boolean>
   /** A task was reopened in the app: withdraw a queued Done / Drop and stop treating it as closed. */
   reopenTask(commitmentId: string): Promise<boolean>
+  /** The phone's 12/24-hour clock setting. */
+  is24HourClock(): boolean
   getSettings(): Promise<NudgeSettings>
   setIntensity(intensity: string): Promise<boolean>
   drainEvents(): Promise<NativeUsageEvent[]>

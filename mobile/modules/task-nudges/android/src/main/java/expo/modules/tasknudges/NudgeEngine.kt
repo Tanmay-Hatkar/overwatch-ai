@@ -2,6 +2,7 @@ package expo.modules.tasknudges
 
 import android.content.Context
 import android.content.Intent
+import android.text.format.DateFormat
 import android.util.Log
 import java.time.LocalDate
 import java.time.ZoneId
@@ -66,7 +67,7 @@ object NudgeEngine {
             stopTimer(context, now, "closed")
         }
         val state = loadState(context, items, now, zone, confirmed)
-        val plan = NudgePlanner.plan(items, now, zone, NudgeStore.readSettings(context), state)
+        val plan = NudgePlanner.plan(items, now, zone, NudgeStore.readSettings(context), state, DateFormat.is24HourFormat(context))
             .take(NudgeScheduler.MAX_ALARMS)
         val exact = NudgeScheduler.canScheduleExact(context)
         NudgeScheduler.reconcile(context, plan).forEach { nudge ->
@@ -410,12 +411,13 @@ object NudgeEngine {
     }
 
     /**
-     * Put back a timer notification the user swiped away: a swipe hides it,
-     * the timer goes on. Silent, and leaves one that is still showing alone.
+     * Put back a timer notification that was swiped away, or that the phone
+     * removed with the app's process: the timer goes on. Silent, and leaves
+     * one that is still showing alone.
      */
     @Synchronized
     fun restoreTimer(context: Context) {
-        if (!NudgeNotifier.isTimerShowing(context)) repostTimer(context)
+        if (NudgeStore.readTimer(context) != null && !NudgeNotifier.isTimerShowing(context)) repostTimer(context)
     }
 
     /** Re-draw the timer (after a reboot, an app update or a clock change). */
@@ -430,9 +432,9 @@ object NudgeEngine {
         NudgeScheduler.cancelAlarm(context, NudgeConstants.KEY_TIMER_CHECK)
         val timer = NudgeStore.readTimer(context)
         timer?.endAtMillis(now)?.takeIf { it > now }?.let {
-            NudgeScheduler.setAlarm(context, NudgeConstants.KEY_TIMER_END, it)
+            NudgeScheduler.setAlarm(context, NudgeConstants.KEY_TIMER_END, it, atChosenTime = true)
         }
-        timer?.checkAtMillis(now)?.let { NudgeScheduler.setAlarm(context, NudgeConstants.KEY_TIMER_CHECK, it) }
+        timer?.checkAtMillis(now)?.let { NudgeScheduler.setAlarm(context, NudgeConstants.KEY_TIMER_CHECK, it, atChosenTime = false) }
         writeGuardBlock(context, timer, now)
     }
 

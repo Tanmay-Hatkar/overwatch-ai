@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
+import android.text.format.DateFormat
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
@@ -19,6 +20,7 @@ import expo.modules.kotlin.modules.ModuleDefinition
  *  - stopTimer: a task was done, dropped or deleted in the app;
  *  - reopenTask: a task was reopened in the app;
  *  - getSettings / setIntensity: intensity and daily budget;
+ *  - is24HourClock: the phone's 12/24-hour clock setting;
  *  - drainEvents: usage-log events recorded natively, for upload.
  *
  * Event "changed" fires when a notification answer or a background refresh
@@ -83,6 +85,11 @@ class TaskNudgesModule : Module() {
 
         Function("startFetch") {
             NudgeEngine.fetches.start().toDouble()
+        }
+
+        /** The phone's 12/24-hour clock setting, which JavaScript can't read. */
+        Function("is24HourClock") {
+            context()?.let { DateFormat.is24HourFormat(it) } ?: false
         }
 
         AsyncFunction("sync") { commitmentsJson: String, order: Double ->

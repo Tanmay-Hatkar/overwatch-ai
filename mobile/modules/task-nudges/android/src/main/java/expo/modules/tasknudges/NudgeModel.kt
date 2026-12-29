@@ -66,6 +66,8 @@ data class PlannedNudge(
     val title: String,
     val body: String,
     val fullScreen: Boolean,
+    /** The user picked this very time (the task's own, or Later), so it must not run late (ADR-0047). */
+    val atChosenTime: Boolean = false,
 )
 
 /** Later on a nudge: remind at [atMillis], while the task still has the [dueAtMillis] it had then. */

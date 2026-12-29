@@ -60,6 +60,7 @@ object NudgePlanner {
      *   zone: the device's time zone; days and slots are local.
      *   settings: intensity and daily budget.
      *   state: what the device remembers (fired, deferred, closed, ladder, timer).
+     *   is24Hour: the phone's 12/24-hour clock setting, for the times in the text.
      *
      * Returns:
      *   Nudges that haven't fired yet: those after [nowMillis], and a task's
@@ -71,11 +72,12 @@ object NudgePlanner {
         zone: ZoneId,
         settings: NudgeSettings,
         state: PlannerState,
+        is24Hour: Boolean,
     ): List<PlannedNudge> {
         val today = localDate(nowMillis, zone)
         val open = items.filter { it.isOpen && it.id != state.timerCommitmentId }
         val mustDo = open.filter { it.mustDo }.maxByOrNull { it.updatedAtMillis ?: 0L }
-        val ctx = Context(nowMillis, zone, today, settings, state, mustDo)
+        val ctx = Context(nowMillis, zone, today, settings, state, mustDo, is24Hour)
         return (0 until NudgeConstants.HORIZON_DAYS)
             .flatMap { offset -> planDay(open, today.plusDays(offset.toLong()), ctx) }
             .filter { it.fireAtMillis > nowMillis || caughtUp(it, nowMillis) }
@@ -97,6 +99,7 @@ object NudgePlanner {
         val settings: NudgeSettings,
         val state: PlannerState,
         val mustDo: TaskItem?,
+        val is24Hour: Boolean,
     )
 
     /**
@@ -287,7 +290,7 @@ object NudgePlanner {
             ?.atMillis
             ?.takeIf { localDate(it, ctx.zone) == day }
 
-    private fun taskNudge(item: TaskItem, key: String, at: Long, body: String) = PlannedNudge(
+    private fun taskNudge(item: TaskItem, key: String, at: Long, body: String, atChosenTime: Boolean = false) = PlannedNudge(
         key = key,
         commitmentId = item.id,
         fireAtMillis = at,
@@ -296,16 +299,20 @@ object NudgePlanner {
         title = NudgeCopy.title(item),
         body = body,
         fullScreen = false,
+        atChosenTime = atChosenTime,
     )
 
     /** The nudge at a task's own time, [at]. */
     private fun ownNudge(item: TaskItem, at: Long, ctx: Context): PlannedNudge {
         val start = at + leadMillis(item)
-        return taskNudge(item, timeKey(item.id, at), at, NudgeCopy.chosenTime(item, start, ctx.zone, late = start <= ctx.now))
+        val body = NudgeCopy.chosenTime(item, start, ctx.zone, ctx.is24Hour, late = start <= ctx.now)
+        return taskNudge(item, timeKey(item.id, at), at, body, atChosenTime = true)
     }
 
-    private fun laterNudge(item: TaskItem, at: Long, ctx: Context) =
-        taskNudge(item, laterKey(item.id, at), at, NudgeCopy.later(at, ctx.zone, late = at <= ctx.now))
+    private fun laterNudge(item: TaskItem, at: Long, ctx: Context): PlannedNudge {
+        val body = NudgeCopy.later(at, ctx.zone, ctx.is24Hour, late = at <= ctx.now)
+        return taskNudge(item, laterKey(item.id, at), at, body, atChosenTime = true)
+    }
 
     /**
      * Whether an alarm that went off [lateMillis] after its time should be
@@ -442,6 +449,7 @@ object NudgePlanner {
                 title = NudgeCopy.ladderTitle(item),
                 body = NudgeCopy.ladder(item, ctx.settings.intensity, index, steps.size, day.toEpochDay().toInt()),
                 fullScreen = step.fullScreen,
+                atChosenTime = step.atMillis == occ.atMillis,
             )
         }
         return out

@@ -53,9 +53,43 @@ class NudgePlannerTest {
         now: Long,
         state: PlannerState = PlannerState(),
         settings: NudgeSettings = NudgeSettings(),
-    ) = NudgePlanner.plan(items, now, zone, settings, state)
+        is24Hour: Boolean = false,
+    ) = NudgePlanner.plan(items, now, zone, settings, state, is24Hour)
 
     private fun List<PlannedNudge>.on(day: LocalDate) = filter { NudgePlanner.localDate(it.fireAtMillis, zone) == day }
+
+    // -- On time, on the phone's clock (ADR-0047) ----------------------------------
+
+    @Test
+    fun `only times the user picked are marked to be on time`() {
+        val later = PlannerState(deferred = mapOf("moved" to Deferral(at(16), at(10))))
+        val nudges = plan(
+            listOf(item("timed", dueAt = at(14)), item("moved", dueAt = at(10)), item("untimed")),
+            now = at(8),
+            state = later,
+        ).on(today)
+        assertEquals(mapOf("timed" to true, "moved" to true, "untimed" to false), nudges.associate { it.commitmentId to it.atChosenTime })
+    }
+
+    @Test
+    fun `a must-do is on time at its own time, not at the app's later steps`() {
+        val steps = plan(listOf(item("m", dueAt = at(14), mustDo = true)), now = at(8)).on(today)
+        assertEquals(listOf(at(14)), steps.filter { it.atChosenTime }.map { it.fireAtMillis })
+        assertTrue(steps.size > 1)
+        val untimed = plan(listOf(item("m", mustDo = true)), now = at(8)).on(today)
+        assertTrue(untimed.isNotEmpty() && untimed.none { it.atChosenTime })
+    }
+
+    @Test
+    fun `reminder text follows the phone's 12 or 24 hour clock`() {
+        val task = listOf(item("t", dueAt = at(21, 5), duration = 15))
+        val twelve = plan(task, now = at(8)).on(today).single().body.uppercase()
+        val twentyFour = plan(task, now = at(8), is24Hour = true).on(today).single().body
+        assertTrue(twelve, twelve.startsWith("9:05 PM – 9:20 PM"))
+        assertTrue(twentyFour, twentyFour.startsWith("21:05 – 21:20"))
+        val morning = plan(listOf(item("t", dueAt = at(9, 5))), now = at(8), is24Hour = true).on(today).single().body
+        assertTrue(morning, morning.startsWith("09:05 "))
+    }
 
     // -- Regressions -------------------------------------------------------------
 

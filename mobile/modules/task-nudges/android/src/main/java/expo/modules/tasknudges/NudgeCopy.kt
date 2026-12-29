@@ -3,7 +3,6 @@ package expo.modules.tasknudges
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.util.Locale
 
 /**
@@ -35,15 +34,15 @@ object NudgeCopy {
         }
     }
 
-    /** A clock time as the user reads it, e.g. "9:05 PM". */
-    fun clock(atMillis: Long, zone: ZoneId, locale: Locale = Locale.getDefault()): String =
-        DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale)
+    /** A clock time as the phone shows it: "9:05 PM", or "21:05" when it is set to a 24-hour clock. */
+    fun clock(atMillis: Long, zone: ZoneId, is24Hour: Boolean, locale: Locale = Locale.getDefault()): String =
+        DateTimeFormatter.ofPattern(if (is24Hour) "HH:mm" else "h:mm a", locale)
             .format(Instant.ofEpochMilli(atMillis).atZone(zone))
 
     /** "9:05 PM – 9:20 PM", or just "9:05 PM" when no length is known. */
-    fun timeRange(startMillis: Long, minutes: Int?, zone: ZoneId): String {
-        val start = clock(startMillis, zone)
-        return if (minutes == null) start else "$start – ${clock(startMillis + minutes * 60_000L, zone)}"
+    fun timeRange(startMillis: Long, minutes: Int?, zone: ZoneId, is24Hour: Boolean): String {
+        val start = clock(startMillis, zone, is24Hour)
+        return if (minutes == null) start else "$start – ${clock(startMillis + minutes * 60_000L, zone, is24Hour)}"
     }
 
     /**
@@ -54,13 +53,13 @@ object NudgeCopy {
      * tell whether the task has moved since. [late] when that start has
      * already passed (a nudge missed while the phone was off).
      */
-    fun chosenTime(item: TaskItem, startMillis: Long, zone: ZoneId, late: Boolean = false): String {
+    fun chosenTime(item: TaskItem, startMillis: Long, zone: ZoneId, is24Hour: Boolean, late: Boolean = false): String {
         val ask = when {
             late -> "This has already started. Start now?"
             item.leadMinutes > 0 -> "Coming up soon. Ready?"
             else -> "You said you'd do this now. Start?"
         }
-        return "${timeRange(startMillis, item.durationMinutes, zone)} · $ask"
+        return "${timeRange(startMillis, item.durationMinutes, zone, is24Hour)} · $ask"
     }
 
     private val SLOT_LINES = listOf(
@@ -86,8 +85,8 @@ object NudgeCopy {
             ?: SLOT_LINES[Math.floorMod(dayIndex, SLOT_LINES.size)]
 
     /** Body of the nudge at the time the user pushed it to with Later (the title names the task); [late] when missed. */
-    fun later(atMillis: Long, zone: ZoneId, late: Boolean): String =
-        if (late) "You moved this to ${clock(atMillis, zone)}. Start now?" else "You moved this to now. Ready to start?"
+    fun later(atMillis: Long, zone: ZoneId, is24Hour: Boolean, late: Boolean): String =
+        if (late) "You moved this to ${clock(atMillis, zone, is24Hour)}. Start now?" else "You moved this to now. Ready to start?"
 
     // Ladder steps, mildest first. Each step has two variants, picked by day.
     private val CHILL = listOf(
@@ -153,8 +152,8 @@ object NudgeCopy {
      * A running countdown's line: the clock time it ends, which stays true
      * after "+15 min" in overtime (a length would not).
      */
-    fun countdownBody(endAtMillis: Long, zone: ZoneId, locale: Locale = Locale.getDefault()): String =
-        "Until ${clock(endAtMillis, zone, locale)} · tap Done when you finish"
+    fun countdownBody(endAtMillis: Long, zone: ZoneId, is24Hour: Boolean, locale: Locale = Locale.getDefault()): String =
+        "Until ${clock(endAtMillis, zone, is24Hour, locale)} · tap Done when you finish"
 
     fun stillOnItTitle(text: String): String = "Still on it? $text"
 

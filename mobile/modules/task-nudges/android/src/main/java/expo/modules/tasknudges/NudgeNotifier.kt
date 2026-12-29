@@ -7,7 +7,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.Settings
+import android.text.format.DateFormat
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -104,7 +106,8 @@ object NudgeNotifier {
     @Suppress("UNUSED_PARAMETER")
     private fun smallIcon(context: Context): Int = R.drawable.task_nudges_icon
 
-    private fun openApp(context: Context): PendingIntent {
+    /** Opens the app: what tapping a notification, or the phone's next-alarm line, does. */
+    fun openApp(context: Context): PendingIntent {
         val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
             ?: Intent(Intent.ACTION_MAIN).setPackage(context.packageName)
         return PendingIntent.getActivity(context, 0, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -257,12 +260,15 @@ object NudgeNotifier {
      * the running clock from the chronometer. Older versions ignore the
      * request and show the ordinary ongoing notification. PUBLIC, so the lock
      * screen shows the task and its clock even when the phone hides sensitive
-     * notification content there.
+     * notification content there. MIUI also hides a notification from the lock
+     * screen once it was seen unlocked, unless it carries MIUI's own "kept"
+     * extra (ADR-0047); other phones ignore it.
      */
     private fun NotificationCompat.Builder.asLiveTimer(): NotificationCompat.Builder =
         setOngoing(true)
             .setRequestPromotedOngoing(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .addExtras(Bundle().apply { putBoolean(NudgeConstants.EXTRA_MIUI_KEPT_ON_KEYGUARD, true) })
 
     /**
      * The ongoing timer: a live countdown to the planned end, or a count-up,
@@ -292,7 +298,7 @@ object NudgeNotifier {
             val end = timer.endAtMillis(now)
             builder.setContentText(
                 if (end != null) {
-                    NudgeCopy.countdownBody(end, java.time.ZoneId.systemDefault())
+                    NudgeCopy.countdownBody(end, java.time.ZoneId.systemDefault(), DateFormat.is24HourFormat(context))
                 } else {
                     "Counting up · tap Done when you finish"
                 },

@@ -11,11 +11,15 @@ import android.util.Log
 /**
  * Turns planned nudges into AlarmManager alarms (ADR-0044).
  *
- * Exact, Doze-tolerant alarms (setExactAndAllowWhileIdle) when the app may
- * schedule exact alarms (USE_EXACT_ALARM / SCHEDULE_EXACT_ALARM), otherwise
- * inexact allow-while-idle ones. Each alarm's PendingIntent is identified by
- * its key in the Intent data, so a re-plan updates or cancels exactly the
- * alarms that changed.
+ * When the app may schedule exact alarms (USE_EXACT_ALARM /
+ * SCHEDULE_EXACT_ALARM), a time the user chose is an alarm-clock alarm:
+ * Android holds every other kind back, by up to an hour, for an app it
+ * rates as rarely used (ADR-0047). It shows the status-bar alarm icon.
+ * Times the app picked are exact and Doze-tolerant
+ * (setExactAndAllowWhileIdle). Without that permission all are inexact.
+ *
+ * Each alarm's PendingIntent is identified by its key in the Intent data, so
+ * a re-plan updates or cancels exactly the alarms that changed.
  */
 object NudgeScheduler {
 
@@ -36,8 +40,11 @@ object NudgeScheduler {
     fun canScheduleExact(context: Context): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager(context).canScheduleExactAlarms()
 
-    /** Set (or move) the alarm for [key]; [extras] fill in what the receiver shows. */
-    fun setAlarm(context: Context, key: String, atMillis: Long, extras: Intent.() -> Unit = {}) {
+    /**
+     * Set (or move) the alarm for [key]; [extras] fill in what the receiver
+     * shows. [atChosenTime]: the user picked this time, so it must be on time.
+     */
+    fun setAlarm(context: Context, key: String, atMillis: Long, atChosenTime: Boolean, extras: Intent.() -> Unit = {}) {
         try {
             val intent = alarmIntent(context, key).apply(extras)
             val operation = PendingIntent.getBroadcast(
@@ -47,7 +54,9 @@ object NudgeScheduler {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             val manager = alarmManager(context)
-            if (canScheduleExact(context)) {
+            if (canScheduleExact(context) && atChosenTime) {
+                manager.setAlarmClock(AlarmManager.AlarmClockInfo(atMillis, NudgeNotifier.openApp(context)), operation)
+            } else if (canScheduleExact(context)) {
                 manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, operation)
             } else {
                 manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, operation)
@@ -86,7 +95,7 @@ object NudgeScheduler {
         val next = plan.associateBy { it.key }
         previous.keys.filter { it !in next }.forEach { cancelAlarm(context, it) }
         plan.forEach { nudge ->
-            setAlarm(context, nudge.key, nudge.fireAtMillis) {
+            setAlarm(context, nudge.key, nudge.fireAtMillis, nudge.atChosenTime) {
                 putExtra(NudgeConstants.EXTRA_COMMITMENT_ID, nudge.commitmentId)
                 putExtra(NudgeConstants.EXTRA_KIND, nudge.kind.wire)
                 putExtra(NudgeConstants.EXTRA_STEP, nudge.step)

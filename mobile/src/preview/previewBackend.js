@@ -104,7 +104,9 @@ export class PreviewBackend {
     const index = this._commitments.findIndex((c) => c.id === id)
     if (index === -1) return undefined
     if (method === 'PATCH') {
-      this._commitments[index] = { ...this._commitments[index], ...body, updated_at: this._now().toISOString() }
+      // A time and a day replace each other, as on the server (ADR-0049).
+      const cleared = body.due_at ? { due_on: null } : body.due_on ? { due_at: null } : {}
+      this._commitments[index] = { ...this._commitments[index], ...body, ...cleared, updated_at: this._now().toISOString() }
       return this._commitments[index]
     }
     if (method === 'DELETE') {

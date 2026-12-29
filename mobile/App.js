@@ -84,7 +84,7 @@ function Root() {
 
   if (!user) return <LoginScreen />
 
-  // Today, Chat, Goals and Reflect live in a bottom tab bar (ADR-0033).
+  // The main screens live in a bottom tab bar (ADR-0033; the tabs are listed in AppTabs).
   const screens = <AppTabs />
   if (!preview) return screens
 

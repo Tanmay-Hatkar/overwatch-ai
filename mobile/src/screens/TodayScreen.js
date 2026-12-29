@@ -1,33 +1,20 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
-import { useFocusEffect } from '@react-navigation/native'
+import { useEffect, useMemo, useState } from 'react'
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
-import {
-  createCommitment,
-  deleteCommitment,
-  getTodayCalendarEvents,
-  listCommitments,
-  updateCommitment,
-} from '../api'
 import { useAuth } from '../contexts/AuthContext'
 import { isAlarm } from '../lib/alarms'
-import { movesOnWhenDone, reopenChanges } from '../lib/dayTasks'
 import { dailyNoteFor, firstNameOf, greetingFor } from '../lib/focus'
 import { daySummary, pickNowNext, planToday, todaySections } from '../lib/today'
 import { formatDuration } from '../lib/duration'
 import { useNow } from '../lib/useNow'
-import { syncCommitmentReminders } from '../lib/notifications'
-import { onTaskNudgesChanged, refreshTaskNudges, reopenTask, stopTaskTimer } from '../lib/taskNudges'
-import { startNudgeFetch } from '../lib/taskNudgesConfig'
-import { track, trackOnce } from '../lib/usageLog'
-import { blockPhaseEvents, changedFields, isTimedBlock, minutesMoved, planProps } from '../lib/usageEvents'
-import { reconcileRingAlarms } from '../lib/ringAlarm'
+import { useCommitments } from '../lib/useCommitments'
+import { trackOnce } from '../lib/usageLog'
+import { blockPhaseEvents } from '../lib/usageEvents'
 import {
   clearMoveRequest,
   hasConsent,
   isFocusGuardSupported,
   subscribeMoveRequests,
-  syncFocusPlan,
 } from '../lib/focusGuard'
 import TodoItem from '../components/TodoItem'
 import SwipeRow from '../components/SwipeRow'
@@ -84,57 +71,13 @@ export default function TodayScreen({ navigation }) {
   const { user, preview } = useAuth()
   const onboarding = useOnboarding()
   const now = useNow()
-  const [commitments, setCommitments] = useState([])
-  const [events, setEvents] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [refreshing, setRefreshing] = useState(false)
+  const { commitments, events, loading, refreshing, asking, load, refresh, toggle, remove, turnOff, save, stopAsking } =
+    useCommitments('today')
   const [modalVisible, setModalVisible] = useState(false)
   const [editing, setEditing] = useState(null) // commitment being edited, or null for "new"
   const [pendingDelete, setPendingDelete] = useState(null) // commitment awaiting delete confirmation
   const [moveRequest, setMoveRequest] = useState(null) // block id from the nudge's "Move it"
-  const [asking, setAsking] = useState([]) // follow-ups just finished that have a question
   const [editSource, setEditSource] = useState('manual') // where the edit sheet was opened from (usage log)
-
-  // Calendar events are context, not the plan: a failure (offline, Google
-  // down) just leaves them off the timeline, with no alert.
-  const loadEvents = useCallback(async () => {
-    try {
-      setEvents((await getTodayCalendarEvents()) ?? [])
-    } catch {
-      setEvents([])
-    }
-  }, [])
-
-  const load = useCallback(async () => {
-    loadEvents()
-    const order = startNudgeFetch()
-    try {
-      const data = await listCommitments()
-      setCommitments(data)
-      // Reconcile the OS notification schedule with whatever's actually
-      // in the list now -- best-effort, never blocks the UI on failure.
-      syncCommitmentReminders(data, order)
-      reconcileRingAlarms(data)
-      syncFocusPlan()
-    } catch (err) {
-      Alert.alert('Could not load todos', err.message || 'Try again.')
-    } finally {
-      setLoading(false)
-      setRefreshing(false)
-    }
-  }, [loadEvents])
-
-  // Refetch every time this screen regains focus, not just on mount --
-  // commitments created via ChatScreen need to show up on the way back.
-  useFocusEffect(
-    useCallback(() => {
-      load()
-    }, [load]),
-  )
-
-  // A Done / Drop / Start answered on a task nudge (ADR-0044), or the
-  // background refresh, changed the plan: show it.
-  useEffect(() => onTaskNudgesChanged(() => load()), [load])
 
   // "Move it" on the distraction nudge (ADR-0034): come back to Today and
   // open that block's edit sheet so the user can pick a new time.
@@ -169,75 +112,24 @@ export default function TodayScreen({ navigation }) {
     navigation.navigate((await hasConsent()) ? 'FocusGuard' : 'FocusDisclosure')
   }
 
-  async function handleRefresh() {
-    setRefreshing(true)
-    await load()
-  }
-
-  async function handleToggle(commitment) {
-    const newStatus = commitment.status === 'done' ? 'open' : 'done'
-    logToggle(commitment, newStatus)
-    setCommitments((prev) =>
-      prev.map((c) => (c.id === commitment.id ? { ...c, status: newStatus } : c)),
-    )
-    // Finishing a day task or a repeating one moved it on (ADR-0049), so unticking puts it back.
-    const changes = newStatus === 'open' && movesOnWhenDone(commitment) ? reopenChanges(commitment) : { status: newStatus }
-    stopAsking(commitment.id)
-    try {
-      const updated = await updateCommitment(commitment.id, changes)
-      if (updated?.follow_up_questions?.length) setAsking((prev) => [...prev, updated])
-      if (newStatus === 'done') stopTaskTimer(commitment.id, 'done')
-      else await reopenTask(commitment.id)
-      refreshTaskNudges()
-      syncFocusPlan()
-    } catch (err) {
-      Alert.alert("Couldn't update", err.message || 'Try again.')
-      load()
-    }
-  }
-
-  function stopAsking(id) {
-    setAsking((prev) => prev.filter((c) => c.id !== id))
-  }
-
   function handleDelete(commitment) {
     setModalVisible(false)
     setPendingDelete(commitment)
   }
 
   async function handleDone(commitment) {
-    if (commitment.status !== 'done') await handleToggle(commitment)
+    if (commitment.status !== 'done') await toggle(commitment)
   }
 
-  /** Turn off an alarm from its sheet (ADR-0050): it is dropped, so a daily one stops for good. */
   async function handleTurnOff(alarm) {
     setModalVisible(false)
-    try {
-      await updateCommitment(alarm.id, { status: 'abandoned' })
-      track('plan_changed', { commitment_id: alarm.id, source: 'manual', fields: 'status', status: 'abandoned' })
-      await stopTaskTimer(alarm.id, 'dropped')
-      await load()
-    } catch (err) {
-      Alert.alert("Couldn't turn it off", err.message || 'Try again.')
-    }
+    await turnOff(alarm)
   }
 
   async function confirmDelete() {
     const commitment = pendingDelete
     setPendingDelete(null)
-    if (!commitment) return
-    stopAsking(commitment.id)
-    setCommitments((prev) => prev.filter((c) => c.id !== commitment.id))
-    logDelete(commitment, now)
-    try {
-      await deleteCommitment(commitment.id)
-      stopTaskTimer(commitment.id, 'deleted')
-      refreshTaskNudges()
-      syncFocusPlan()
-    } catch (err) {
-      Alert.alert("Couldn't delete", err.message || 'Try again.')
-      load()
-    }
+    if (commitment) await remove(commitment, now)
   }
 
   function openCreate() {
@@ -259,18 +151,7 @@ export default function TodayScreen({ navigation }) {
 
   async function handleSave(fields) {
     setModalVisible(false)
-    try {
-      if (editing) {
-        await updateCommitment(editing.id, fields)
-        logEdit(editing, fields, editSource)
-      } else {
-        const created = await createCommitment(fields)
-        track('plan_created', { ...planProps(created ?? fields), source: 'manual' })
-      }
-      await load()
-    } catch (err) {
-      Alert.alert("Couldn't save", err.message || 'Try again.')
-    }
+    await save(editing, fields, editSource)
   }
 
   const plan = useMemo(() => planToday(commitments, now, events), [commitments, now, events])
@@ -296,12 +177,12 @@ export default function TodayScreen({ navigation }) {
     if (item.kind === 'event') return <TimelineEvent key={item.key} entry={item.entry} {...edges} />
     if (item.kind === 'all-day') return <AllDayEvent key={item.key} event={item.event} {...edges} />
     if (item.kind === 'block') {
-      return <TimelineBlock key={item.key} block={item.block} onToggle={handleToggle} onPress={(c) => openEdit(c)} {...edges} />
+      return <TimelineBlock key={item.key} block={item.block} onToggle={toggle} onPress={(c) => openEdit(c)} {...edges} />
     }
     const { commitment } = item
     return (
-      <SwipeRow key={item.key} done={commitment.status === 'done'} onComplete={() => handleToggle(commitment)}>
-        <TodoItem commitment={commitment} onToggle={handleToggle} onPress={(c) => openEdit(c)} />
+      <SwipeRow key={item.key} done={commitment.status === 'done'} onComplete={() => toggle(commitment)}>
+        <TodoItem commitment={commitment} onToggle={toggle} onPress={(c) => openEdit(c)} />
       </SwipeRow>
     )
   }
@@ -324,7 +205,7 @@ export default function TodayScreen({ navigation }) {
 
       <ScrollView
         contentContainerStyle={styles.listContent}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={color.accent} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={color.accent} />}
       >
         <GuardStatusCard now={now} />
         {commitments.some((c) => isAlarm(c) && c.status === 'open') && <AlarmNotice style={styles.alarmNotice} />}
@@ -427,37 +308,6 @@ export default function TodayScreen({ navigation }) {
       />
     </View>
   )
-}
-
-/** Usage log: a todo or block marked done (or reopened) from Today. */
-function logToggle(commitment, newStatus) {
-  if (newStatus === 'done' && isTimedBlock(commitment)) {
-    track('block_completed', { block_id: commitment.id, source: 'today' })
-    return
-  }
-  track('plan_changed', { commitment_id: commitment.id, source: 'manual', fields: 'status', status: newStatus })
-}
-
-/** Usage log: a deleted plan; a block deleted before it ended counts as skipped. */
-function logDelete(commitment, now) {
-  track('plan_deleted', { ...planProps(commitment), source: 'manual' })
-  const end = isTimedBlock(commitment)
-    ? Date.parse(commitment.due_at) + commitment.duration_minutes * 60_000
-    : null
-  if (end && end > now.getTime()) track('block_skipped', { block_id: commitment.id, reason: 'deleted' })
-}
-
-/** Usage log: an edit-sheet save, by field name (never values), plus block moves. */
-function logEdit(before, fields, source) {
-  const changed = changedFields(before, fields)
-  if (!changed.length) return
-  track('plan_changed', { commitment_id: before.id, source, fields: changed.join(',') })
-  if (!isTimedBlock(before) && !isTimedBlock({ ...before, ...fields })) return
-  if (changed.includes('due_at')) {
-    track('block_moved', { block_id: before.id, minutes: minutesMoved(before, fields), source })
-  }
-  const other = changed.filter((f) => f !== 'due_at')
-  if (other.length) track('block_edited', { block_id: before.id, fields: other.join(','), source })
 }
 
 /**

@@ -382,7 +382,7 @@ describe('todaySections with calendar events', () => {
   })
 })
 
-describe('day tasks (ADR-0047)', () => {
+describe('day tasks (ADR-0049)', () => {
   it('shows one on its day only: later before it, carried over after it', () => {
     const plan = planToday(
       [

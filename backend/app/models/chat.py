@@ -105,7 +105,7 @@ class ChatResponse(BaseModel):
         default_factory=list,
         description=(
             "Follow-ups this turn added or finished that have something to "
-            "ask (follow_up_questions, ADR-0047). The first question is also "
+            "ask (follow_up_questions, ADR-0049). The first question is also "
             "the end of `reply`; the client shows its answers as buttons."
         ),
     )
@@ -177,7 +177,7 @@ class CommitmentDraft(BaseModel):
     text: str
     due_at: str | None = None  # ISO 8601 datetime or null
     recurrence: str | None = None  # 'daily' | 'weekly' | 'none' / null
-    # Day tasks (ADR-0047): a 'YYYY-MM-DD' day with no time, and N for "every N
+    # Day tasks (ADR-0049): a 'YYYY-MM-DD' day with no time, and N for "every N
     # days". Raw LLM values (Any), read leniently by day_task_fields. For
     # modify_commitment, None means "leave unchanged".
     due_on: Any = None
@@ -206,7 +206,7 @@ class _ChatIntentResult(BaseModel):
     text: str | None = None
     due_at: str | None = None  # ISO 8601 datetime or null
     recurrence: str | None = None  # 'daily' | 'weekly' | 'none' / null
-    # Day tasks (ADR-0047): a 'YYYY-MM-DD' day with no time, and N for "every N
+    # Day tasks (ADR-0049): a 'YYYY-MM-DD' day with no time, and N for "every N
     # days". Raw LLM values (Any), read leniently by day_task_fields. For
     # modify_commitment, None means "leave unchanged".
     due_on: Any = None

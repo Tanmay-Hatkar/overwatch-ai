@@ -7,6 +7,7 @@
  */
 import { describe, it, expect, jest, beforeEach } from '@jest/globals'
 
+jest.mock('./phoneClock', () => ({ is24HourClock: jest.fn(() => null) }))
 jest.mock('react-native', () => ({
   Platform: { OS: 'android' },
 }))
@@ -23,7 +24,8 @@ jest.mock('../../modules/focus-guard', () => ({
     setPlan: jest.fn(() => Promise.resolve()),
     clearPlan: jest.fn(() => Promise.resolve()),
     setEnabled: jest.fn(() => Promise.resolve()),
-    isServiceEnabled: jest.fn(() => Promise.resolve(true)),
+    getServiceStatus: jest.fn(() => Promise.resolve({ enabled: true, running: true, popupBlockedAt: 0 })),
+    openPhoneSettings: jest.fn(() => Promise.resolve(true)),
     openAccessibilitySettings: jest.fn(() => Promise.resolve()),
     listLaunchableApps: jest.fn(() => Promise.resolve([])),
     drainAnsweredNudges: jest.fn(() => Promise.resolve([])),
@@ -33,6 +35,7 @@ jest.mock('../../modules/focus-guard', () => ({
 
 jest.mock('../api', () => ({
   getFocusToday: jest.fn(),
+  listCommitments: jest.fn(() => Promise.resolve([])),
   addFocusTarget: jest.fn(),
   deleteFocusTarget: jest.fn(() => Promise.resolve(null)),
   postFocusEvent: jest.fn(() => Promise.resolve({})),
@@ -40,8 +43,11 @@ jest.mock('../api', () => ({
 
 import * as SecureStore from 'expo-secure-store'
 import FocusGuard from '../../modules/focus-guard'
-import { addFocusTarget, deleteFocusTarget, getFocusToday, postFocusEvent } from '../api'
+import { addFocusTarget, deleteFocusTarget, getFocusToday, listCommitments, postFocusEvent } from '../api'
 import {
+  addDefaultDistractions,
+  startGuardTest,
+  subscribeGuardTestAnswers,
   clearFocusPlan,
   DISCLOSURE_VERSION,
   MOVE_FRESH_MS,
@@ -52,11 +58,14 @@ import {
   initFocusGuard,
   isFocusGuardSupported,
   setAppDistracting,
+  subscribeFocusPlan,
   subscribeMoveRequests,
   syncFocusPlan,
   toFocusEvent,
   toNativePlan,
   withdrawConsent,
+  guardServiceStatus,
+  openPhoneSettings,
 } from './focusGuard'
 
 const TODAY = {
@@ -98,6 +107,7 @@ beforeEach(() => {
   jest.clearAllMocks()
   __resetForTests()
   useMemoryStore()
+  listCommitments.mockResolvedValue([])
 })
 
 describe('toNativePlan', () => {
@@ -188,6 +198,98 @@ describe('syncFocusPlan', () => {
     await syncFocusPlan()
     expect(FocusGuard.setPlan).not.toHaveBeenCalled()
     expect(FocusGuard.clearPlan).not.toHaveBeenCalled()
+  })
+})
+
+describe('days the app is not opened', () => {
+  const at = (day, hour) => new Date(2026, 10, day, hour)
+  const TOMORROW = {
+    id: 'c1',
+    text: 'Interview prep',
+    status: 'open',
+    focus: true,
+    recurrence: 'none',
+    due_at: at(24, 14).toISOString(),
+    duration_minutes: 60,
+  }
+  const nativePlan = () => JSON.parse(FocusGuard.setPlan.mock.calls.at(-1)[0])
+
+  beforeEach(() => {
+    useMemoryStore(CONSENTED)
+    getFocusToday.mockResolvedValue({ ...TODAY, day: '2026-11-23', blocks: [] })
+    listCommitments.mockResolvedValue([TOMORROW])
+  })
+
+  it("hands over tomorrow's block today, so it is guarded if the app stays closed", async () => {
+    await syncFocusPlan()
+    expect(nativePlan().blocks).toEqual([
+      expect.objectContaining({ id: 'c1', startMillis: at(24, 14).getTime(), endMillis: at(24, 15).getTime() }),
+    ])
+  })
+
+  it('still tells the card only about today', async () => {
+    const seen = jest.fn()
+    subscribeFocusPlan(seen)
+    await syncFocusPlan()
+    expect(seen).toHaveBeenLastCalledWith({ day: '2026-11-23', blocks: [] })
+  })
+
+  it('keeps the cached days when the commitments cannot be loaded', async () => {
+    listCommitments.mockRejectedValue(new TypeError('Network request failed'))
+    expect(await syncFocusPlan()).toBe(false)
+    expect(FocusGuard.setPlan).not.toHaveBeenCalled()
+  })
+})
+
+describe('subscribeFocusPlan', () => {
+  beforeEach(() => useMemoryStore(CONSENTED))
+
+  it('delivers the synced plan, also to a late subscriber, and null once cleared', async () => {
+    getFocusToday.mockResolvedValue(TODAY)
+    const early = jest.fn()
+    subscribeFocusPlan(early)
+    expect(early).toHaveBeenLastCalledWith(null)
+    await syncFocusPlan()
+    const plan = { day: '2026-11-30', blocks: [expect.objectContaining({ id: 'b1' })] }
+    expect(early).toHaveBeenLastCalledWith(plan)
+    const late = jest.fn()
+    subscribeFocusPlan(late)
+    expect(late).toHaveBeenLastCalledWith(plan)
+    await clearFocusPlan()
+    expect(late).toHaveBeenLastCalledWith(null)
+  })
+
+  it('goes back to unknown when a later sync fails', async () => {
+    getFocusToday.mockResolvedValueOnce(TODAY).mockRejectedValueOnce(new TypeError('Network request failed'))
+    const seen = jest.fn()
+    subscribeFocusPlan(seen)
+    await syncFocusPlan()
+    await syncFocusPlan()
+    expect(seen).toHaveBeenLastCalledWith(null)
+  })
+
+  it('ignores an older sync that answers after a newer one', async () => {
+    let answerOld
+    getFocusToday
+      .mockReturnValueOnce(new Promise((resolve) => (answerOld = resolve)))
+      .mockResolvedValueOnce({ ...TODAY, blocks: [] })
+    const seen = jest.fn()
+    subscribeFocusPlan(seen)
+    const old = syncFocusPlan()
+    await new Promise((r) => setTimeout(r, 0))
+    await syncFocusPlan()
+    answerOld(TODAY)
+    await old
+    expect(seen).toHaveBeenLastCalledWith({ day: '2026-11-30', blocks: [] })
+    expect(JSON.parse(FocusGuard.setPlan.mock.calls.at(-1)[0]).blocks).toEqual([])
+  })
+
+  it('leaves the guard test out', async () => {
+    getFocusToday.mockResolvedValue({ ...TODAY, blocks: [] })
+    const seen = jest.fn()
+    subscribeFocusPlan(seen)
+    expect(await startGuardTest()).toBe(true)
+    expect(seen).toHaveBeenLastCalledWith({ day: '2026-11-30', blocks: [] })
   })
 })
 
@@ -319,6 +421,20 @@ describe('flushAnsweredNudges', () => {
   })
 })
 
+describe('the phone’s own state', () => {
+  it('reports a service that is switched on but not running as such', async () => {
+    FocusGuard.getServiceStatus.mockResolvedValueOnce({ enabled: true, running: false, popupBlockedAt: 5 })
+    expect(await guardServiceStatus()).toEqual({ enabled: true, running: false, popupBlockedAt: 5 })
+  })
+
+  it('never claims a running guard or an opened page when the native call fails', async () => {
+    FocusGuard.getServiceStatus.mockRejectedValueOnce(new Error('gone'))
+    expect(await guardServiceStatus()).toEqual({ enabled: false, running: false, popupBlockedAt: 0 })
+    FocusGuard.openPhoneSettings.mockRejectedValueOnce(new Error('gone'))
+    expect(await openPhoneSettings('popups')).toBe(false)
+  })
+})
+
 describe('initFocusGuard', () => {
   it('drains on start and again on every nudgeAnswered signal', async () => {
     const unsubscribe = initFocusGuard()
@@ -331,5 +447,129 @@ describe('initFocusGuard', () => {
     await flushAnsweredNudges()
     expect(postFocusEvent).toHaveBeenCalledWith(expect.objectContaining({ block_id: 'b1', outcome: 'went_back' }))
     unsubscribe()
+  })
+})
+
+describe('guard test and defaults (ADR-0034)', () => {
+  beforeEach(async () => {
+    jest.clearAllMocks()
+    __resetForTests()
+    SecureStore.getItemAsync.mockImplementation((k) =>
+      Promise.resolve(k === 'ow.focusGuard.consent' ? DISCLOSURE_VERSION : null),
+    )
+    getFocusToday.mockResolvedValue({ day: '2026-11-30', blocks: [], targets: [] })
+  })
+
+  it('startGuardTest hands the native guard a running test block, kept by later syncs', async () => {
+    expect(await startGuardTest()).toBe(true)
+    await syncFocusPlan()
+    const plan = JSON.parse(FocusGuard.setPlan.mock.calls.at(-1)[0])
+    expect(plan.blocks).toHaveLength(1)
+    expect(plan.blocks[0].id).toMatch(/^guard-test-/)
+  })
+
+  it('drops the test when the plan is cleared (sign-out)', async () => {
+    await startGuardTest()
+    await clearFocusPlan()
+    await syncFocusPlan()
+    expect(JSON.parse(FocusGuard.setPlan.mock.calls.at(-1)[0]).blocks).toEqual([])
+  })
+
+  it('startGuardTest reports failure when the plan cannot be fetched', async () => {
+    getFocusToday.mockRejectedValue(new TypeError('offline'))
+    expect(await startGuardTest()).toBe(false)
+  })
+
+  it('reports a test answer to the card, but never posts it or opens an edit sheet', async () => {
+    const onAnswer = jest.fn()
+    const onMove = jest.fn()
+    subscribeGuardTestAnswers(onAnswer)
+    subscribeMoveRequests(onMove)
+    FocusGuard.drainAnsweredNudges.mockResolvedValueOnce([
+      { blockId: 'guard-test-1', outcome: 'moved', occurredAt: Date.now() },
+    ])
+    await flushAnsweredNudges()
+    expect(onAnswer).toHaveBeenCalledWith('moved')
+    expect(onMove).not.toHaveBeenCalled()
+    expect(postFocusEvent).not.toHaveBeenCalled()
+  })
+
+  describe('once the test popup is answered', () => {
+    const nativePlan = () => JSON.parse(FocusGuard.setPlan.mock.calls.at(-1)[0])
+
+    async function answerTest(blockId, outcome) {
+      FocusGuard.drainAnsweredNudges.mockResolvedValueOnce([{ blockId, outcome, occurredAt: Date.now() }])
+      await flushAnsweredNudges()
+      await new Promise((r) => setTimeout(r, 0))
+    }
+
+    it('guards nothing when there is no focus block today', async () => {
+      await startGuardTest()
+      await answerTest(nativePlan().blocks[0].id, 'went_back')
+      expect(getFocusToday).toHaveBeenCalledTimes(2)
+      expect(nativePlan().blocks).toEqual([])
+    })
+
+    it('hands the guard back to a real block that is running', async () => {
+      const start = new Date(Date.now() - 60_000).toISOString()
+      const end = new Date(Date.now() + 3_600_000).toISOString()
+      getFocusToday.mockResolvedValue({ ...TODAY, blocks: [{ ...TODAY.blocks[0], start, end }] })
+      await startGuardTest()
+      const test = nativePlan().blocks.find((b) => b.id !== 'b1')
+      await answerTest(test.id, 'snoozed')
+      expect(nativePlan().blocks.map((b) => b.id)).toEqual(['b1'])
+      expect(nativePlan().packages).toEqual(['com.instagram.android'])
+    })
+
+    it('leaves the native plan to expire when that sync fails, and later syncs drop the test', async () => {
+      await startGuardTest()
+      getFocusToday.mockRejectedValueOnce(new TypeError('Network request failed'))
+      await answerTest(nativePlan().blocks[0].id, 'moved')
+      expect(FocusGuard.setPlan).toHaveBeenCalledTimes(1)
+      expect(FocusGuard.clearPlan).not.toHaveBeenCalled()
+      await syncFocusPlan()
+      expect(nativePlan().blocks).toEqual([])
+    })
+
+    it('keeps a newer test running when an older one is answered', async () => {
+      const now = Date.now()
+      await startGuardTest(now - 1000)
+      const older = nativePlan().blocks[0].id
+      await startGuardTest(now)
+      const newer = nativePlan().blocks[0].id
+      await answerTest(older, 'dismissed')
+      expect(newer).not.toBe(older)
+      expect(nativePlan().blocks.map((b) => b.id)).toEqual([newer])
+    })
+  })
+
+  it('addDefaultDistractions saves nothing when the installed list cannot be read', async () => {
+    FocusGuard.listLaunchableApps.mockRejectedValueOnce(new Error('boom'))
+    expect(await addDefaultDistractions([])).toEqual([])
+    expect(addFocusTarget).not.toHaveBeenCalled()
+  })
+
+  it('addDefaultDistractions still syncs the apps saved before a failure', async () => {
+    const saved = { id: 'n1', kind: 'android_package', value: 'com.instagram.android' }
+    FocusGuard.listLaunchableApps.mockResolvedValueOnce([
+      { packageName: 'com.instagram.android', label: 'Instagram' },
+      { packageName: 'com.google.android.youtube', label: 'YouTube' },
+    ])
+    addFocusTarget.mockResolvedValueOnce(saved).mockRejectedValueOnce(new TypeError('Network request failed'))
+    getFocusToday.mockResolvedValue({ day: '2026-11-30', blocks: [], targets: [saved] })
+    await expect(addDefaultDistractions([])).rejects.toThrow('Network request failed')
+    expect(JSON.parse(FocusGuard.setPlan.mock.calls.at(-1)[0]).packages).toEqual(['com.instagram.android'])
+  })
+
+  it('addDefaultDistractions adds installed defaults only', async () => {
+    FocusGuard.listLaunchableApps.mockResolvedValueOnce([
+      { packageName: 'com.google.android.youtube', label: 'YouTube' },
+      { packageName: 'com.notes', label: 'Notes' },
+    ])
+    addFocusTarget.mockResolvedValue({ id: 'n1', kind: 'android_package', value: 'com.google.android.youtube' })
+    const next = await addDefaultDistractions([])
+    expect(addFocusTarget).toHaveBeenCalledTimes(1)
+    expect(addFocusTarget).toHaveBeenCalledWith({ kind: 'android_package', value: 'com.google.android.youtube' })
+    expect(next).toHaveLength(1)
   })
 })

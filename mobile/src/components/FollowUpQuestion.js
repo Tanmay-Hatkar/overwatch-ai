@@ -6,7 +6,7 @@ import { font, makeStyles, radius, spacing, type, useTheme, weight } from '../th
 
 /**
  * Something odd about a follow-up, asked once with its answers as buttons
- * (ADR-0047): "lands on Sunday, Jan 3. Move it to Monday?". The server decides
+ * (ADR-0049): "lands on Sunday, Jan 3. Move it to Monday?". The server decides
  * what to ask and what each answer changes; this only shows it and sends the
  * picked answer. Nothing changes until one is picked.
  *

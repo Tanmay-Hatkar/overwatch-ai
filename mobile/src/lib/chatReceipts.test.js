@@ -3,7 +3,7 @@
  * can be undone.
  */
 import { describe, it, expect } from '@jest/globals'
-import { closeReceipt, commitmentDetail, mergeReceipts, planReceipt, receiptFor } from './chatReceipts'
+import { closeReceipt, commitmentDetail, mergeReceipts, planReceipt, receiptFor, quickPlanFor } from './chatReceipts'
 import { clockTime } from './today'
 
 const NOW = new Date(2026, 9, 13, 14, 0)
@@ -181,7 +181,7 @@ describe('commitmentDetail', () => {
   })
 })
 
-describe('day tasks (ADR-0047)', () => {
+describe('day tasks (ADR-0049)', () => {
   const now = new Date(2026, 11, 28, 10, 0)
   const followUp = {
     id: 'f1',
@@ -218,5 +218,42 @@ describe('day tasks (ADR-0047)', () => {
     expect(receipt.undo).toEqual({
       reopen: [{ id: 'f1', due_at: null, due_on: '2027-01-01', times_done: 2, last_done_on: '2026-12-28' }],
     })
+  })
+})
+
+describe('quickPlanFor (ADR-0044)', () => {
+  const NOW = new Date(2026, 11, 21, 15, 0)
+
+  it('asks when and how long for a task chat added with no time', () => {
+    expect(quickPlanFor({ id: 'c1', due_at: null }, NOW)).toEqual({ id: 'c1', needsWhen: true, needsLength: true })
+  })
+
+  it('asks when again for a "today" saved at a time already gone', () => {
+    const nineAm = new Date(2026, 11, 21, 9, 0).toISOString()
+    expect(quickPlanFor({ id: 'c1', due_at: nineAm, duration_minutes: 60 }, NOW)).toEqual({
+      id: 'c1',
+      needsWhen: true,
+      needsLength: false,
+    })
+  })
+
+  it('asks only how long for a task with a time ahead', () => {
+    const sixPm = new Date(2026, 11, 21, 18, 0).toISOString()
+    expect(quickPlanFor({ id: 'c1', due_at: sixPm }, NOW)).toEqual({ id: 'c1', needsWhen: false, needsLength: true })
+  })
+
+  it('asks nothing for a timed task with a length, or a routine', () => {
+    const sixPm = new Date(2026, 11, 21, 18, 0).toISOString()
+    expect(quickPlanFor({ id: 'c1', due_at: sixPm, duration_minutes: 30 }, NOW)).toBeNull()
+    expect(quickPlanFor({ id: 'c1', due_at: null, recurrence: 'daily' }, NOW)).toBeNull()
+  })
+
+  it('asks nothing for a follow-up on a day (ADR-0049)', () => {
+    expect(quickPlanFor({ id: 'c1', kind: 'follow_up', due_at: null, due_on: '2026-12-25' }, NOW)).toBeNull()
+  })
+
+  it('rides on the added receipt', () => {
+    const r = receiptFor({ intent: 'add_commitment', commitment: { id: 'c1', text: 'XYZ', due_at: null } }, NOW)
+    expect(r.quickPlan).toEqual({ id: 'c1', needsWhen: true, needsLength: true })
   })
 })

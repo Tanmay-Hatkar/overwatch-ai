@@ -1,4 +1,4 @@
--- Migration 020 — Follow-ups as day tasks (ADR-0047)
+-- Migration 020 — Follow-ups as day tasks (ADR-0049)
 --
 -- "Applied to Acme, follow up every 4 days" is a task for a day, not a
 -- reminder at a time:

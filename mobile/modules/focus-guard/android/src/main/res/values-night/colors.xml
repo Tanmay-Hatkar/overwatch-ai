@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Nudge screen, dark. The same tokens as mobile/src/theme.js; keep them in step. -->
+    <color name="focus_nudge_background">#121212</color>
+    <color name="focus_nudge_text_primary">#F2EEE8</color>
+    <color name="focus_nudge_text_secondary">#BEB7AE</color>
+    <color name="focus_nudge_accent">#F97316</color>
+    <color name="focus_nudge_on_accent">#121212</color>
+    <color name="focus_nudge_surface_muted">#262524</color>
+    <color name="focus_nudge_border">#46423E</color>
+    <color name="focus_nudge_ripple">#29F2EEE8</color>
+    <bool name="focus_nudge_dark_bar_icons">false</bool>
+</resources>

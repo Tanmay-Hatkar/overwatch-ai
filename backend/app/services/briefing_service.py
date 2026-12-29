@@ -181,7 +181,7 @@ class BriefingService:
                   converted before comparison; a commitment due this
                   evening shouldn't fall out of "today" just because it's
                   already tomorrow in UTC).
-                  A day task (due_on, ADR-0047) goes by its day.
+                  A day task (due_on, ADR-0049) goes by its day.
         Overdue:  open commitments with due_at before today.
         Floating: open commitments with no due_at at all — today's list,
                   written down without a clock time (ADR-0023). These used

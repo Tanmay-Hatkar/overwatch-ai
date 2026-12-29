@@ -6,7 +6,8 @@ import Sheet from './Sheet'
 import Button from './Button'
 import { font, makeStyles, radius, spacing, type, useTheme, weight } from '../theme'
 import { DURATION_PRESETS, formatDuration, parseDurationInput } from '../lib/duration'
-import { presetTime, WHEN_PRESETS } from '../lib/when'
+import { defaultWhen, presetTime, WHEN_PRESETS } from '../lib/when'
+import { is24HourClock } from '../lib/phoneClock'
 import { clockTime } from '../lib/today'
 import { dayStart, localDay } from '../lib/dayTasks'
 import { guardForKind, kindMeta, KINDS } from '../lib/kinds'
@@ -25,7 +26,7 @@ const IS_WEB = Platform.OS === 'web'
  * shape (text, due_at, duration_minutes, focus, kind) from
  * backend/app/models/commitment.py.
  *
- * A follow-up (ADR-0047) is for a day: with no time picked, the date button
+ * A follow-up (ADR-0049) is for a day: with no time picked, the date button
  * stays and the time button reads "Any time", and it saves as `due_on`.
  * Tomorrow then means the day; the other quick picks and the time button
  * give it a time, and with it a reminder.
@@ -50,9 +51,14 @@ const IS_WEB = Platform.OS === 'web'
  * Rendered in the shared bottom Sheet (ADR-0033), which scrolls above the
  * on-screen keyboard so it never covers the Save button. Laid out after
  * the Stitch "compact" add-task design: a borderless title, "When?" quick
- * picks (Anytime, Now, In 1 hr, Tonight, Tomorrow — lib/when.js) with the
- * exact date and time underneath, length chips, and the guard as a dark
- * card that says what it will do. Anytime means no due time.
+ * picks (Now, Morning, After lunch, Evening, Tomorrow, Pick time, Anytime —
+ * lib/when.js) with the exact date and time underneath, length chips, and
+ * the guard as a dark card that says what it will do. Anytime means no due
+ * time. A new task starts on the next slot (ADR-0044), so a quick save
+ * still has a when; the phone nudges then.
+ *
+ * "Today's must-do" stars the task (ADR-0044): its nudges escalate until
+ * it's done. The server keeps one must-do at a time.
  *
  * On web the date/time picker has no implementation, so the date/time
  * buttons are read-only there (the quick picks still work) and a note says
@@ -68,7 +74,9 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
   const [durationText, setDurationText] = useState('')
   const [focus, setFocus] = useState(false)
   const [preset, setPreset] = useState(null) // the quick pick in use, if any
+  const [isSuggestedWhen, setIsSuggestedWhen] = useState(false) // a new task's slot, not picked yet
   const [kind, setKind] = useState('todo')
+  const [mustDo, setMustDo] = useState(false)
 
   useEffect(() => {
     if (!visible) return
@@ -80,33 +88,56 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
       setFocus(!!initial.focus)
       setPreset(null)
       setKind(kindMeta(initial.kind).value)
+      setMustDo(!!initial.must_do)
     } else {
+      // A new task starts on the next slot, so even a quick save has a when
+      // and gets its nudge then (ADR-0044); Anytime is one tap away.
+      const now = new Date()
+      const when = defaultWhen(now)
       setText('')
-      setHasDueDate(false)
-      setDueAt(new Date())
+      setHasDueDate(true)
+      setDueAt(presetTime(when, now))
       setDurationText('')
       setFocus(false)
-      setPreset(null)
+      setPreset(when)
+      setIsSuggestedWhen(true)
       setKind('todo')
+      setMustDo(false)
     }
   }, [visible, initial])
 
-  // With no time picked, this one belongs to a day (ADR-0047).
+  // With no time picked, this one belongs to a day (ADR-0049).
   const isDayKind = (value) => value === 'follow_up' || !!initial?.due_on
   const isDayTask = isDayKind(kind)
+  const isUntimedDayTask = isDayTask && !hasDueDate
 
   function pickKind(value) {
     setKind(value)
     const guard = guardForKind(value)
     if (guard !== null) setFocus(guard)
-    // "Tomorrow" is a day for a day task and 9 AM for anything else.
-    if (preset === 'tomorrow') setHasDueDate(!isDayKind(value))
+    // "Tomorrow" is a day for a day task and 9 AM for anything else. So is the
+    // slot a new task starts with: nobody picked that time (ADR-0049).
+    if (preset === 'tomorrow' || isSuggestedWhen) setHasDueDate(!isDayKind(value))
+  }
+
+  function isWhenActive(key) {
+    if (key === 'anytime') return !hasDueDate && preset !== 'tomorrow'
+    if (key === 'pick') return hasDueDate && preset === null
+    return preset === key && (hasDueDate || key === 'tomorrow')
   }
 
   function pickWhen(key) {
+    setIsSuggestedWhen(false)
     if (key === 'anytime') {
       setHasDueDate(false)
       setPreset(null)
+      return
+    }
+    if (key === 'pick') {
+      // A day task gets its time once one is picked, not when the picker opens.
+      if (!isDayTask) setHasDueDate(true)
+      setPreset(null)
+      if (!IS_WEB) setPickerMode('time')
       return
     }
     setHasDueDate(!(isDayTask && key === 'tomorrow'))
@@ -123,7 +154,8 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
       duration_minutes: hasDueDate ? parseDurationInput(durationText) : null,
       focus: hasDueDate && focus,
       kind,
-      ...(isDayTask && !hasDueDate ? { due_on: localDay(dueAt) } : {}),
+      ...(isUntimedDayTask ? { due_on: localDay(dueAt) } : {}),
+      must_do: mustDo && !isUntimedDayTask,
     })
   }
 
@@ -143,6 +175,7 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
     }
     setDueAt(next)
     setPreset(null)
+    setIsSuggestedWhen(false)
   }
 
   const canSave = !!text.trim() && !durationInvalid
@@ -179,7 +212,7 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
           <Chip
             key={key}
             label={label}
-            active={key === 'anytime' ? !hasDueDate && !preset : preset === key}
+            active={isWhenActive(key)}
             onPress={() => pickWhen(key)}
           />
         ))}
@@ -269,11 +302,40 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
         </>
       )}
 
+      {/* The whole card toggles it (found on the emulator: taps on the words did nothing).
+          A day task never nudges, so it has no must-do to offer (ADR-0049). */}
+      {!isUntimedDayTask && (
+        <Pressable
+          style={styles.mustDo}
+          onPress={() => setMustDo((on) => !on)}
+          accessibilityRole="switch"
+          accessibilityState={{ checked: mustDo }}
+          accessibilityHint="Star this as today's one must-do"
+          testID="must-do-card"
+        >
+          <Ionicons name={mustDo ? 'star' : 'star-outline'} size={20} color={mustDo ? color.accent : color.textMuted} />
+          <View style={styles.guardText}>
+            <Text style={styles.mustDoTitle}>Today's must-do</Text>
+            <Text style={styles.mustDoBody}>
+              {mustDo ? 'I’ll keep nudging until it’s done. Only one at a time.' : 'Other tasks get one quiet nudge.'}
+            </Text>
+          </View>
+          <Switch
+            value={mustDo}
+            onValueChange={setMustDo}
+            trackColor={{ true: color.accent, false: color.nowTrack }}
+            thumbColor={color.thumbOff}
+            activeThumbColor={color.thumbOff}
+            accessibilityLabel="Today's must-do"
+          />
+        </Pressable>
+      )}
+
       {pickerMode && !IS_WEB && (
         <DateTimePicker
           value={dueAt}
           mode={pickerMode}
-          is24Hour={false}
+          is24Hour={is24HourClock() ?? false}
           display={Platform.OS === 'ios' ? 'spinner' : 'default'}
           onChange={onPickerChange}
         />
@@ -404,6 +466,18 @@ const useStyles = makeStyles(({ color }) => ({
     justifyContent: 'center',
   },
   guardText: { flex: 1 },
+  mustDo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    marginTop: spacing.xl,
+    padding: spacing.md,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: color.border,
+  },
+  mustDoTitle: { ...type.rowTitle, color: color.textPrimary },
+  mustDoBody: { ...type.footnote, color: color.textSecondary, marginTop: 1 },
   guardTitle: { ...type.rowTitle, color: color.nowText },
   guardBody: { ...type.footnote, color: color.nowTextSecondary, marginTop: 1 },
   save: { marginTop: spacing.xxl },

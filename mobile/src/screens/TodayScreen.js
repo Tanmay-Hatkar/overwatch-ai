@@ -16,6 +16,8 @@ import { daySummary, pickNowNext, planToday, todaySections } from '../lib/today'
 import { formatDuration } from '../lib/duration'
 import { useNow } from '../lib/useNow'
 import { syncCommitmentReminders } from '../lib/notifications'
+import { onTaskNudgesChanged, refreshTaskNudges, reopenTask, stopTaskTimer } from '../lib/taskNudges'
+import { startNudgeFetch } from '../lib/taskNudgesConfig'
 import { track, trackOnce } from '../lib/usageLog'
 import { blockPhaseEvents, changedFields, isTimedBlock, minutesMoved, planProps } from '../lib/usageEvents'
 import { reconcileRingAlarms } from '../lib/ringAlarm'
@@ -29,6 +31,7 @@ import {
 import TodoItem from '../components/TodoItem'
 import SwipeRow from '../components/SwipeRow'
 import TimelineBlock, { AllDayEvent, NowLine, TimelineEvent } from '../components/TimelineBlock'
+import GuardStatusCard from '../components/GuardStatusCard'
 import NowNextCard from '../components/NowNextCard'
 import AddEditTodoModal from '../components/AddEditTodoModal'
 import ConfirmModal from '../components/ConfirmModal'
@@ -65,7 +68,7 @@ const DAILY_NOTE_SHORTCUT = {
  * morning brief or evening reflection, whichever fits the time of day.
  *
  * Finishing a follow-up can bring up one question on a card above the chat bar
- * (ADR-0047): its next day is a Sunday, or the third had no reply.
+ * (ADR-0049): its next day is a Sunday, or the third had no reply.
  *
  * A new device gets a short walkthrough of the core loop on top of this
  * screen once; "How it works" in the header replays it (ADR-0032).
@@ -99,12 +102,13 @@ export default function TodayScreen({ navigation }) {
 
   const load = useCallback(async () => {
     loadEvents()
+    const order = startNudgeFetch()
     try {
       const data = await listCommitments()
       setCommitments(data)
       // Reconcile the OS notification schedule with whatever's actually
       // in the list now -- best-effort, never blocks the UI on failure.
-      syncCommitmentReminders(data)
+      syncCommitmentReminders(data, order)
       reconcileRingAlarms(data)
       syncFocusPlan()
     } catch (err) {
@@ -122,6 +126,10 @@ export default function TodayScreen({ navigation }) {
       load()
     }, [load]),
   )
+
+  // A Done / Drop / Start answered on a task nudge (ADR-0044), or the
+  // background refresh, changed the plan: show it.
+  useEffect(() => onTaskNudgesChanged(() => load()), [load])
 
   // "Move it" on the distraction nudge (ADR-0034): come back to Today and
   // open that block's edit sheet so the user can pick a new time.
@@ -167,12 +175,16 @@ export default function TodayScreen({ navigation }) {
     setCommitments((prev) =>
       prev.map((c) => (c.id === commitment.id ? { ...c, status: newStatus } : c)),
     )
-    // Finishing a day task or a repeating one moved it on (ADR-0047), so unticking puts it back.
+    // Finishing a day task or a repeating one moved it on (ADR-0049), so unticking puts it back.
     const changes = newStatus === 'open' && movesOnWhenDone(commitment) ? reopenChanges(commitment) : { status: newStatus }
     stopAsking(commitment.id)
     try {
       const updated = await updateCommitment(commitment.id, changes)
       if (updated?.follow_up_questions?.length) setAsking((prev) => [...prev, updated])
+      if (newStatus === 'done') stopTaskTimer(commitment.id, 'done')
+      else await reopenTask(commitment.id)
+      refreshTaskNudges()
+      syncFocusPlan()
     } catch (err) {
       Alert.alert("Couldn't update", err.message || 'Try again.')
       load()
@@ -201,6 +213,9 @@ export default function TodayScreen({ navigation }) {
     logDelete(commitment, now)
     try {
       await deleteCommitment(commitment.id)
+      stopTaskTimer(commitment.id, 'deleted')
+      refreshTaskNudges()
+      syncFocusPlan()
     } catch (err) {
       Alert.alert("Couldn't delete", err.message || 'Try again.')
       load()
@@ -293,6 +308,7 @@ export default function TodayScreen({ navigation }) {
         contentContainerStyle={styles.listContent}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={color.accent} />}
       >
+        <GuardStatusCard now={now} />
         <DailyNoteShortcut mode={noteMode} onPress={() => navigation.navigate('Reflect', { mode: noteMode })} />
         {focus && (
           <NowNextCard

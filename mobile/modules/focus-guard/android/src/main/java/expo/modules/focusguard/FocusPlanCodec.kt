@@ -7,7 +7,7 @@ import org.json.JSONObject
  * JSON <-> [FocusPlan], for the plan JS hands over (`setPlan`) and the copy
  * persisted for the accessibility service.
  *
- * The shape is the one focusGuard.js builds from GET /focus/today:
+ * The shape is the one focusGuard.js builds:
  * `{"blocks":[{"id","text","reminderPhrase","startMillis","endMillis"}],
  *   "packages":["com.instagram.android", ...]}`.
  * Malformed entries are skipped rather than failing the whole plan, and an
@@ -15,6 +15,8 @@ import org.json.JSONObject
  * flags nothing, which is the safe direction.
  */
 object FocusPlanCodec {
+
+    private val LOCAL_DAY = Regex("""\d{4}-\d{2}-\d{2}""")
 
     /** Parse a plan; never throws. */
     fun decode(json: String?): FocusPlan {
@@ -46,6 +48,25 @@ object FocusPlanCodec {
         val packages = JSONArray()
         plan.packages.sorted().forEach { packages.put(it) }
         return JSONObject().put("blocks", blocks).put("packages", packages).toString()
+    }
+
+    /** The running task timer's block (see FocusConstants.TIMER_BLOCK_PREFS), or null. */
+    fun decodeTimerBlock(json: String?): GuardedBlock? =
+        if (json.isNullOrBlank()) null else try {
+            decodeBlock(JSONObject(json))
+        } catch (e: Exception) {
+            null
+        }
+
+    /** Tasks closed on a notification (see FocusConstants.CLOSED_ON_KEY); unreadable entries are skipped. */
+    fun decodeClosedOn(json: String?): Map<String, String> {
+        if (json.isNullOrBlank()) return emptyMap()
+        return try {
+            val obj = JSONObject(json)
+            obj.keys().asSequence().associateWith { obj.optString(it) }.filterValues { LOCAL_DAY.matches(it) }
+        } catch (e: Exception) {
+            emptyMap()
+        }
     }
 
     private fun decodeBlocks(array: JSONArray?): List<GuardedBlock> {

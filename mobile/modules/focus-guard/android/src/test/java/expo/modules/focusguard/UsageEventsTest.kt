@@ -3,6 +3,7 @@ package expo.modules.focusguard
 import org.json.JSONArray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UsageEventsTest {
@@ -16,6 +17,15 @@ class UsageEventsTest {
         assertEquals("com.instagram.android", p.getString("package"))
         assertEquals("b1", p.getString("block_id"))
         assertEquals(true, p.getBoolean("nudged"))
+    }
+
+    @Test
+    fun aBlockedNudgeIsItsOwnEventNotAShownOne() {
+        val e = UsageEvents.nudgeBlocked("b1", "com.instagram.android", 1000)
+        assertEquals("nudge_blocked", e.getString("type"))
+        assertEquals("b1", e.getJSONObject("properties").getString("block_id"))
+        assertEquals("com.instagram.android", e.getJSONObject("properties").getString("package"))
+        assertTrue(UsageEvents.isGuardTest(UsageEvents.nudgeBlocked("guard-test-1", "com.x", 1)))
     }
 
     @Test
@@ -42,6 +52,16 @@ class UsageEventsTest {
         assertEquals("focus_guard", p.getString("module"))
         assertEquals("setPlan", p.getString("operation"))
         assertEquals(500, p.getString("message").length)
+    }
+
+    @Test
+    fun guardTestEntriesAreRecognised() {
+        val id = "guard-test-1000"
+        assertTrue(UsageEvents.isGuardTest(UsageEvents.distraction("com.x", id, true, 1)))
+        assertTrue(UsageEvents.isGuardTest(UsageEvents.nudgeShown(id, "com.x", true, 1)))
+        assertTrue(UsageEvents.isGuardTest(UsageEvents.nudgeResponse(id, "com.x", "went_back", 1, 2)))
+        assertFalse(UsageEvents.isGuardTest(UsageEvents.nudgeShown("b1", "com.x", true, 1)))
+        assertFalse(UsageEvents.isGuardTest(UsageEvents.nativeError("setPlan", IllegalStateException("x"), 1)))
     }
 
     @Test

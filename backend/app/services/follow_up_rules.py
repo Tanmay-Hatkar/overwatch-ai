@@ -1,5 +1,5 @@
 """
-follow_up_rules.py — Dates and questions for repeating day tasks (ADR-0047).
+follow_up_rules.py — Dates and questions for repeating day tasks (ADR-0049).
 
 Pure rules, no I/O, no clock and no LLM: the caller passes the user's today.
 

@@ -1,5 +1,5 @@
 """
-test_follow_ups.py — Follow-ups as day tasks (ADR-0047) in CommitmentService.
+test_follow_ups.py — Follow-ups as day tasks (ADR-0049) in CommitmentService.
 
 A fixed clock stands in for "now", so each test states the user's local day.
 Covers the dates (month and year ends, the user's timezone, a late finish),

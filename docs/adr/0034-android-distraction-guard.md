@@ -1,6 +1,6 @@
 # 0034: Android distraction guard — accessibility service, on-device rules, plan-aware nudge
 
-- **Status:** Accepted
+- **Status:** Accepted; the nudge's wording (decision 4) is superseded by ADR-0046
 - **Date:** 2026-11-30
 - **Deciders:** Tanmay Hatkar
 

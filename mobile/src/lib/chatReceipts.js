@@ -12,7 +12,7 @@
  * todos (which had none before, so clearing due_at puts them back), and for
  * a commitment chat marked done or dropped, reopening it at the time it had
  * (a recurring one marked done rolled forward, so its old time is put back
- * too, or for a day task its old day and count, ADR-0047). A chat delete is
+ * too, or for a day task its old day and count, ADR-0049). A chat delete is
  * permanent, so it has no Undo. An update to a todo can't be
  * reversed (the old values aren't returned), a new weekly goal may have
  * re-targeted an existing goal, and undoing a goal log removes the week's
@@ -24,6 +24,30 @@ import { kindMeta, kindNoun } from './kinds'
 import { dayStart, localDay, movesOnWhenDone, repeatLabel } from './dayTasks'
 
 /**
+ * One-tap "When?" / "How long?" for a task chat just added (ADR-0044), so
+ * every task has a when and, if the user wants, a length for its timer.
+ * Asked when it has no time, or its time has already passed (a date-only
+ * "today" is saved at 9 AM), and how long when no length is known.
+ * Recurring routines keep their own rhythm and aren't asked, nor is a day
+ * task (due_on, e.g. a follow-up, ADR-0049): it has its day and needs no time.
+ *
+ * Args:
+ *   commitment: the added commitment.
+ *   now: the current time.
+ *
+ * Returns:
+ *   { id, needsWhen, needsLength }, or null when there's nothing to ask.
+ */
+export function quickPlanFor(commitment, now = new Date()) {
+  if (!commitment?.id || commitment.status === 'done' || commitment.due_on) return null
+  if (commitment.recurrence && commitment.recurrence !== 'none') return null
+  const needsWhen = !commitment.due_at || new Date(commitment.due_at) <= now
+  const needsLength = !(commitment.duration_minutes > 0)
+  if (!needsWhen && !needsLength) return null
+  return { id: commitment.id, needsWhen, needsLength }
+}
+
+/**
  * The receipt for a chat result, or null when nothing changed.
  *
  * Args:
@@ -31,12 +55,13 @@ import { dayStart, localDay, movesOnWhenDone, repeatLabel } from './dayTasks'
  *   now: the current time, for "today" vs a weekday in the time line.
  *
  * Returns:
- *   { kind, icon, title, detail, undo, progress } or null, where `undo` is
+ *   { kind, icon, title, detail, undo, progress, quickPlan } or null, where `undo` is
  *   { id } of the todo to delete, { ids, unschedule } for a day plan (todos
  *   to delete, todos to clear the time of), { reopen } for closed todos
  *   ([{ id, due_at }], plus due_on, times_done and last_done_on for one that
  *   has a day or repeats, to set open again as it was), or null, and `progress` (for
- *   goals) is 0..1 with `done`/`target` for the ring.
+ *   goals) is 0..1 with `done`/`target` for the ring, and `quickPlan` (an
+ *   added todo) is quickPlanFor()'s ask, or null.
  */
 export function receiptFor(result, now = new Date()) {
   const { intent, commitment, goal, locked_in: lockedIn } = result ?? {}
@@ -49,6 +74,7 @@ export function receiptFor(result, now = new Date()) {
       title: `Added ${kindNoun(commitment.kind)}: ${commitment.text}`,
       detail: commitmentDetail(commitment, now),
       undo: commitment.id ? { id: commitment.id } : null,
+      quickPlan: quickPlanFor(commitment, now),
     }
   }
   if (intent === 'modify_commitment' && commitment) {
@@ -80,6 +106,18 @@ export function receiptFor(result, now = new Date()) {
     }
   }
   return null
+}
+
+const TASK_RECEIPT_KINDS = ['added', 'updated', 'closed', 'planned']
+
+/**
+ * Whether a receipt records a change to the user's tasks, not only a goal.
+ *
+ * Args: receipt — receiptFor's result, or null.
+ * Returns: true when a task was added, changed, closed or planned.
+ */
+export function changedTasks(receipt) {
+  return TASK_RECEIPT_KINDS.includes(receipt?.kind)
 }
 
 /**

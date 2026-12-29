@@ -1,5 +1,5 @@
 """
-test_chat_service_follow_ups.py — Follow-ups in chat (ADR-0047).
+test_chat_service_follow_ups.py — Follow-ups in chat (ADR-0049).
 
 The LLM is mocked at the chat_service import site, as in test_chat_service.py;
 the dates, the questions and the guards around the LLM's output are real.
@@ -132,7 +132,12 @@ def test_the_default_9am_is_not_a_time_the_user_gave(h: Harness) -> None:
 
 @pytest.mark.parametrize(
     ("message", "hour"),
-    [("follow up with Acme Friday at 9", 9), ("follow up with Acme Friday 3pm", 15)],
+    [
+        ("follow up with Acme Friday at 9", 9),
+        ("follow up with Acme Friday 9ish", 9),
+        ("follow up with Acme Friday at 0900", 9),
+        ("follow up with Acme Friday 3pm", 15),
+    ],
 )
 def test_a_time_the_user_gave_is_kept(h: Harness, message: str, hour: int) -> None:
     friday = h.today + timedelta(days=4)
@@ -265,7 +270,20 @@ def test_a_timed_one_can_be_made_an_hour_earlier(h: Harness) -> None:
         assert moved.due_at == ten.replace(hour=9)
 
 
-@pytest.mark.parametrize("when", ["in an hour", "in 60 minutes", "in about an hour"])
+@pytest.mark.parametrize(
+    "when",
+    [
+        "in an hour",
+        "in 60 minutes",
+        "in about an hour",
+        "in around an hour",
+        "in just an hour",
+        "in 1h",
+        "within an hour",
+        "in a couple hours",
+        "an hour before the call",
+    ],
+)
 def test_in_an_hour_is_a_time_the_user_gave(h: Harness, when: str) -> None:
     h.now = MONDAY.replace(hour=8)
     nine = MONDAY.replace(hour=9)
@@ -290,6 +308,46 @@ def test_in_an_hour_is_a_time_the_user_gave(h: Harness, when: str) -> None:
 def test_a_bare_later_or_a_length_is_not_a_time(h: Harness, message: str) -> None:
     friday = h.today + timedelta(days=4)
     c = h.add(message, due_at=f"{friday}T09:00:00").commitment
+    assert (c.due_on, c.due_at) == (friday, None)
+
+
+@pytest.mark.parametrize(
+    ("message", "llm"),
+    [
+        ("make that a follow-up for Friday", {"kind": "follow_up"}),
+        ("repeat that every 3 days starting Friday", {"repeat_every_days": 3}),
+    ],
+)
+def test_what_an_edit_makes_a_day_task_gets_no_default_time(
+    h: Harness, message: str, llm: dict
+) -> None:
+    friday = h.today + timedelta(days=4)
+    todo = h.service.create(UID, CommitmentCreate(text="Email Sam"), TZ)
+
+    def edit(said: str, hour: str) -> CommitmentResponse:
+        return h.say(
+            said,
+            intent="modify_commitment",
+            target_commitment_id=str(todo.id),
+            due_at=f"{friday}T{hour}:00:00",
+            **llm,
+        ).commitment
+
+    changed = edit(message, "09")
+    assert (changed.due_on, changed.due_at) == (friday, None)
+    timed = edit(f"{message} at 3pm", "15")
+    assert timed.due_at == datetime(friday.year, friday.month, friday.day, 15, tzinfo=TZ)
+
+
+def test_an_added_repeat_gets_no_default_time_either(h: Harness) -> None:
+    friday = h.today + timedelta(days=4)
+    c = h.add(
+        "water the plants every 3 days starting Friday",
+        text="Water the plants",
+        kind="todo",
+        repeat_every_days=3,
+        due_at=f"{friday}T09:00:00",
+    ).commitment
     assert (c.due_on, c.due_at) == (friday, None)
 
 

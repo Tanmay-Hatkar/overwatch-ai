@@ -422,7 +422,7 @@ cases:
       text_not_contains: ["hour"]
 
   # ---------------------------------------------------------------------
-  # follow_ups (day tasks, ADR-0047) -- a day, no time; the server counts
+  # follow_ups (day tasks, ADR-0049) -- a day, no time; the server counts
   # the days, the LLM only reads the interval
   # ---------------------------------------------------------------------
   - id: follow_up_every_n_days

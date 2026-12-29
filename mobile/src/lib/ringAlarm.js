@@ -16,10 +16,19 @@ import { Platform } from 'react-native'
 import * as SecureStore from 'expo-secure-store'
 import RingAlarm from '../../modules/ring-alarm'
 import { notifId, applyReminderAction } from './notifications'
+import { clockTime } from './today'
 import { track } from './usageLog'
 
 /** Minutes after due_at that Tier 2 rings, if the commitment is still open. */
 export const ESCALATE_AFTER_MINUTES = 10
+
+/**
+ * Kinds that still ring (ADR-0044): fixed-time things with other people,
+ * where missing it costs most. Every other task gets one quiet task nudge,
+ * and only the starred must-do escalates (its own ladder), so a todo never
+ * turns into an alarm.
+ */
+export const RING_KINDS = new Set(['meeting', 'event'])
 
 const SCHEDULED_IDS_KEY = 'ow.ring.scheduledIds'
 const ENABLED_KEY = 'ow.ring.enabled'
@@ -49,18 +58,20 @@ export async function setRingEscalationEnabled(enabled) {
   }
 }
 
-async function getScheduledIds() {
+/** Rings set so far: {ring id: epoch ms}, or null for the time when an older version only kept ids. */
+async function getScheduled() {
   try {
     const raw = await SecureStore.getItemAsync(SCHEDULED_IDS_KEY)
-    return raw ? JSON.parse(raw) : []
+    const saved = raw ? JSON.parse(raw) : {}
+    return Array.isArray(saved) ? Object.fromEntries(saved.map((id) => [id, null])) : saved
   } catch {
-    return []
+    return {}
   }
 }
 
-async function setScheduledIds(ids) {
+async function setScheduled(scheduled) {
   try {
-    await SecureStore.setItemAsync(SCHEDULED_IDS_KEY, JSON.stringify(ids))
+    await SecureStore.setItemAsync(SCHEDULED_IDS_KEY, JSON.stringify(scheduled))
   } catch {
     // ignore -- worst case we re-cancel a stale id next sync, which is harmless
   }
@@ -121,45 +132,66 @@ export async function openFullScreenIntentSettings() {
 }
 
 /**
+ * What the ring says: the task and its current time ("Still pending: Study
+ * (9:05 PM – 9:20 PM)"). Never the stored reminder_phrase, which was written
+ * for the time the task had then and may name another one (ADR-0045).
+ */
+function ringBody({ text, due_at: dueAt, duration_minutes: minutes }) {
+  const start = new Date(dueAt)
+  const range = [start, ...(minutes > 0 ? [new Date(start.getTime() + minutes * 60_000)] : [])]
+  return `Still pending: ${text} (${range.map(clockTime).join(' – ')})`
+}
+
+/**
  * Reconcile Tier-2 ring alarms with the current open commitments -- the
  * Tier-2 counterpart of syncCommitmentReminders(). Fires
  * ESCALATE_AFTER_MINUTES after each commitment's due_at (deliberately not
  * layered on top of reminder_lead_minutes -- the escalation is "still open
  * past the actual deadline," not "past the heads-up"). Skips commitments
- * with no due date -- there's no fixed instant to escalate against.
+ * with no due date -- there's no fixed instant to escalate against -- and
+ * kinds outside RING_KINDS.
  * AlarmManager has no "list what's pending" API reachable from here (unlike
  * expo-notifications' getAllScheduledNotificationsAsync, which Tier 1
- * uses), so previously scheduled ids are tracked in SecureStore and
- * anything not in the new set gets cancelled.
+ * uses), so previously scheduled ids and times are tracked in SecureStore
+ * and anything not in the new set gets cancelled.
  *
- * @param {Array<{id: string, status: string, due_at: string|null, text: string, reminder_phrase: string|null}>} commitments
+ * A ring time that has already passed is never scheduled: Android would ring
+ * at once, for something the app only just heard of. A ring that already
+ * went off at that time is left alone, so it isn't cut short.
+ *
+ * @param {Array<{id: string, status: string, due_at: string|null, text: string, duration_minutes?: number|null}>} commitments
+ * @param {number} [now] epoch ms
  */
-export async function reconcileRingAlarms(commitments) {
+export async function reconcileRingAlarms(commitments, now = Date.now()) {
   if (!isSupported()) return
   try {
     const enabled = await isRingEscalationEnabled()
-    const previous = await getScheduledIds()
+    const previous = await getScheduled()
 
-    const open = commitments.filter((c) => c.status === 'open' && c.due_at)
+    const open = commitments.filter((c) => c.status === 'open' && c.due_at && RING_KINDS.has(c.kind))
     const nextEntries = enabled
       ? open.map((c) => ({
           id: numericRingId(c.id),
           commitmentId: c.id,
           title: 'Hyperfocus',
-          body: c.reminder_phrase || `Still pending: ${c.text}`,
+          body: ringBody(c),
           atMillis: new Date(c.due_at).getTime() + ESCALATE_AFTER_MINUTES * 60_000,
         }))
       : []
-    const nextIds = nextEntries.map((e) => e.id)
+    const upcoming = nextEntries.filter((e) => e.atMillis > now)
+    const wentOff = nextEntries.filter(
+      (e) => e.atMillis <= now && [e.atMillis, null].includes(previous[e.id]),
+    )
+    const next = Object.fromEntries([...upcoming, ...wentOff].map((e) => [e.id, e.atMillis]))
 
-    const toCancel = previous.filter((id) => !nextIds.includes(id))
+    const toCancel = Object.keys(previous).filter((id) => !(id in next))
     for (const id of toCancel) {
-      await cancelRing(id)
+      await cancelRing(Number(id))
     }
-    for (const e of nextEntries) {
+    for (const e of upcoming) {
       await scheduleRing(e.id, e.commitmentId, e.title, e.body, e.atMillis)
     }
-    await setScheduledIds(nextIds)
+    await setScheduled(next)
   } catch {
     // best-effort -- never let ring scheduling break the app
   }

@@ -4,6 +4,7 @@ import { font, makeStyles, radius, spacing, type, useTheme, weight } from '../th
 import { formatDuration } from '../lib/duration'
 import { kindMeta } from '../lib/kinds'
 import { dayStart, localDay, repeatLabel } from '../lib/dayTasks'
+import { clockTime } from '../lib/today'
 
 /**
  * Single commitment row: checkbox, text, and a quiet meta line (time and
@@ -26,7 +27,8 @@ import { dayStart, localDay, repeatLabel } from '../lib/dayTasks'
  *
  * Every row shows its kind (todo, meeting, event, reminder, focus, routine —
  * ADR-0041) as a small muted icon and word with the other meta icons (in
- * the chip row on the timeline).
+ * the chip row on the timeline). The starred must-do (ADR-0044) adds an
+ * orange star.
  */
 export default function TodoItem({ commitment, onToggle, onPress, phase = null, timeChip = null }) {
   const styles = useStyles()
@@ -52,6 +54,9 @@ export default function TodoItem({ commitment, onToggle, onPress, phase = null, 
         <Ionicons name={kind.icon} size={13} color={iconColor} />
         <Text style={[styles.kindText, isNow && { color: iconColor }]}>{kind.label}</Text>
       </View>
+      {!!commitment.must_do && !isDone && (
+        <Ionicons name="star" size={14} color={color.accent} accessibilityLabel="Today's must-do" />
+      )}
       {isGuarded && (
         <Ionicons name="shield-checkmark-outline" size={14} color={iconColor} accessibilityLabel="Guarded block" />
       )}
@@ -128,13 +133,13 @@ function formatDueAt(dueAt, isDone) {
     due.getMonth() === now.getMonth() &&
     due.getDate() === now.getDate()
 
-  const time = due.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  const time = clockTime(due)
   if (earlier) return { label: sameDay ? `from earlier · ${time}` : `from ${shortDay(due)}`, earlier }
   if (sameDay) return { label: `today · ${time}`, earlier }
   return { label: `${shortDay(due)} · ${time}`, earlier }
 }
 
-/** A day task's label (ADR-0047): its day, or nothing on the day itself. */
+/** A day task's label (ADR-0049): its day, or nothing on the day itself. */
 function formatDueOn(dueOn, isDone) {
   const today = localDay(new Date())
   if (dueOn === today) return null

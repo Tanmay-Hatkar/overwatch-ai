@@ -8,7 +8,7 @@ Multiple schemas exist because the API exposes different shapes for
 different operations:
 
   CommitmentKind     - what sort of item it is: todo, meeting, event, ... (ADR-0041)
-  CommitmentBase     - shared fields (text, due_at, duration_minutes, focus, kind, ...)
+  CommitmentBase     - shared fields (text, due_at, duration_minutes, focus, kind, must_do, ...)
   CommitmentCreate   - what POST /commitments accepts
   CommitmentUpdate   - what PATCH /commitments/{id} accepts (all fields optional)
   CommitmentResponse - what the API returns (adds id, status, timestamps)
@@ -29,7 +29,7 @@ from pydantic import BaseModel, ConfigDict, Field
 # block the app can meaningfully guard.
 MAX_DURATION_MINUTES = 1440
 
-# "Every N days" (ADR-0047): 1 is daily, and past two months it isn't a rhythm.
+# "Every N days" (ADR-0049): 1 is daily, and past two months it isn't a rhythm.
 # Migration 020 has the same limits.
 MIN_REPEAT_DAYS = 2
 MAX_REPEAT_DAYS = 60
@@ -64,7 +64,7 @@ class CommitmentKind(str, Enum):
     REMINDER = "reminder"  # a nudge at a moment, no length
     FOCUS = "focus"  # a guarded deep-work block
     ROUTINE = "routine"  # a recurring personal habit: gym, nap, meals
-    FOLLOW_UP = "follow_up"  # chase a reply; a task for a day, no reminder (ADR-0047)
+    FOLLOW_UP = "follow_up"  # chase a reply; a task for a day, no reminder (ADR-0049)
 
 
 class CommitmentBase(BaseModel):
@@ -88,7 +88,7 @@ class CommitmentBase(BaseModel):
     due_on: date | None = Field(
         default=None,
         description=(
-            "The local day this belongs to when it has no clock time (ADR-0047). "
+            "The local day this belongs to when it has no clock time (ADR-0049). "
             "It shows on Today that day and nothing buzzes for it. Never set "
             "together with due_at, which wins."
         ),
@@ -149,6 +149,14 @@ class CommitmentBase(BaseModel):
             "length, else todo. Always set on a response."
         ),
     )
+    must_do: bool = Field(
+        default=False,
+        description=(
+            "The user's starred must-do (ADR-0044): the one task whose phone "
+            "nudges escalate until it's done. At most one open commitment per "
+            "user has it; starring one unstars the others."
+        ),
+    )
     group_name: str = Field(
         default="",
         max_length=100,
@@ -188,7 +196,7 @@ class CommitmentUpdate(BaseModel):
 
     text: str | None = Field(default=None, min_length=1, max_length=500)
     due_at: datetime | None = None
-    due_on: date | None = None  # moves it to that day, with no time (ADR-0047)
+    due_on: date | None = None  # moves it to that day, with no time (ADR-0049)
     repeat_every_days: int | None = Field(default=None, ge=MIN_REPEAT_DAYS, le=MAX_REPEAT_DAYS)
     times_done: int | None = Field(default=None, ge=0)  # put back by an Undo
     # Put back by an Undo too; an explicit null CLEARS it (it was never done before).
@@ -204,6 +212,7 @@ class CommitmentUpdate(BaseModel):
     duration_minutes: int | None = Field(default=None, ge=1, le=MAX_DURATION_MINUTES)
     focus: bool | None = None
     kind: CommitmentKind | None = None
+    must_do: bool | None = None
 
 
 class FollowUpAnswer(BaseModel):
@@ -217,7 +226,7 @@ class FollowUpAnswer(BaseModel):
 
 
 class FollowUpQuestion(BaseModel):
-    """Something odd about a follow-up, for the user to decide (ADR-0047)."""
+    """Something odd about a follow-up, for the user to decide (ADR-0049)."""
 
     kind: Literal["no_reply", "sunday"]
     text: str
@@ -237,13 +246,13 @@ class CommitmentResponse(CommitmentBase):
     times_done: int = 0
     last_done_on: date | None = Field(
         default=None,
-        description="The user's local day an every-N-days item was last finished (ADR-0047).",
+        description="The user's local day an every-N-days item was last finished (ADR-0049).",
     )
     follow_up_questions: list[FollowUpQuestion] = Field(
         default_factory=list,
         description=(
             "What to ask now, set only in the response to the request that "
-            "added or finished a follow-up, so each is asked once (ADR-0047)."
+            "added or finished a follow-up, so each is asked once (ADR-0049)."
         ),
     )
     created_at: datetime

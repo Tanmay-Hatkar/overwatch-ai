@@ -1,6 +1,6 @@
 /**
  * kinds.js — what sort of item a commitment is (ADR-0041): todo, meeting,
- * event, reminder, focus, routine or follow-up (ADR-0047). The server sets a kind on every
+ * event, reminder, focus, routine or follow-up (ADR-0049). The server sets a kind on every
  * commitment (chat and the planner pick one from what the user said); the
  * app shows it as a small icon and label and lets the edit sheet change it.
  *

@@ -33,7 +33,7 @@ through GoalService. When the action can't be applied (no goal service,
 unknown id), the reply is replaced with an honest one rather than letting
 the LLM's "Logged" stand for something that didn't happen.
 
-Follow-ups (ADR-0047) are day tasks: _draft_to_create gives them a day and
+Follow-ups (ADR-0049) are day tasks: _draft_to_create gives them a day and
 no time unless the user said one. When one is added or finished, the reply
 names its next day, and any question (the next lands on a Sunday, the third
 had no reply) ends the reply and goes back in `follow_ups`. Those questions
@@ -815,7 +815,7 @@ class ChatService:
         """
         Validate one LLM draft into a CommitmentCreate, or None if unusable.
 
-        A follow-up keeps a time only if the user gave one (ADR-0047), so the
+        A follow-up, or anything every N days, keeps a time only if the user gave one (ADR-0049), so the
         9am the LLM fills in for a bare date becomes just the day.
 
         Args:
@@ -833,8 +833,10 @@ class ChatService:
         today = self._clock().astimezone(user_tz).date()
         due_on = parse_due_on(draft.due_on, today)
         due_at = self._parse_due_at(draft.due_at, user_tz)
+        repeat_days = parse_repeat_days(draft.repeat_every_days)
         if is_follow_up(text, kind):
             kind = CommitmentKind.FOLLOW_UP
+        if kind is CommitmentKind.FOLLOW_UP or repeat_days is not None:
             unasked_day = self._unasked_day(draft.due_at, message, user_tz)
             if unasked_day is not None:
                 due_on, due_at = due_on or unasked_day, None
@@ -845,7 +847,7 @@ class ChatService:
             due_at=due_at,
             due_on=due_on,
             recurrence=self._parse_recurrence(draft.recurrence),
-            repeat_every_days=parse_repeat_days(draft.repeat_every_days),
+            repeat_every_days=repeat_days,
             reminder_lead_minutes=lead,
             reminder_phrase=(draft.reminder_phrase or "").strip() or None,
             duration_minutes=parse_duration_minutes(draft.duration_minutes, due_at),
@@ -913,7 +915,8 @@ class ChatService:
         The new time or day a modify_commitment asks for.
 
         Naming only a day moves the item to that day: one with a time keeps
-        its local clock time, and a day task stays without one (ADR-0047).
+        its local clock time, and a day task, or what this edit makes one,
+        has none (ADR-0049).
 
         Args:
             result: The parsed LLM result.
@@ -929,6 +932,8 @@ class ChatService:
             existing.due_on is not None
             or existing.kind is CommitmentKind.FOLLOW_UP
             or existing.repeat_every_days is not None
+            or parse_kind(result.kind) is CommitmentKind.FOLLOW_UP
+            or parse_repeat_days(result.repeat_every_days) is not None
         ):
             day = self._unasked_day(result.due_at, message, user_tz, current=existing.due_at)
         if day is None:
@@ -1151,7 +1156,7 @@ class ChatService:
         return updated is not None, updated
 
     # ------------------------------------------------------------------
-    # Follow-ups (ADR-0047)
+    # Follow-ups (ADR-0049)
     # ------------------------------------------------------------------
 
     @staticmethod

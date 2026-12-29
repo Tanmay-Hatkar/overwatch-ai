@@ -322,7 +322,7 @@ class DayPlanService:
         """
         Open one-off commitments with no time yet: the ones a plan may schedule.
 
-        A day task (a follow-up, ADR-0047) is left out: giving it a time would
+        A day task (a follow-up, ADR-0049) is left out: giving it a time would
         turn on a reminder the user didn't ask for.
         """
         return [

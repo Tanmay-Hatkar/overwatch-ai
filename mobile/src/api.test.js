@@ -155,19 +155,21 @@ describe('api.js — briefings & reflections', () => {
   })
 })
 
-// Which local day a day task lands on depends on it (ADR-0047).
+// Which local day a day task lands on depends on it (ADR-0049).
 const TZ = `?timezone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`
 
 describe('api.js — commitments (timed blocks, ADR-0027)', () => {
   beforeEach(() => jest.clearAllMocks())
 
-  it('createCommitment sends duration_minutes and focus', async () => {
+  it('createCommitment sends duration_minutes, focus, the kind picked and the must-do star', async () => {
     mockFetchOnce({ id: 'c1' }, { status: 201 })
     await createCommitment({
       text: 'Interview prep',
       due_at: '2026-05-12T18:30:00.000Z',
       duration_minutes: 90,
       focus: true,
+      kind: 'focus',
+      must_do: true,
     })
     const [url, options] = global.fetch.mock.calls[0]
     expect(url).toBe(`https://api.test/commitments${TZ}`)
@@ -177,6 +179,8 @@ describe('api.js — commitments (timed blocks, ADR-0027)', () => {
       due_at: '2026-05-12T18:30:00.000Z',
       duration_minutes: 90,
       focus: true,
+      kind: 'focus',
+      must_do: true,
     })
   })
 
@@ -186,6 +190,8 @@ describe('api.js — commitments (timed blocks, ADR-0027)', () => {
     const body = JSON.parse(global.fetch.mock.calls[0][1].body)
     expect(body.duration_minutes).toBeNull()
     expect(body.focus).toBe(false)
+    expect(body.kind).toBeNull() // the server infers it
+    expect(body.must_do).toBe(false)
   })
 
   it('updateCommitment PATCHes an explicit null duration so the server clears it', async () => {

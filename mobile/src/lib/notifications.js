@@ -16,6 +16,8 @@
 import { Platform } from 'react-native'
 import * as Notifications from 'expo-notifications'
 import { updateCommitment } from '../api'
+import { isTaskNudgesSupported, refreshTaskNudges, stopTaskTimer, syncTaskNudges } from './taskNudges'
+import { syncFocusPlan } from './focusGuard'
 import { track, trackNativeError, trackOnce, trackPermission } from './usageLog'
 
 const CHANNEL_ID = 'reminders'
@@ -136,7 +138,8 @@ export function staleCheckFireAt(c) {
 
 /**
  * Shared Snooze/Done handler. SNOOZE reschedules the same reminder
- * ~10 min later; DONE marks the commitment done via the API (best-effort).
+ * ~10 min later; DONE marks the commitment done via the API (best-effort)
+ * and then updates the distraction guard's plan (ADR-0046).
  *
  * Exported so ringAlarm.js's Tier-2 Snooze/Done taps can share this same
  * handler rather than duplicating the SNOOZE-reschedule / DONE-API-call
@@ -169,6 +172,9 @@ export async function applyReminderAction(actionId, extra) {
   } else if (actionId === 'DONE' && extra.commitmentId) {
     try {
       await updateCommitment(extra.commitmentId, { status: 'done' })
+      await stopTaskTimer(extra.commitmentId, 'done')
+      syncFocusPlan()
+      await refreshTaskNudges()
     } catch {
       // ignore -- the user can mark it done in-app later
     }
@@ -209,16 +215,24 @@ export async function initNotificationActions() {
  * commitment with a due time (fires at due_at - reminder_lead_minutes),
  * plus one stale-check notification per OPEN commitment the server hasn't
  * already asked about (stale_check_sent_at is null). A day task (due_on, e.g.
- * a follow-up, ADR-0047) gets neither. Call whenever the
+ * a follow-up, ADR-0049) gets neither. Call whenever the
  * commitments list loads or changes so the OS schedule always matches
  * reality.
  *
  * Uses reminder_phrase (ADR-0021) as the reminder body when present,
  * falling back to a templated string for commitments created before that
  * field existed.
+ *
+ * On Android the native task nudges (ADR-0044, lib/taskNudges.js) do this
+ * job instead: see syncNativeTaskNudges. `order` is startNudgeFetch()
+ * from just before the commitments were fetched.
  */
-export async function syncCommitmentReminders(commitments) {
+export async function syncCommitmentReminders(commitments, order) {
   if (!isSupported()) return
+  if (isTaskNudgesSupported()) {
+    await syncNativeTaskNudges(commitments, order)
+    return
+  }
   try {
     await Notifications.cancelAllScheduledNotificationsAsync()
 
@@ -267,6 +281,21 @@ export async function syncCommitmentReminders(commitments) {
     // best-effort -- never let reminder scheduling break the app
     trackNativeError('notifications', 'scheduleReminders', err)
   }
+}
+
+/**
+ * Android: task nudges (ADR-0044) replace these reminders and stale checks.
+ * They're native, so they fire, re-plan and take Start / Done / Later
+ * answers with the app closed, and they cover tasks with no time. Anything
+ * this module scheduled before is cancelled so nothing arrives twice.
+ */
+async function syncNativeTaskNudges(commitments, order) {
+  try {
+    await Notifications.cancelAllScheduledNotificationsAsync()
+  } catch (err) {
+    trackNativeError('notifications', 'cancelScheduled', err)
+  }
+  await syncTaskNudges(commitments, order)
 }
 
 // ---------------------------------------------------------------------------

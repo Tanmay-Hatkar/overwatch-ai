@@ -1,5 +1,5 @@
 """
-test_follow_up_routes.py — Follow-ups over HTTP (ADR-0047): the day comes
+test_follow_up_routes.py — Follow-ups over HTTP (ADR-0049): the day comes
 from ?timezone=, finishing rolls the same row, and bad values are refused.
 """
 

@@ -12,6 +12,9 @@ answer comes out every time for the same inputs:
 The server uses (1) to build GET /focus/today. (2) is the reference
 evaluator: clients port the same rule to the device, and the table-driven
 tests here pin its behaviour.
+
+The app also ports (1), for the days after today, in
+mobile/src/lib/guardDays.js (ADR-0046): keep the two in step.
 """
 
 from collections.abc import Iterable
@@ -52,7 +55,7 @@ def _occurrence_days(commitment: CommitmentResponse, day: date, tz: ZoneInfo) ->
     A recurring block repeats from its due date on (daily, or on the same
     weekday). It keeps repeating while it stays open, because recurring
     items only roll forward when completed (ADR-0015). Every N days counts
-    from when it was done (ADR-0047), so only its set date is known.
+    from when it was done (ADR-0049), so only its set date is known.
     """
     assert commitment.due_at is not None
     first = _aware(commitment.due_at).astimezone(tz).date()

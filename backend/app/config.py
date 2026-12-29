@@ -240,7 +240,7 @@ class Settings(BaseSettings):
     )
 
     # =========================================================================
-    # Follow-ups (ADR-0047)
+    # Follow-ups (ADR-0049)
     # =========================================================================
     follow_up_ask_after: int = Field(
         default=3, description="Finished follow-ups with no reply before asking whether to go on"

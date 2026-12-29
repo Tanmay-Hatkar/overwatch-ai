@@ -171,7 +171,7 @@ describe('syncCommitmentReminders', () => {
     expect(call[0].content.body).toBe('Still the plan — "Call mom"? Or has today changed?')
   })
 
-  it('never notifies for a day task, before, on or after its day (ADR-0047)', async () => {
+  it('never notifies for a day task, before, on or after its day (ADR-0049)', async () => {
     const days = ['2020-01-01', localDay(new Date()), '2099-01-01']
     await syncCommitmentReminders(
       days.map((due_on, i) => commitment({ id: `f${i}`, kind: 'follow_up', due_at: null, due_on, stale_check_sent_at: null })),

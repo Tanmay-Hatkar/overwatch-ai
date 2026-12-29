@@ -55,7 +55,7 @@ def commitment_day(due_at: datetime | None, due_on: date | None, user_tz: ZoneIn
 
     Args:
         due_at: Its time, if it has one.
-        due_on: Its day, if it is a day task with no time (ADR-0047).
+        due_on: Its day, if it is a day task with no time (ADR-0049).
         user_tz: The user's timezone.
 
     Returns:

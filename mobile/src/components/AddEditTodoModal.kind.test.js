@@ -4,6 +4,7 @@
 import { describe, it, expect, jest } from '@jest/globals'
 import { fireEvent, render } from '@testing-library/react-native'
 import { localDay } from '../lib/dayTasks'
+import { SLOT_HOURS } from '../lib/when'
 import AddEditTodoModal from './AddEditTodoModal'
 
 const MEETING = {
@@ -54,7 +55,7 @@ describe('AddEditTodoModal (kind)', () => {
     expect(screen.getByLabelText('Guard this block').props.value).toBe(false)
   })
 
-  it('keeps a follow-up on its day with no time, and moves it by day (ADR-0047)', async () => {
+  it('keeps a follow-up on its day with no time, and moves it by day (ADR-0049)', async () => {
     const onSave = jest.fn()
     const followUp = { id: 'f1', text: 'Follow up with Acme', kind: 'follow_up', due_at: null, due_on: '2027-01-01' }
     const screen = await renderModal({ initial: followUp, onSave })
@@ -71,7 +72,7 @@ describe('AddEditTodoModal (kind)', () => {
     tomorrow.setDate(tomorrow.getDate() + 1)
     expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ due_at: null, due_on: localDay(tomorrow) }))
 
-    await fireEvent.press(screen.getByText('In 1 hr'))
+    await fireEvent.press(screen.getByText('Evening'))
     await fireEvent.press(screen.getByText('Save'))
     const timed = onSave.mock.calls.at(-1)[0]
     expect(timed.due_at).toEqual(expect.any(String))
@@ -90,5 +91,35 @@ describe('AddEditTodoModal (kind)', () => {
     const tomorrow = new Date()
     tomorrow.setDate(tomorrow.getDate() + 1)
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ due_at: null, due_on: localDay(tomorrow) }))
+  })
+
+  it('gives a new follow-up no time unless one is picked, and offers no must-do for it (ADR-0049)', async () => {
+    const onSave = jest.fn()
+    const screen = await renderModal({ initial: null, onSave })
+    await fireEvent.changeText(screen.getByPlaceholderText('What do you need to do?'), 'Follow up with Acme')
+    expect(screen.getByTestId('must-do-card')).toBeTruthy()
+
+    // The sheet opens on the next free slot, which nobody asked for.
+    await fireEvent.press(screen.getByLabelText('Kind: Follow-up'))
+    expect(screen.queryByTestId('must-do-card')).toBeNull()
+    await fireEvent.press(screen.getByText('Save'))
+    expect(onSave).toHaveBeenLastCalledWith(
+      expect.objectContaining({ due_at: null, due_on: expect.stringMatching(/^\d{4}-\d\d-\d\d$/), must_do: false }),
+    )
+
+    // A picked time stays, also when the kind is tapped again.
+    await fireEvent.press(screen.getByText('Evening'))
+    await fireEvent.press(screen.getByLabelText('Kind: Follow-up'))
+    await fireEvent.press(screen.getByText('Save'))
+    expect(new Date(onSave.mock.calls.at(-1)[0].due_at).getHours()).toBe(SLOT_HOURS.evening)
+  })
+
+  it('opening "Pick time" and backing out gives a follow-up no time (ADR-0049)', async () => {
+    const onSave = jest.fn()
+    const initial = { id: 'f1', text: 'Follow up with Acme', kind: 'follow_up', due_at: null, due_on: '2027-01-01' }
+    const screen = await renderModal({ initial, onSave })
+    await fireEvent.press(screen.getByText('Pick time'))
+    await fireEvent.press(screen.getByText('Save'))
+    expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ due_at: null, due_on: '2027-01-01' }))
   })
 })

@@ -39,8 +39,14 @@ pointed at the production backend) and publishes it here:
 3. Open Hyperfocus and sign in with Google (it opens the browser and comes back).
 4. Grant what the app asks for: **notifications** and **alarms & reminders**,
    then turn on the **Hyperfocus distraction guard** accessibility service.
-   If Android greys it out as a *restricted setting*, open
+   If Android blocks it as a *restricted setting*, tap the locked guard once, then open
    **Settings → Apps → Hyperfocus → ⋮ → Allow restricted settings** and try again.
+5. The guard card on the **Today** screen shows what the distraction popup still
+   needs. Once it says **Guard ready**, tap **Test the guard**, then
+   open an app from your list to see the popup.
+6. Optional: star one task a day as **Today's must-do** to get louder nudges
+   for it. If Settings shows *Let the last call fill the screen*, tap
+   **Allow** so its late-day last call can take over the screen (Android 14+).
 
 Later builds install over the old one from the same link, no uninstall
 needed. The build is arm64 only and signed with a release key held in the

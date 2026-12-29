@@ -1,5 +1,5 @@
 /**
- * FollowUpQuestion.test.js — two questions about one follow-up (ADR-0047):
+ * FollowUpQuestion.test.js — two questions about one follow-up (ADR-0049):
  * a failed save keeps asking, and letting it go drops the Sunday question.
  */
 import { describe, it, expect, jest } from '@jest/globals'

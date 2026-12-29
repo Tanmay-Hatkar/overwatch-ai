@@ -85,7 +85,7 @@ class CommitmentService:
         one is inferred.
 
         A follow-up, or anything repeating every N days, that was given no
-        time is a day task (ADR-0047): it gets a day, and no reminder.
+        time is a day task (ADR-0049): it gets a day, and no reminder.
 
         Args:
             user_id: The owner.
@@ -104,20 +104,24 @@ class CommitmentService:
         due_on = payload.due_on if payload.due_at is None else None
         if payload.due_at is None and due_on is None and self._is_day_task(kind, every):
             due_on = first_day(kind, interval_days(recurrence, every), self._today(tz))
-        created = self._repo.create(
-            user_id=user_id,
-            text=payload.text,
-            due_at=payload.due_at,
-            due_on=due_on,
-            recurrence=recurrence.value,
-            repeat_every_days=every,
-            reminder_lead_minutes=0 if due_on else payload.reminder_lead_minutes,
-            reminder_phrase=None if due_on else payload.reminder_phrase,
-            group_name=payload.group_name,
-            duration_minutes=duration,
-            focus=focus,
-            kind=kind.value,
-        )
+        with self._repo.atomic():
+            if payload.must_do:
+                self._repo.clear_must_do(user_id)
+            created = self._repo.create(
+                user_id=user_id,
+                text=payload.text,
+                due_at=payload.due_at,
+                due_on=due_on,
+                recurrence=recurrence.value,
+                repeat_every_days=every,
+                reminder_lead_minutes=0 if due_on else payload.reminder_lead_minutes,
+                reminder_phrase=None if due_on else payload.reminder_phrase,
+                group_name=payload.group_name,
+                duration_minutes=duration,
+                focus=focus,
+                kind=kind.value,
+                must_do=payload.must_do,
+            )
         return self._with_questions(created, tz)
 
     @staticmethod
@@ -184,6 +188,31 @@ class CommitmentService:
             if existing is not None and existing.recurrence != Recurrence.NONE:
                 return self._roll_forward(user_id, existing, tz)
 
+        # One must-do at a time (ADR-0044): starring this one unstars the rest,
+        # in the same transaction, and only once it is known to exist.
+        if payload.must_do and self._repo.get(user_id, commitment_id) is None:
+            return None
+        with self._repo.atomic():
+            return self._apply_update(user_id, commitment_id, payload, tz)
+
+    def _apply_update(
+        self, user_id: UUID, commitment_id: UUID, payload: CommitmentUpdate, tz: ZoneInfo
+    ) -> CommitmentResponse | None:
+        """
+        Write a non-completing partial update (see update()).
+
+        Args:
+            user_id: The owner.
+            commitment_id: The commitment to change.
+            payload: The PATCH body.
+            tz: The user's timezone.
+
+        Returns:
+            The updated commitment, or None if it doesn't exist.
+        """
+        if payload.must_do:
+            self._repo.clear_must_do(user_id, except_id=commitment_id)
+        before = self._repo.get(user_id, commitment_id)
         clears_due = self._clears_field(payload, "due_at") and payload.due_on is None
         if payload.due_at is None and payload.due_on is not None:
             payload = self._as_day_task(payload)
@@ -214,6 +243,7 @@ class CommitmentService:
             duration_minutes=payload.duration_minutes,
             focus=False if clears_due else payload.focus,
             kind=payload.kind.value if payload.kind is not None else None,
+            must_do=payload.must_do,
         )
         if updated is not None and clears_due:
             updated = self._repo.set_due_at(user_id, commitment_id, None)
@@ -221,6 +251,13 @@ class CommitmentService:
             updated = self._repo.set_duration_minutes(user_id, commitment_id, None)
         if updated is not None and self._clears_field(payload, "last_done_on"):
             updated = self._repo.clear_last_done_on(user_id, commitment_id)
+        if (
+            before is not None
+            and updated is not None
+            and payload.reminder_phrase is None
+            and self._outdates_phrase(before, updated)
+        ):
+            updated = self._repo.clear_reminder_phrase(user_id, commitment_id)
         return updated
 
     def _roll_forward(
@@ -274,7 +311,7 @@ class CommitmentService:
     ) -> CommitmentUpdate:
         """
         The update, with a day added when a follow-up or every-N-days item
-        would otherwise have neither a time nor a day (ADR-0047): the day its
+        would otherwise have neither a time nor a day (ADR-0049): the day its
         cleared time was on, else the day a new one would start.
         """
         existing = self._repo.get(user_id, commitment_id)
@@ -291,6 +328,31 @@ class CommitmentService:
         else:
             day = first_day(kind, every, self._today(tz))
         return self._as_day_task(payload.model_copy(update={"due_on": day}))
+
+    @staticmethod
+    def _outdates_phrase(before: CommitmentResponse, after: CommitmentResponse) -> bool:
+        """
+        Whether an update moved the commitment away from its phrase's time.
+
+        The phrase is a sentence written for the time the commitment had then
+        ("You said you'd study at 9:15"), so it must not outlive that time. A
+        recurring commitment moved by whole periods (undoing a roll-forward)
+        keeps its time of day and weekday, and so its phrase.
+
+        Args:
+            before: The commitment as it was.
+            after: The commitment as updated.
+
+        Returns:
+            True when the phrase was written for a time that no longer holds.
+        """
+        if before.due_at is None or after.due_at is None:
+            return before.due_at != after.due_at
+        moved_by = after.due_at - before.due_at
+        if before.recurrence == Recurrence.NONE:
+            return moved_by != timedelta(0)
+        period = timedelta(days=7 if before.recurrence == Recurrence.WEEKLY else 1)
+        return moved_by % period != timedelta(0)
 
     def _with_kind_fields(
         self, user_id: UUID, commitment_id: UUID, payload: CommitmentUpdate

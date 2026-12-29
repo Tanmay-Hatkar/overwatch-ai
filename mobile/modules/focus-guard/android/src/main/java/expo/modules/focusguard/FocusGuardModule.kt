@@ -20,9 +20,10 @@ private class MissingContextException :
  * (ADR-0034).
  *
  * JS -> native: hand over the cached plan (setPlan / clearPlan), switch the
- * guard on after in-app consent (setEnabled), check and open the system
- * Accessibility settings, list launchable apps for the picker, drain
- * answered nudges, and switch and drain the usage-log queue (ADR-0036).
+ * guard on after in-app consent (setEnabled), read the service's real state
+ * (getServiceStatus), open the system Accessibility settings, the App info
+ * page or a Xiaomi settings page, list launchable apps for the picker,
+ * drain answered nudges, and switch and drain the usage-log queue (ADR-0036).
  * Native -> JS: the "nudgeAnswered" event (no payload) tells a live bridge
  * to drain the queue; the queue is the single source of answers, so an
  * answer is never delivered twice.
@@ -76,16 +77,43 @@ class FocusGuardModule : Module() {
             FocusGuardStore.setEnabled(context, enabled)
         }
 
-        /** Whether the user has turned the service on in Android's Accessibility settings. */
-        AsyncFunction("isServiceEnabled") {
-            val context = appContext.reactContext ?: return@AsyncFunction false
-            isAccessibilityServiceOn(context)
+        OnActivityEntersForeground {
+            appContext.reactContext?.let { FocusGuardService.onAppOpened(it) }
+        }
+
+        /**
+         * The guard's real state (ADR-0047): "enabled" is the switch in
+         * Android's Accessibility settings, "running" is whether Android is
+         * running the service now, and "popupBlockedAt" is when the phone last
+         * kept a popup from appearing (epoch ms, 0 when the latest appeared).
+         */
+        AsyncFunction("getServiceStatus") {
+            val context = appContext.reactContext
+            mapOf(
+                "enabled" to (context != null && isAccessibilityServiceOn(context)),
+                "running" to FocusGuardService.isRunning,
+                "popupBlockedAt" to (context?.let { FocusGuardStore.popupBlockedAt(it) } ?: 0L).toDouble(),
+            )
         }
 
         AsyncFunction("openAccessibilitySettings") {
             val context = appContext.reactContext ?: throw MissingContextException()
-            val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            // Without CLEAR_TASK, Android brings back a Settings task left on the App info page.
+            val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             context.startActivity(intent)
+        }
+
+        /** App info page: sideloaded builds unlock the accessibility toggle via its menu. */
+        AsyncFunction("openAppSettings") {
+            val context = appContext.reactContext ?: throw MissingContextException()
+            context.startActivity(PhoneSettings.appInfo(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+
+        /** Open a Xiaomi settings page by name (see [PhoneSettings.open]); false when the phone has none. */
+        AsyncFunction("openPhoneSettings") { page: String ->
+            val context = appContext.reactContext ?: throw MissingContextException()
+            PhoneSettings.open(context, page)
         }
 
         /** Launchable apps (package + label) for the distracting-apps picker, Hyperfocus excluded. */

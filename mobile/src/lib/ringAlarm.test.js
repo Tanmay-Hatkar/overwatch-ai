@@ -30,6 +30,8 @@ jest.mock('../../modules/ring-alarm', () => ({
   },
 }))
 
+jest.mock('./phoneClock', () => ({ is24HourClock: jest.fn(() => null) }))
+
 jest.mock('./notifications', () => ({
   notifId: jest.fn((id) => `reminder:${id}`),
   applyReminderAction: jest.fn(() => Promise.resolve()),
@@ -46,6 +48,7 @@ import {
   cancelRing,
   initRingActionListener,
 } from './ringAlarm'
+import { clockTime } from './today'
 
 function commitment(overrides = {}) {
   return {
@@ -54,6 +57,7 @@ function commitment(overrides = {}) {
     status: 'open',
     due_at: null,
     reminder_phrase: null,
+    kind: 'meeting',
     ...overrides,
   }
 }
@@ -78,6 +82,15 @@ describe('isRingEscalationEnabled', () => {
 })
 
 describe('reconcileRingAlarms', () => {
+  const NOW = Date.parse('2026-05-13T16:00:00Z')
+  const RING_ID = 3118 // the id native code gets for commitment 'c1' ('c' * 31 + '1')
+
+  /** What an earlier sync saved about the rings it set. */
+  const alreadySet = (saved) =>
+    SecureStore.getItemAsync.mockImplementation((key) =>
+      Promise.resolve(key === 'ow.ring.scheduledIds' ? JSON.stringify(saved) : null),
+    )
+
   beforeEach(() => {
     jest.clearAllMocks()
     SecureStore.getItemAsync.mockResolvedValue(null)
@@ -85,37 +98,52 @@ describe('reconcileRingAlarms', () => {
 
   it('schedules a ring ESCALATE_AFTER_MINUTES after due_at for an open commitment', async () => {
     const dueAt = new Date('2026-05-13T17:00:00Z')
-    await reconcileRingAlarms([commitment({ due_at: dueAt.toISOString() })])
+    await reconcileRingAlarms([commitment({ due_at: dueAt.toISOString() })], NOW)
 
     expect(RingAlarm.ring).toHaveBeenCalledTimes(1)
     const [, commitmentId, title, body, atMillis] = RingAlarm.ring.mock.calls[0]
     expect(commitmentId).toBe('c1')
     expect(title).toBe('Hyperfocus')
-    expect(body).toBe('Still pending: Call mom')
+    expect(body).toBe(`Still pending: Call mom (${clockTime(dueAt)})`)
     expect(atMillis).toBe(dueAt.getTime() + ESCALATE_AFTER_MINUTES * 60_000)
   })
 
-  it('uses reminder_phrase as the body when present', async () => {
+  it("states a moved task's real time range, not the one its saved phrase names", async () => {
     await reconcileRingAlarms([
-      commitment({ due_at: new Date().toISOString(), reminder_phrase: "You said you'd call mom" }),
-    ])
+      commitment({
+        due_at: new Date(2026, 11, 23, 21, 5).toISOString(),
+        duration_minutes: 15,
+        reminder_phrase: 'You said you would study till 9:15',
+      }),
+    ], NOW)
     const [, , , body] = RingAlarm.ring.mock.calls[0]
-    expect(body).toBe("You said you'd call mom")
+    const range = `${clockTime(new Date(2026, 11, 23, 21, 5))} – ${clockTime(new Date(2026, 11, 23, 21, 20))}`
+    expect(body).toBe(`Still pending: Call mom (${range})`)
   })
 
   it('skips commitments with no due date', async () => {
-    await reconcileRingAlarms([commitment({ due_at: null })])
+    await reconcileRingAlarms([commitment({ due_at: null })], NOW)
     expect(RingAlarm.ring).not.toHaveBeenCalled()
   })
 
+  it('rings only for meetings and events, not todos (ADR-0044)', async () => {
+    const dueAt = new Date('2026-05-13T17:00:00Z').toISOString()
+    await reconcileRingAlarms([
+      commitment({ id: 'todo', kind: 'todo', due_at: dueAt }),
+      commitment({ id: 'focus', kind: 'focus', due_at: dueAt }),
+      commitment({ id: 'event', kind: 'event', due_at: dueAt }),
+    ], NOW)
+    expect(RingAlarm.ring.mock.calls.map((call) => call[1])).toEqual(['event'])
+  })
+
   it('skips done commitments', async () => {
-    await reconcileRingAlarms([commitment({ due_at: new Date().toISOString(), status: 'done' })])
+    await reconcileRingAlarms([commitment({ due_at: new Date(NOW).toISOString(), status: 'done' })], NOW)
     expect(RingAlarm.ring).not.toHaveBeenCalled()
   })
 
   it('schedules nothing when escalation is disabled', async () => {
     SecureStore.getItemAsync.mockResolvedValue('false')
-    await reconcileRingAlarms([commitment({ due_at: new Date().toISOString() })])
+    await reconcileRingAlarms([commitment({ due_at: new Date(NOW).toISOString() })], NOW)
     expect(RingAlarm.ring).not.toHaveBeenCalled()
   })
 
@@ -123,8 +151,39 @@ describe('reconcileRingAlarms', () => {
     SecureStore.getItemAsync.mockImplementation((key) =>
       Promise.resolve(key === 'ow.ring.scheduledIds' ? '[999]' : null),
     )
-    await reconcileRingAlarms([])
+    await reconcileRingAlarms([], NOW)
     expect(RingAlarm.cancelRing).toHaveBeenCalledWith(999)
+  })
+
+  it('stays silent for a meeting whose ring time had passed before the app heard of it', async () => {
+    const dueAt = new Date(NOW - 30 * 60_000).toISOString()
+    await reconcileRingAlarms([commitment({ due_at: dueAt })], NOW)
+    expect(RingAlarm.ring).not.toHaveBeenCalled()
+  })
+
+  it('still rings for a meeting already started but not yet at its ring time', async () => {
+    const dueAt = NOW - 9 * 60_000
+    await reconcileRingAlarms([commitment({ due_at: new Date(dueAt).toISOString() })], NOW)
+    expect(RingAlarm.ring.mock.calls.map((call) => call[4])).toEqual([dueAt + ESCALATE_AFTER_MINUTES * 60_000])
+  })
+
+  it.each([
+    ['this version', { [RING_ID]: NOW - 60_000 }],
+    ['an older version', [RING_ID]],
+  ])('neither repeats nor cuts short a ring that went off (set by %s)', async (_, saved) => {
+    alreadySet(saved)
+    const dueAt = new Date(NOW - 11 * 60_000).toISOString()
+    await reconcileRingAlarms([commitment({ due_at: dueAt })], NOW)
+    expect(RingAlarm.ring).not.toHaveBeenCalled()
+    expect(RingAlarm.cancelRing).not.toHaveBeenCalled()
+  })
+
+  it('cancels the pending ring of a meeting moved to a time already gone', async () => {
+    alreadySet({ [RING_ID]: NOW + 60 * 60_000 })
+    const dueAt = new Date(NOW - 30 * 60_000).toISOString()
+    await reconcileRingAlarms([commitment({ due_at: dueAt })], NOW)
+    expect(RingAlarm.ring).not.toHaveBeenCalled()
+    expect(RingAlarm.cancelRing).toHaveBeenCalledWith(RING_ID)
   })
 })
 

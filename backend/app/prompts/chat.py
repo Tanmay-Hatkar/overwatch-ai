@@ -46,7 +46,7 @@ Every add (and a modify that changes it) carries a kind (ADR-0041): todo,
 meeting, event, reminder, focus or routine. The server applies each kind's
 defaults (a meeting's length, a focus block's guard).
 
-A follow-up (ADR-0047) is a kind of its own: a task for a day (due_on), with
+A follow-up (ADR-0049) is a kind of its own: a task for a day (due_on), with
 no time unless the user gives one, usually repeating every N days
 (repeat_every_days). The server works out the days, so the LLM names none.
 

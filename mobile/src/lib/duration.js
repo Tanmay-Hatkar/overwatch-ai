@@ -9,8 +9,9 @@
 // Same bound as the backend's MAX_DURATION_MINUTES: one day.
 export const MAX_DURATION_MINUTES = 1440
 
-// Quick-pick lengths offered as chips in the edit form, in minutes.
-export const DURATION_PRESETS = [30, 60, 90, 120]
+// Quick-pick lengths offered as chips in the edit form, in minutes. The
+// task timer counts down from the length (ADR-0044).
+export const DURATION_PRESETS = [30, 60, 90, 120, 180]
 
 /**
  * Parse the minutes field into a valid duration, or null.

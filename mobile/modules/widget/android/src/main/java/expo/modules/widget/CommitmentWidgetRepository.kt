@@ -86,7 +86,7 @@ class CommitmentWidgetRepository(private val context: Context) {
     }
 
     /**
-     * True for a day task (a follow-up, ADR-0047) whose day hasn't come: it has
+     * True for a day task (a follow-up, ADR-0049) whose day hasn't come: it has
      * no time to show, so it would read as something to do now.
      */
     private fun isForLaterDay(dueOn: String): Boolean = try {

@@ -108,17 +108,20 @@ function HeroCard() {
   const { color } = useTheme()
   return (
     <View style={styles.hero}>
-      <Svg style={styles.heroArt} width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 100 100">
-        <Defs>
-          <LinearGradient id="hero" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0" stopColor={color.accentGradientEnd} />
-            <Stop offset="1" stopColor={color.accent} />
-          </LinearGradient>
-        </Defs>
-        <Rect x="0" y="0" width="100" height="100" fill="url(#hero)" />
-        <Circle cx="96" cy="96" r="30" fill="#FFFFFF" fillOpacity={0.14} />
-        <Circle cx="4" cy="4" r="22" fill="#1C1917" fillOpacity={0.06} />
-      </Svg>
+      {/* The wrapper has no padding: inside the card, the art's 100% would leave out the card's padding. */}
+      <View style={styles.heroArt}>
+        <Svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 100 100">
+          <Defs>
+            <LinearGradient id="hero" x1="0" y1="0" x2="1" y2="1">
+              <Stop offset="0" stopColor={color.accentGradientEnd} />
+              <Stop offset="1" stopColor={color.accent} />
+            </LinearGradient>
+          </Defs>
+          <Rect x="0" y="0" width="100" height="100" fill="url(#hero)" />
+          <Circle cx="96" cy="96" r="30" fill="#FFFFFF" fillOpacity={0.14} />
+          <Circle cx="4" cy="4" r="22" fill="#1C1917" fillOpacity={0.06} />
+        </Svg>
+      </View>
       <View style={styles.heroGlyph}>
         <Ionicons name="sparkles" size={24} color={color.onAccent} />
       </View>

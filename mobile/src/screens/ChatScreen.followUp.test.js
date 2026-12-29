@@ -1,5 +1,5 @@
 /**
- * ChatScreen.followUp.test.js — a follow-up that lands on a Sunday (ADR-0047):
+ * ChatScreen.followUp.test.js — a follow-up that lands on a Sunday (ADR-0049):
  * the reply asks, the answers are buttons, nothing changes until one is
  * tapped, and a tap saves it without another chat message. One scenario per
  * file; see chatScreenTestUtils.js.

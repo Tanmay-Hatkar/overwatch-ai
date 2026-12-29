@@ -314,7 +314,7 @@ def test_target_create_model_normalizes_and_forbids_extra_fields() -> None:
 
 
 def test_every_n_days_is_only_guarded_on_its_set_day() -> None:
-    """The next one depends on when this one is done, so it isn't projected (ADR-0047)."""
+    """The next one depends on when this one is done, so it isn't projected (ADR-0049)."""
     block = _commitment(_local(DAY, 10), recurrence=Recurrence.EVERY_N_DAYS)
     assert len(guarded_blocks_for_day([block], DAY, TORONTO)) == 1
     assert guarded_blocks_for_day([block], DAY + timedelta(days=1), TORONTO) == []

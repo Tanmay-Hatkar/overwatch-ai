@@ -48,7 +48,8 @@ class CommitmentRepository:
         Run several writes as one transaction: all are saved, or none are.
 
         Inside the block each write's commit is deferred; a clean exit
-        commits them together, and an exception rolls every one back.
+        commits them together, and an exception rolls every one back. A
+        block nested in another joins the outer transaction.
 
         Yields:
             Nothing; write through this repository inside the block.
@@ -56,6 +57,9 @@ class CommitmentRepository:
         Raises:
             Exception: Whatever the block raised, after the rollback.
         """
+        if self._deferring:
+            yield
+            return
         self._deferring = True
         try:
             yield
@@ -86,6 +90,7 @@ class CommitmentRepository:
         kind: str = "todo",
         due_on: date | None = None,
         repeat_every_days: int | None = None,
+        must_do: bool = False,
     ) -> CommitmentResponse:
         """
         Insert a new commitment owned by user_id.
@@ -102,8 +107,9 @@ class CommitmentRepository:
             duration_minutes: Block length from due_at (None = no length).
             focus: Whether the block is guarded against distractions.
             kind: What sort of item it is (ADR-0041), e.g. 'todo', 'meeting'.
-            due_on: Its day, when it has no due_at (ADR-0047).
+            due_on: Its day, when it has no due_at (ADR-0049).
             repeat_every_days: N for recurrence 'every_n_days', else None.
+            must_do: Whether it is the user's starred must-do (ADR-0044).
 
         Returns:
             The newly created commitment.
@@ -117,8 +123,8 @@ class CommitmentRepository:
             INSERT INTO commitments
                 (id, user_id, text, due_at, status, recurrence, reminder_lead_minutes,
                  reminder_phrase, group_name, duration_minutes, focus, kind,
-                 due_on, repeat_every_days, created_at, updated_at)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                 due_on, repeat_every_days, must_do, created_at, updated_at)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """,
             (
                 new_id,
@@ -135,6 +141,7 @@ class CommitmentRepository:
                 kind,
                 due_on,
                 repeat_every_days,
+                must_do,
                 now,
                 now,
             ),
@@ -198,6 +205,7 @@ class CommitmentRepository:
         repeat_every_days: int | None = None,
         times_done: int | None = None,
         last_done_on: date | None = None,
+        must_do: bool | None = None,
     ) -> CommitmentResponse | None:
         """
         Partial update of a commitment, scoped to its owner.
@@ -205,7 +213,7 @@ class CommitmentRepository:
         Only non-None fields are changed. To explicitly clear a due date,
         a duration or a last-done day, use set_due_at() /
         set_duration_minutes() / clear_last_done_on(). A time and a
-        day replace each other (ADR-0047; due_at wins if both are given), and
+        day replace each other (ADR-0049; due_at wins if both are given), and
         any other recurrence clears repeat_every_days.
 
         Returns:
@@ -245,6 +253,8 @@ class CommitmentRepository:
             updates["focus"] = focus
         if kind is not None:
             updates["kind"] = kind
+        if must_do is not None:
+            updates["must_do"] = must_do
 
         if not updates:
             return existing
@@ -259,6 +269,23 @@ class CommitmentRepository:
         )
         self._commit()
         return self.get(user_id, commitment_id)
+
+    def clear_must_do(self, user_id: UUID, except_id: UUID | None = None) -> None:
+        """
+        Unstar the user's other must-dos (ADR-0044), so at most one stays.
+
+        Args:
+            user_id: Owner whose commitments are unstarred.
+            except_id: The commitment that keeps its star, if any.
+        """
+        self._conn.execute(
+            """
+            UPDATE commitments SET must_do = FALSE
+             WHERE user_id = %s AND must_do AND id IS DISTINCT FROM %s
+            """,
+            (user_id, except_id),
+        )
+        self._commit()
 
     def set_due_at(
         self, user_id: UUID, commitment_id: UUID, due_at: datetime | None
@@ -329,6 +356,30 @@ class CommitmentRepository:
         self._commit()
         return self.get(user_id, commitment_id)
 
+    def clear_reminder_phrase(
+        self, user_id: UUID, commitment_id: UUID
+    ) -> CommitmentResponse | None:
+        """
+        Remove the reminder phrase, so reminders fall back to their template.
+
+        Separate from update() for the same reason as set_due_at(): update()
+        treats None as "leave unchanged".
+
+        Args:
+            user_id: Owner of the commitment.
+            commitment_id: The commitment to change.
+
+        Returns:
+            The updated commitment, or None if no such commitment for this user.
+        """
+        self._conn.execute(
+            "UPDATE commitments SET reminder_phrase = NULL, updated_at = %s "
+            "WHERE id = %s AND user_id = %s",
+            (datetime.now(UTC), commitment_id, user_id),
+        )
+        self._commit()
+        return self.get(user_id, commitment_id)
+
     def latest_update_time(self, user_id: UUID) -> datetime | None:
         """Most recent updated_at across this user's commitments, or None."""
         row = self._conn.execute(
@@ -370,7 +421,7 @@ class CommitmentRepository:
           - has no due date, OR its due date is today or earlier (a plan
             for next week isn't stale yet — only ones whose moment has
             arrived, or has none, qualify)
-          - is not a day task (due_on): those never buzz (ADR-0047)
+          - is not a day task (due_on): those never buzz (ADR-0049)
 
         Args:
             user_id: Owner to scope the search to.
@@ -486,6 +537,7 @@ class CommitmentRepository:
             repeat_every_days=row["repeat_every_days"],
             times_done=row["times_done"],
             last_done_on=row["last_done_on"],
+            must_do=bool(row.get("must_do", False)),
             stale_check_sent_at=row["stale_check_sent_at"],
             created_at=row["created_at"],
             updated_at=row["updated_at"],

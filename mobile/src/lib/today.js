@@ -22,12 +22,13 @@
  * what the user committed to. All-day events have no place on a clock, so
  * they're listed at the top of the timeline instead.
  *
- * A day task (`due_on`, e.g. a follow-up, ADR-0047) has a day but no time,
+ * A day task (`due_on`, e.g. a follow-up, ADR-0049) has a day but no time,
  * so it is listed under "Anytime today" on its day and is never a block.
  *
  * All day comparisons use the device's local clock, same as the rest of
  * the client.
  */
+import { is24HourClock } from './phoneClock'
 
 import { dayStart, localDay } from './dayTasks'
 
@@ -305,11 +306,18 @@ function pick(block) {
 }
 
 /**
- * Short clock label, e.g. "2:30 PM".
+ * Short clock label on the phone's own clock: "2:30 PM", or "14:30" when it
+ * is set to 24 hours.
  *
  * @param {Date} date
  * @returns {string}
  */
 export function clockTime(date) {
-  return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  const is24Hour = is24HourClock()
+  if (is24Hour) return [date.getHours(), date.getMinutes()].map((n) => String(n).padStart(2, '0')).join(':')
+  return date.toLocaleTimeString([], {
+    hour: 'numeric',
+    minute: '2-digit',
+    ...(is24Hour === false && { hour12: true }),
+  })
 }

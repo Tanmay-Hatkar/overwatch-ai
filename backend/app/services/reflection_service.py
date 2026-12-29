@@ -28,7 +28,7 @@ today (i.e. it already rolled forward) as done-today. This is a heuristic,
 not a ledger of individual completions — the same known gap ADR-0015
 already accepts (no audit trail of each individual recurring completion,
 only the latest roll-forward state). An every-N-days item is exact instead:
-it stores the day it was last finished (last_done_on, ADR-0047), so moving,
+it stores the day it was last finished (last_done_on, ADR-0049), so moving,
 renaming or re-spacing one never counts as finishing it.
 """
 
@@ -212,7 +212,7 @@ class ReflectionService:
         every-N-days one says so itself (last_done_on). For daily and weekly
         ones it is a heuristic: touched today and now due past today means
         it has already rolled forward (ADR-0015). A daily or weekly day task
-        can start in the future (ADR-0047), so it must also have been
+        can start in the future (ADR-0049), so it must also have been
         finished at least once.
         """
         if c.recurrence is Recurrence.EVERY_N_DAYS:

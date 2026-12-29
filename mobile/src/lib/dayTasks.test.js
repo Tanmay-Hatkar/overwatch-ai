@@ -1,5 +1,5 @@
 /**
- * dayTasks.test.js — days without a time (ADR-0047): read and written as the
+ * dayTasks.test.js — days without a time (ADR-0049): read and written as the
  * local calendar day, whatever the device's timezone.
  */
 import { describe, it, expect } from '@jest/globals'

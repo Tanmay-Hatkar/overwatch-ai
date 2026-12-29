@@ -1,6 +1,6 @@
 """
 day_task_fields.py — Lenient parsing of the day-task fields the chat LLM
-returns (ADR-0047), so a malformed one never fails the whole turn.
+returns (ADR-0049), so a malformed one never fails the whole turn.
 
   parse_due_on()        a 'YYYY-MM-DD' day, never in the past
   parse_repeat_days()   N for "every N days", or None
@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 # The hour prompts/chat.py tells the LLM to use for a date with no time.
 _DEFAULT_HOUR = 9
 _FOLLOW_UP_TEXT = re.compile(r"^follow[\s-]?up\b", re.IGNORECASE)
-_NINE_OR_MORNING = re.compile(r"\b(0?9(:00)?\s*(am|a\.m\.)?|nine|morning)\b", re.IGNORECASE)
+_NINE_OR_MORNING = re.compile(r"\b(0?9(:?00)?\s*(am|a\.m\.|ish)?|nine|morning)\b", re.IGNORECASE)
 _MONTH = (
     r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?"
     r"|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
@@ -41,13 +41,13 @@ _NOT_A_TIME = re.compile(
 # A clock time said relative to another: "in an hour", "in 30 minutes", "an
 # hour earlier", "push it back half an hour". Not a bare "later".
 _CLOCK_SPAN = (
-    r"(?:about\s+)?(?:(?:half\s+)?an?|a\s+(?:couple\s+of|few|half)|half|\d+(?:\.\d+)?|one|two"
+    r"(?:(?:about|around|just)\s+)?(?:(?:half\s+)?an?|a\s+(?:couple(?:\s+of)?|few|half)|half|\d+(?:\.\d+)?|one|two"
     r"|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty|forty[\s-]five|ninety)"
-    r"(?:\s+and\s+a\s+half)?[\s-]*(?:hours?|hrs?|minutes?|mins?)(?:\s+and\s+a\s+half)?"
+    r"(?:\s+and\s+a\s+half)?[\s-]*(?:hours?|hrs?|h|minutes?|mins?)(?:\s+and\s+a\s+half)?"
 )
 _RELATIVE_TIME = re.compile(
-    rf"\b(?:in|by|back|forward)\s+{_CLOCK_SPAN}\b"
-    rf"|\b{_CLOCK_SPAN}\s+(?:earlier|later|sooner|from\s+now)\b",
+    rf"\b(?:in|within|by|back|forward)\s+{_CLOCK_SPAN}\b"
+    rf"|\b{_CLOCK_SPAN}\s+(?:earlier|later|sooner|before|from\s+now)\b",
     re.IGNORECASE,
 )
 

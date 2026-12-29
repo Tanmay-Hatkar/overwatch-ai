@@ -5,6 +5,8 @@ import { Ionicons } from '@react-native-vector-icons/ionicons'
 import { getEveningReflection, listCommitments, updateCommitment } from '../api'
 import DailyNote, { statsFor } from '../components/DailyNote'
 import ConfirmModal from '../components/ConfirmModal'
+import { refreshTaskNudges, stopTaskTimer } from '../lib/taskNudges'
+import { syncFocusPlan } from '../lib/focusGuard'
 import { planToday } from '../lib/today'
 import { localDay } from '../lib/dayTasks'
 import { tomorrowFor } from '../lib/when'
@@ -80,6 +82,9 @@ export default function ReflectionScreen({ navigation }) {
     setOpenItems((prev) => prev.filter((c) => c.id !== commitment.id))
     try {
       await updateCommitment(commitment.id, fields)
+      if (fields.status === 'abandoned') stopTaskTimer(commitment.id, 'dropped')
+      refreshTaskNudges()
+      syncFocusPlan()
     } catch {
       loadOpenItems()
     }
@@ -87,7 +92,7 @@ export default function ReflectionScreen({ navigation }) {
 
   function moveToTomorrow(commitment) {
     const tomorrow = tomorrowFor(commitment, new Date())
-    // A follow-up moves to the day, not to 9 AM, so it still won't buzz (ADR-0047).
+    // A follow-up moves to the day, not to 9 AM, so it still won't buzz (ADR-0049).
     change(commitment, commitment.due_on ? { due_on: localDay(tomorrow) } : { due_at: tomorrow.toISOString() })
   }
 

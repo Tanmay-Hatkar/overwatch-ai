@@ -143,7 +143,7 @@ where it's deliberately headed next, not the original MVP guess.
   each item as a todo, meeting, event, reminder, focus block or routine,
   with sensible defaults (a meeting's length, a focus block's guard) and a
   small icon on Today
-- Follow-ups as tasks (ADR-0047): "Applied to Acme, follow up every 4 days"
+- Follow-ups as tasks (ADR-0049): "Applied to Acme, follow up every 4 days"
   puts "Follow up with Acme" on that day's list, with no reminder. Doing it
   sets the next one; "Acme replied" ends it. It asks, and the user decides,
   when the next one lands on a Sunday or the third gets no reply. Not a job
@@ -153,15 +153,21 @@ where it's deliberately headed next, not the original MVP guess.
   weekly goals (ADR-0026): chat or one-tap +1 logging, Monday reset, and a
   once-a-week "keep going / adjust / call it good" check-in
 - Stale-plan detection (one-time, conversational, ADR-0017)
-- Reminder escalation for ignored reminders (ring alarm, ADR-0019)
+- Task nudges on Android (ADR-0044, ADR-0045): every open task gets a
+  reminder answered from the notification (Start / Done / Later), Start runs
+  a live timer on the lock screen and status bar, and one starred must-do a
+  day gets louder if ignored
+- Ring alarm for ignored meetings and events (ADR-0019, ADR-0044)
 - Home-screen widget (ADR-0020)
 - **Usage-aware, plan-aware distraction intervention — in progress.**
   Nudge in the moment when a distracting app or site is opened during a
   guarded block, rather than only on a clock/staleness trigger. Built so
   far: timed blocks with a focus flag (ADR-0027) and the focus rules API —
   distraction targets, today's guarded blocks, outcome-only events — with
-  detection on the device and only outcomes synced (ADR-0029). Not built
-  yet: client-side detection on Android and in the browser.
+  detection on the device and only outcomes synced (ADR-0029), and the
+  Android popup, with setup status and a test on Today (ADR-0034,
+  ADR-0046), which says when the phone itself blocks the popup or has
+  stopped the guard (ADR-0047). Not built yet: detection in the browser.
 
 ### Out of scope for v1
 

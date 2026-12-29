@@ -27,10 +27,13 @@ function renderModal(props) {
 }
 
 describe('AddEditTodoModal (timed blocks)', () => {
-  it('hides duration and guard until a due time is set, and saves them as null/false', async () => {
+  it('hides duration and guard for Anytime, and saves them as null/false', async () => {
     const onSave = jest.fn()
     const screen = await renderModal({ initial: null, onSave })
 
+    // A new task starts on a slot (ADR-0044), so its length shows at once.
+    expect(screen.getByLabelText('Duration in minutes')).toBeTruthy()
+    await fireEvent.press(screen.getByLabelText('Anytime'))
     expect(screen.queryByLabelText('Duration in minutes')).toBeNull()
     expect(screen.queryByLabelText('Guard this block')).toBeNull()
 

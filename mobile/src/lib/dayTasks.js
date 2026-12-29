@@ -1,5 +1,5 @@
 /**
- * dayTasks.js — tasks that belong to a day and have no time (ADR-0047):
+ * dayTasks.js — tasks that belong to a day and have no time (ADR-0049):
  * follow-ups, and anything repeating every N days. The server keeps the day
  * in `due_on` ("2027-01-02", the user's local date) and leaves `due_at` null,
  * so nothing that schedules by time ever buzzes for one.

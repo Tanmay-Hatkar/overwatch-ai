@@ -1,10 +1,8 @@
-# 0047: Follow-ups are day tasks that repeat from when they were done
+# 0049: Follow-ups are day tasks that repeat from when they were done
 
 - **Status:** Accepted
 - **Date:** 2026-12-28
 - **Deciders:** Tanmay Hatkar
-
-(0044 to 0046 are used by the task-nudge and guard-setup branches.)
 
 ## Context
 
@@ -22,7 +20,9 @@ decide by Friday") and ask, with the user deciding.
 
 1. **A task can have a day and no time: `due_on DATE`.** It has `due_at` or
    `due_on`, never both. It shows under "Anytime today" on its day and
-   nothing buzzes for it.
+   nothing buzzes for it: the Android nudge planner (ADR-0044) leaves day
+   tasks out altogether, so no slot, carry-over or must-do nudge. One the user
+   gives a time has `due_at` and reminds like any other task.
 2. **`recurrence = 'every_n_days'` with `repeat_every_days` (2 to 60).** The
    next one is N days after the user's local day it was finished, not after
    the planned day. The same row moves on (as in ADR-0015), so there is never a
@@ -69,12 +69,11 @@ decide by Friday") and ask, with the user deciding.
 - A question is missed if the app closes before it is answered, or if a timed
   follow-up is finished from its notification.
 - App versions from before this one list a follow-up under "Anytime today" from
-  the start, and may send their one-time "still the plan?" check-in for it.
-- Code that treats "no `due_at`" as "any day" must also look at `due_on`. The
-  Android nudge planner on the task-nudge branch does this and needs it.
+  the start and nudge for it like any task with no time.
+- Code that treats "no `due_at`" as "any day" must also look at `due_on`.
 
 ## References
 
 - ADR-0015 (recurring commitments), ADR-0017 (stale-plan check-in), ADR-0041
-  (kinds), ADR-0043 (closing from chat)
+  (kinds), ADR-0043 (closing from chat), ADR-0044 (task nudges)
 - `backend/migrations/020_follow_ups.sql`, `backend/app/services/follow_up_rules.py`

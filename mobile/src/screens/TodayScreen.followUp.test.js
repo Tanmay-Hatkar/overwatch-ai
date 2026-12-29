@@ -1,5 +1,5 @@
 /**
- * TodayScreen.followUp.test.js — ticking a follow-up off on Today (ADR-0047)
+ * TodayScreen.followUp.test.js — ticking a follow-up off on Today (ADR-0049)
  * brings up its question; unticking puts its day and count back and takes the
  * question away. One scenario per file; see TodayScreen.test.js.
  */

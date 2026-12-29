@@ -36,7 +36,13 @@ for ten minutes (ADR-0019), and only once Today had been opened.
 5. **Daily and weekly alarms work out their next ring on the phone.** Stop is
    queued to the server as Done, which rolls the alarm forward (ADR-0015), but
    the next ring doesn't wait for it.
-6. **Asking for an alarm is the permission to ring.** The ring-escalation
+6. **An alarm rings after a restart even if nobody unlocks the phone**, as after
+   an update at night. Its id, time, repeat and title are kept in
+   device-protected storage, and a direct-boot receiver sets it again. Tokens
+   and other tasks are not in that storage. Until the first unlock the screen
+   shows only "Alarm" and the time; Stop and Snooze work, and the server is
+   told after the unlock.
+7. **Asking for an alarm is the permission to ring.** The ring-escalation
    setting covers only the ring for ignored meetings and events, which is
    unchanged. When Android withholds notifications, exact alarms or full
    screen, chat and Today say so, with a button to the setting.
@@ -60,9 +66,9 @@ for ten minutes (ADR-0019), and only once Today had been opened.
 
 ### Negative
 
-- It can't ring between a restart and the first unlock: the app's storage is
-  locked until then. One due less than ten minutes earlier rings on unlock;
-  an older one is shown as missed.
+- An alarm's title is in storage that is readable before the phone is unlocked.
+- One due while the phone was off rings when it is back on if that is within ten
+  minutes, and is shown as missed after that.
 - After a force stop nothing rings until the app is opened, and a Do Not
   Disturb mode that silences alarms silences it. Android rules, for every app.
 - It keeps its moment, not its clock time, when the user changes time zone.

@@ -433,8 +433,11 @@ what Android withholds.
   fire for a time no longer set is dropped.
 - `AlarmService`: foreground service (`systemExempted`), alarm sound and
   vibration. `AlarmActivity`: the full-screen alarm over the lock screen.
-- What happened goes back as an in-app broadcast; `AlarmEventReceiver` queues
-  Done (Stop or missed) for the server and logs `reminder_delivered` /
+- `AlarmStore`: device-protected storage, so `AlarmBootReceiver` can set the
+  alarms on `LOCKED_BOOT_COMPLETED`, before the first unlock. It holds an
+  alarm's id, time, repeat and title, and what the server hasn't been told.
+- What happened is stored there and announced by an in-app broadcast;
+  `AlarmBridge` queues Done (Stop or missed) for the server and logs `reminder_delivered` /
   `reminder_response` with kind `alarm`.
 
 ### Private usage log (ADR-0036)

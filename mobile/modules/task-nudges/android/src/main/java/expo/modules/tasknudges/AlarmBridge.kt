@@ -4,7 +4,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import expo.modules.ringalarm.AlarmClock
+import expo.modules.ringalarm.AlarmEvent
 import expo.modules.ringalarm.AlarmItem
+import expo.modules.ringalarm.AlarmStore
 import expo.modules.ringalarm.RingConstants
 
 /**
@@ -18,7 +20,18 @@ import expo.modules.ringalarm.RingConstants
  */
 object AlarmBridge {
 
-    fun sync(context: Context, items: List<TaskItem>) = AlarmClock.sync(context, items.mapNotNull { it.asAlarm() })
+    /** Hand over the open alarms, once what already happened to them is on its way to the server. */
+    fun sync(context: Context, items: List<TaskItem>) {
+        drain(context)
+        AlarmClock.sync(context, items.mapNotNull { it.asAlarm() })
+    }
+
+    /** Queue for the server what happened to alarms since the last time, also before the phone's first unlock. */
+    fun drain(context: Context) {
+        val events = AlarmStore.takeEvents(context)
+        events.forEach { queue(context, it) }
+        if (events.any { it.event in FINISHED }) NudgeSyncWorker.flushSoon(context)
+    }
 
     private fun TaskItem.asAlarm(): AlarmItem? {
         val due = dueAtMillis ?: return null
@@ -26,27 +39,24 @@ object AlarmBridge {
     }
 
     /**
-     * Finish an alarm that was stopped, or that nobody answered: a one-off is
-     * done, a daily or weekly one moves to its next time on the server.
+     * An alarm that was stopped, or that nobody answered, is finished: a one-off
+     * is done, a daily or weekly one moves to its next time on the server.
      */
-    fun onEvent(context: Context, commitmentId: String, event: String, lateMillis: Long, now: Long = System.currentTimeMillis()) {
-        val about = mapOf("commitment_id" to commitmentId, "kind" to "alarm")
-        if (event == RingConstants.EVENT_RANG) {
-            NudgeStore.enqueueEvent(context, "reminder_delivered", about + mapOf("shown" to true, "late_ms" to lateMillis), now)
+    private fun queue(context: Context, alarm: AlarmEvent) {
+        val about = mapOf("commitment_id" to alarm.id, "kind" to "alarm")
+        if (alarm.event == RingConstants.EVENT_RANG) {
+            val delivered = about + mapOf("shown" to true, "late_ms" to alarm.lateMillis)
+            NudgeStore.enqueueEvent(context, "reminder_delivered", delivered, alarm.atMillis)
             return
         }
-        NudgeStore.enqueueEvent(context, "reminder_response", about + mapOf("action" to event), now)
-        if (event == RingConstants.EVENT_SNOOZED) return
-        NudgeStore.enqueueStatus(context, commitmentId, "done")
-        NudgeSyncWorker.flushSoon(context)
+        NudgeStore.enqueueEvent(context, "reminder_response", about + mapOf("action" to alarm.event), alarm.atMillis)
+        if (alarm.event in FINISHED) NudgeStore.enqueueStatus(context, alarm.id, "done")
     }
+
+    private val FINISHED = setOf(RingConstants.EVENT_STOPPED, RingConstants.EVENT_MISSED)
 }
 
 /** An alarm rang, was stopped, snoozed or missed. Not exported: only our own broadcast reaches it. */
 class AlarmEventReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        val commitmentId = intent.getStringExtra(RingConstants.EXTRA_COMMITMENT_ID) ?: return
-        val event = intent.getStringExtra(RingConstants.EXTRA_EVENT) ?: return
-        AlarmBridge.onEvent(context, commitmentId, event, intent.getLongExtra(RingConstants.EXTRA_LATE_MS, 0L))
-    }
+    override fun onReceive(context: Context, intent: Intent) = AlarmBridge.drain(context)
 }

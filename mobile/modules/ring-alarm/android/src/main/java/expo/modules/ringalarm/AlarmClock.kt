@@ -17,8 +17,12 @@ import java.time.ZoneId
  * [sync] gets the open alarms from the task-nudges module, whichever way they
  * reached the phone (a chat reply, the app, the background refresh, a
  * restart). Everything after that works offline and with the app closed.
- * What happened goes out as a broadcast inside the app
+ * What happened is stored and announced by a broadcast inside the app
  * ([RingConstants.ACTION_ALARM_EVENT]): that module tells the server.
+ *
+ * All of it also works after a restart before the first unlock
+ * ([AlarmBootReceiver]), when only this module's receivers, service and screen
+ * run, the title stays hidden, and the server is told after the unlock.
  *
  * Separate from the ring for an ignored meeting ([RingAlarmReceiver]), which
  * JS schedules.
@@ -44,6 +48,9 @@ object AlarmClock {
         giveUpOld(context, now)
         AlarmRinger.refresh(context)
     }
+
+    /** Set every alarm again: the phone forgets them when it restarts. */
+    fun restore(context: Context) = sync(context, AlarmStore.items(context))
 
     /** An alarm's time came. Dropped unless the phone is still set for exactly that time. */
     @Synchronized
@@ -110,13 +117,9 @@ object AlarmClock {
     }
 
     private fun report(context: Context, id: String, event: String, lateMillis: Long = 0L) {
-        context.sendBroadcast(
-            Intent(RingConstants.ACTION_ALARM_EVENT)
-                .setPackage(context.packageName)
-                .putExtra(RingConstants.EXTRA_COMMITMENT_ID, id)
-                .putExtra(RingConstants.EXTRA_EVENT, event)
-                .putExtra(RingConstants.EXTRA_LATE_MS, maxOf(0L, lateMillis)),
-        )
+        AlarmStore.addEvent(context, AlarmEvent(id, event, System.currentTimeMillis(), maxOf(0L, lateMillis)))
+        // Nobody hears this before the first unlock; the event waits.
+        context.sendBroadcast(Intent(RingConstants.ACTION_ALARM_EVENT).setPackage(context.packageName))
     }
 
     // -- AlarmManager --------------------------------------------------------------
@@ -176,5 +179,12 @@ class AlarmReceiver : BroadcastReceiver() {
             // Android 14+ lets an ongoing notification be swiped away: it still rings, so show it again.
             RingConstants.ACTION_CLOCK_SHOW -> AlarmRinger.refresh(context)
         }
+    }
+}
+
+/** The phone restarted and is still locked: set the alarms before anyone unlocks it. */
+class AlarmBootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_LOCKED_BOOT_COMPLETED) AlarmClock.restore(context)
     }
 }

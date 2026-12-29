@@ -5,8 +5,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
+import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -129,6 +131,7 @@ class AlarmSound(private val context: Context) {
 
     private var player: MediaPlayer? = null
     private var vibrator: Vibrator? = null
+    private var tone: ToneGenerator? = null
 
     fun start() {
         AlarmService.isSounding = true
@@ -138,7 +141,7 @@ class AlarmSound(private val context: Context) {
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
         )
         player = candidates.filterNotNull().firstNotNullOfOrNull { play(it) }
-        if (player == null) Log.w(RingConstants.TAG, "No alarm sound on this phone; vibrating only")
+        if (player == null) beep()
         vibrate()
     }
 
@@ -159,6 +162,16 @@ class AlarmSound(private val context: Context) {
         } catch (e: Exception) {
             next.release()
             null
+        }
+    }
+
+    /** No alarm sound could be read (its file can be locked away before the first unlock): the phone makes its own. */
+    private fun beep() {
+        Log.w(RingConstants.TAG, "No alarm sound could be played; beeping instead")
+        try {
+            tone = ToneGenerator(AudioManager.STREAM_ALARM, ToneGenerator.MAX_VOLUME).apply { startTone(ToneGenerator.TONE_SUP_RINGTONE) }
+        } catch (e: Exception) {
+            Log.w(RingConstants.TAG, "Could not beep; vibrating only", e)
         }
     }
 
@@ -199,6 +212,8 @@ class AlarmSound(private val context: Context) {
         }
         player?.release()
         player = null
+        tone?.release()
+        tone = null
         vibrator?.cancel()
     }
 }

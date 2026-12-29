@@ -106,6 +106,8 @@ class AlarmPlanTest {
         assertEquals(memory, AlarmCodec.decodeMemory(AlarmCodec.encodeMemory(memory)))
         val ringing = listOf(RingingAlarm("a", 1L, 2L))
         assertEquals(ringing, AlarmCodec.decodeRinging(AlarmCodec.encodeRinging(ringing)))
+        val events = listOf(AlarmEvent("a", "stop", 5L, 0L), AlarmEvent("b", "rang", 6L, 40L))
+        assertEquals(events, AlarmCodec.decodeEvents(AlarmCodec.encodeEvents(events)))
         for (bad in listOf(null, "", "nope", "[1]")) {
             assertTrue(AlarmCodec.decodeItems(bad).isEmpty())
             assertTrue(AlarmCodec.decodeMemory(bad).isEmpty())

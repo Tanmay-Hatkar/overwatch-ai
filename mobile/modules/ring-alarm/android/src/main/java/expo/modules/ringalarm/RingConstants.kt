@@ -44,8 +44,6 @@ object RingConstants {
 
     /** What happened to an alarm, for the task-nudges module (it names this action in its manifest). */
     const val ACTION_ALARM_EVENT = "expo.modules.ringalarm.action.ALARM_EVENT"
-    const val EXTRA_EVENT = "event"
-    const val EXTRA_LATE_MS = "lateMs"
     const val EXTRA_AT = "at"
     const val EVENT_RANG = "rang"
     const val EVENT_STOPPED = "stop"

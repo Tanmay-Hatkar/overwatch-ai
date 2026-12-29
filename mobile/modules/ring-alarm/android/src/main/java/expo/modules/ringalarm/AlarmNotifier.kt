@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.UserManager
 import android.text.format.DateFormat
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -50,6 +51,15 @@ object AlarmNotifier {
         return manager.getNotificationChannel(RingConstants.CHANNEL_ALARMS)?.importance != NotificationManager.IMPORTANCE_NONE
     }
 
+    /**
+     * What the alarm is for, or just "Alarm" from a restart until the first
+     * unlock: until then the phone shows nobody what is on it.
+     */
+    fun title(context: Context, item: AlarmItem?): String {
+        val isUnlocked = (context.getSystemService(Context.USER_SERVICE) as UserManager).isUserUnlocked
+        return item?.text?.takeIf { isUnlocked } ?: "Alarm"
+    }
+
     fun clock(context: Context, atMillis: Long): String = DateFormat.getTimeFormat(context).format(Date(atMillis))
 
     fun openApp(context: Context): PendingIntent {
@@ -78,8 +88,8 @@ object AlarmNotifier {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val builder = NotificationCompat.Builder(context, RingConstants.CHANNEL_ALARMS)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle(item?.text ?: "Alarm")
+            .setSmallIcon(R.drawable.ring_alarm_icon)
+            .setContentTitle(title(context, item))
             .setContentText("Alarm · " + clock(context, alarm?.sinceMillis ?: System.currentTimeMillis()))
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
@@ -101,9 +111,9 @@ object AlarmNotifier {
         try {
             ensureChannels(context)
             val notification = NotificationCompat.Builder(context, RingConstants.CHANNEL_MISSED)
-                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                .setSmallIcon(R.drawable.ring_alarm_icon)
                 .setContentTitle("Missed alarm")
-                .setContentText("${item.text} · ${clock(context, atMillis)}")
+                .setContentText("${title(context, item)} · ${clock(context, atMillis)}")
                 .setContentIntent(openApp(context))
                 .setAutoCancel(true)
                 .build()

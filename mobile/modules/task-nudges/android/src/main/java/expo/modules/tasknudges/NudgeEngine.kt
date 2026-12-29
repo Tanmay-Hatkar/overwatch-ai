@@ -493,8 +493,8 @@ object NudgeEngine {
         fetches.dropStarted()
         NudgeScheduler.cancelAll(context)
         NudgeNotifier.cancelAll(context)
+        AlarmBridge.sync(context, emptyList()) // first: it queues what the store then forgets
         NudgeStore.clear(context)
-        AlarmBridge.sync(context, emptyList())
         writeGuardBlock(context, null, System.currentTimeMillis())
     }
 }

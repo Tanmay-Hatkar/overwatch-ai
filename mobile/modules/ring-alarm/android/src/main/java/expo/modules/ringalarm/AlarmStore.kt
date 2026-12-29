@@ -5,8 +5,13 @@ import android.util.Log
 
 /**
  * What alarms need with no JS running (ADR-0050): the alarms, when each is set
- * for, and which are ringing. Persistence only; never throws. Written with
- * commit(), not apply(): a phone that dies right after must still ring.
+ * for, which are ringing, and what the server hasn't been told. Persistence
+ * only; never throws. Written with commit(), not apply(): a phone that dies
+ * right after must still ring.
+ *
+ * In device-protected storage, which is readable after a restart before the
+ * phone is unlocked. So it holds only an alarm's id, time, repeat and title:
+ * no account, token or other task.
  */
 object AlarmStore {
 
@@ -14,10 +19,14 @@ object AlarmStore {
     private const val KEY_ITEMS = "items"
     private const val KEY_MEMORY = "memory"
     private const val KEY_RINGING = "ringing"
+    private const val KEY_EVENTS = "events"
+
+    private fun prefs(context: Context) =
+        context.createDeviceProtectedStorageContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     private fun read(context: Context, key: String): String? =
         try {
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(key, null)
+            prefs(context).getString(key, null)
         } catch (e: Exception) {
             Log.w(RingConstants.TAG, "Could not read $key", e)
             null
@@ -25,7 +34,7 @@ object AlarmStore {
 
     private fun write(context: Context, key: String, value: String) {
         try {
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(key, value).commit()
+            prefs(context).edit().putString(key, value).commit()
         } catch (e: Exception) {
             Log.w(RingConstants.TAG, "Could not write $key", e)
         }
@@ -45,4 +54,13 @@ object AlarmStore {
 
     fun writeRinging(context: Context, ringing: List<RingingAlarm>) =
         write(context, KEY_RINGING, AlarmCodec.encodeRinging(ringing))
+
+    @Synchronized
+    fun addEvent(context: Context, event: AlarmEvent) =
+        write(context, KEY_EVENTS, AlarmCodec.encodeEvents(AlarmCodec.decodeEvents(read(context, KEY_EVENTS)) + event))
+
+    /** The events kept so far, oldest first; they are forgotten here. */
+    @Synchronized
+    fun takeEvents(context: Context): List<AlarmEvent> =
+        AlarmCodec.decodeEvents(read(context, KEY_EVENTS)).also { if (it.isNotEmpty()) write(context, KEY_EVENTS, "[]") }
 }

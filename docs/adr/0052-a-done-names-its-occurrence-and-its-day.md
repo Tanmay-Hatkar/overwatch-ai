@@ -54,6 +54,9 @@ didn't change it.
 ### Positive
 
 - A retried Done is safe for daily, weekly and every-N-days items.
+- Upcoming (ADR-0051) shows a weekly task as done on the day it was last done,
+  as it already did for every-N-days ones. Only the latest finish is kept, and
+  daily ones stay named once in a line.
 - The count always matches the list. Editing a routine never counts as done.
 
 ### Negative
@@ -70,4 +73,4 @@ didn't change it.
 
 ## References
 
-- ADR-0015, ADR-0018, ADR-0044, ADR-0049
+- ADR-0015, ADR-0018, ADR-0044, ADR-0049, ADR-0051

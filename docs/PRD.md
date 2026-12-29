@@ -126,6 +126,10 @@ where it's deliberately headed next, not the original MVP guess.
 - Commitment capture + surgical, exactly-timed follow-up
 - A "Today" home screen for planning the day (ADR-0028): a Now/Next card,
   today's timeline of timed blocks (ADR-0027), and the untimed todos
+- "Upcoming", a page for looking around beyond today (ADR-0051): last week,
+  this week and next week, only the days with something planned. It shows what
+  was done and what slipped; a missed task, or one with no day, moves in one
+  tap, with Undo. No scores or summaries
 - Google Calendar connect from the app (Settings), with today's events
   shown read-only on the Today timeline next to the user's blocks, so the
   day is planned around fixed meetings (ADR-0031)
@@ -171,10 +175,12 @@ where it's deliberately headed next, not the original MVP guess.
 
 ### Out of scope for v1
 
-- **Calendar as a visible screen.** No calendar grid or week view
-  (ADR-0022). Google Calendar is read-only context: today's events on the
+- **Calendar as a visible screen.** No calendar grid
+  (ADR-0022); Upcoming is a list of days (ADR-0051). Google Calendar is read-only context: today's events on the
   Today timeline (ADR-0031) and the morning briefing.
-- **List-management ceremony:** groups/sections, manual reschedule-from-list.
+- **List-management ceremony:** groups/sections, manual reschedule-from-list
+  (except moving a missed or dayless task on Upcoming, ADR-0051, and the
+  one-tap "Move it" times on Today, ADR-0053).
   Cut as friction that doesn't serve the core loop (ADR-0023).
 - **Completion stats / streaks.** Built, then deliberately removed — direct
   contradiction of principle #3 ("no streak tyranny," §5) if ever shipped

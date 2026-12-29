@@ -37,7 +37,7 @@ skippable walkthrough of the core loop; a "How it works" button replays it.
 Whether it was seen is a device-local flag (SecureStore on Android,
 `localStorage` on web) in `mobile/src/onboarding/` (ADR-0032).
 
-The app's screens sit in a bottom tab bar: Today, Chat, Goals and Reflect,
+The app's screens sit in a bottom tab bar: Today, Upcoming, Chat, Goals and Reflect,
 where Reflect holds the morning brief and the evening reflection behind a
 Morning/Evening switch (`mobile/src/navigation/AppTabs.js`). Colours, type,
 spacing, radii and shadows come only from `mobile/src/theme.js`, which holds
@@ -49,6 +49,15 @@ rather than `fontWeight`, since Android chooses a custom font's weight by
 family name. The shared pieces (button, icon button, header with the account
 avatar, bottom sheet, segmented control, progress ring, swipe-to-complete
 row, empty state) live in `mobile/src/components/` (ADR-0033).
+
+Upcoming (`UpcomingScreen.js`, ADR-0051) lists the days of last, this or next
+week that have something on them. `lib/upcoming.js` decides what is on each day
+and `lib/moveDay.js` what moving a task sends, says and undoes; both are pure.
+Today and Upcoming load and change commitments through one hook,
+`lib/useCommitments.js`, which also re-syncs reminders and the guard plan. Only
+today's calendar events are available (`GET /calendar/today`), so other days
+show none. "Move it" on Today offers times from `lib/moveTime.js` (+30 min,
+Later today, Tomorrow) and shares the move and its Undo with Upcoming (ADR-0053).
 
 Chat can be spoken to and read aloud with the phone's own speech services
 (ADR-0039; Android's recognizer may send audio to Google, nothing goes to

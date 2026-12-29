@@ -28,6 +28,12 @@ at all except opening that form.
 5. **A repeating item says its next ones follow the new time,** because there is
    one row per series (ADR-0015).
 
+Today and Upcoming (ADR-0051) share the Undo bar, the buttons (`MoveChoices`),
+and what a move says and undoes (`lib/moveDay.js`, `putBack` in
+`useCommitments`). The choices differ on purpose: Upcoming moves between days,
+Today between times. This reverses ADR-0023 on moving from a list for Today's
+rows too.
+
 "Move it" on the distraction popup still opens the edit sheet (ADR-0034).
 
 ## Alternatives considered
@@ -46,9 +52,8 @@ at all except opening that form.
 ### Negative
 
 - Titles of open rows are about 30dp narrower for the button.
-- Upcoming (ADR-0051) has its own day-based choices and Undo bar. Once both are
-  merged, the bars and `undoMove` should become one.
+- One more control on every open row.
 
 ## References
 
-- ADR-0025, ADR-0028, ADR-0034, ADR-0049
+- ADR-0023, ADR-0025, ADR-0028, ADR-0034, ADR-0049, ADR-0051

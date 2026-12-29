@@ -4,6 +4,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
 import TodayScreen from '../screens/TodayScreen'
+import UpcomingScreen from '../screens/UpcomingScreen'
 import ChatScreen from '../screens/ChatScreen'
 import GoalsScreen from '../screens/GoalsScreen'
 import ReflectScreen from '../screens/ReflectScreen'
@@ -18,6 +19,7 @@ const Tab = createBottomTabNavigator()
 // morning brief and the evening reflection (ADR-0033).
 export const TABS = [
   ['Today', 'today-outline', 'today', TodayScreen],
+  ['Upcoming', 'calendar-outline', 'calendar', UpcomingScreen],
   ['Chat', 'chatbubble-outline', 'chatbubble', ChatScreen],
   ['Goals', 'flag-outline', 'flag', GoalsScreen],
   ['Reflect', 'journal-outline', 'journal', ReflectScreen],
@@ -30,11 +32,13 @@ const HIDDEN = [
   ['FocusGuard', FocusGuardScreen],
   ['Settings', SettingsScreen],
 ]
+// Five labels share a 360dp bar: past this, large system text would cut "Upcoming" short.
+const LABEL_MAX_SCALE = 1.05
 const ICONS = Object.fromEntries(TABS.map(([name, icon, iconFocused]) => [name, { icon, iconFocused }]))
 
 /**
- * The app's bottom tab bar (ADR-0033): Today, Chat, Goals and Reflect, so
- * every part of the core loop is one tap away instead of hiding behind
+ * The app's bottom tab bar (ADR-0033): Today, Upcoming (ADR-0051), Chat,
+ * Goals and Reflect, so every part of the core loop is one tap away instead of hiding behind
  * small icons in the Today header. The same bar shows on every tab: the
  * selected tab sits on an orange pill with a near-black icon and label,
  * and its icon fills in (Stitch "bold hero").
@@ -91,7 +95,7 @@ function TabBar({ state, navigation }) {
               style={({ pressed }) => [styles.item, focused && styles.itemActive, pressed && !focused && styles.itemPressed]}
             >
               <Ionicons name={focused ? iconFocused : icon} size={22} color={focused ? color.onAccent : color.textMuted} />
-              <Text style={[styles.label, focused && styles.labelActive]}>{route.name}</Text>
+              <Text style={[styles.label, focused && styles.labelActive]} numberOfLines={1} maxFontSizeMultiplier={LABEL_MAX_SCALE}>{route.name}</Text>
             </Pressable>
           )
         })}
@@ -122,12 +126,12 @@ const useStyles = makeStyles(({ color, scheme }) => ({
     borderTopLeftRadius: radius.lg,
     borderTopRightRadius: radius.lg,
     paddingTop: spacing.sm,
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: spacing.sm,
     ...(scheme === 'dark'
       ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.border }
       : { boxShadow: '0px -4px 16px rgba(17, 17, 17, 0.06)' }),
   },
-  row: { flexDirection: 'row', justifyContent: 'space-around', gap: spacing.xs, width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
+  row: { flexDirection: 'row', justifyContent: 'space-around', gap: spacing.xxs, width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
   item: {
     flex: 1,
     maxWidth: 96,

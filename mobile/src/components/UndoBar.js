@@ -6,7 +6,7 @@ import { font, makeStyles, radius, spacing, touchTarget, type, weight } from '..
 export const UNDO_MS = 10_000
 
 /**
- * Says where a task moved, with an Undo, for UNDO_MS. Give each move its own
+ * What just changed, with an Undo, for UNDO_MS. Give each change its own
  * `key` so a new one starts its own time.
  *
  * Args (props):
@@ -15,7 +15,7 @@ export const UNDO_MS = 10_000
  *   onUndo: called when Undo is pressed.
  *   onExpire: called when its time is up. Must be stable between renders.
  */
-export default function MovedBar({ message, disabled = false, onUndo, onExpire }) {
+export default function UndoBar({ message, disabled = false, onUndo, onExpire }) {
   const styles = useStyles()
   useEffect(() => {
     if (disabled) return undefined

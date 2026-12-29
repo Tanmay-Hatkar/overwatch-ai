@@ -1,13 +1,12 @@
-import { useCallback, useState } from 'react'
-import { movedMessage, undoMove } from './moveTime'
+import { useCallback, useRef, useState } from 'react'
+import { movedMessage } from './moveDay'
 
 /**
  * State behind "Move it" on Today (ADR-0053): which task is being moved, the
  * last move made, and undoing it.
  *
  * Args:
- *   save: async (before, changes, source) => whether it was saved. It
- *     reports its own errors.
+ *   save, putBack: from useCommitments(). They report their own errors.
  *
  * Returns:
  *   moving: the task whose choices are open, or null; `source`: where from.
@@ -19,11 +18,16 @@ import { movedMessage, undoMove } from './moveTime'
  *   undo(), forget(): take the last move back, or stop offering to. `forget`
  *     is stable between renders.
  */
-export function useMoveTime(save) {
+export function useMoveTime({ save, putBack }) {
   const [asked, setAsked] = useState(null) // { commitment, source }
   const [moved, setMoved] = useState(null) // { key, message, before, changes }
   const [saving, setSaving] = useState(false)
-  const forget = useCallback(() => setMoved(null), [])
+  const latestMove = useRef(0)
+
+  const forget = useCallback(() => {
+    latestMove.current += 1 // a move still being saved no longer offers its Undo
+    setMoved(null)
+  }, [])
 
   function ask(commitment, source) {
     forget()
@@ -31,22 +35,16 @@ export function useMoveTime(save) {
   }
 
   async function move(changes) {
-    const { commitment, source } = asked
+    const { commitment: before, source } = asked
+    const key = latestMove.current
     setAsked(null)
-    if (!(await save(commitment, changes, source))) return
-    setMoved({ key: Date.now(), message: movedMessage(changes), before: commitment, changes })
+    if (!(await save(before, changes, source)) || key !== latestMove.current) return
+    setMoved({ key, message: movedMessage(before, changes), before, changes })
   }
 
   async function undo() {
-    const { before, changes } = moved
     setSaving(true)
-    let current = { ...before, ...changes }
-    let restored = true
-    for (const step of undoMove(before)) {
-      restored = restored && (await save(current, step, 'undo'))
-      current = { ...current, ...step }
-    }
-    if (restored) forget()
+    if (await putBack(moved.before, moved.changes)) forget()
     setSaving(false)
   }
 

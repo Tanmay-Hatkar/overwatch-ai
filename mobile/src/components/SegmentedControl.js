@@ -2,10 +2,13 @@ import { Pressable, Text, View } from 'react-native'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
 import { font, makeStyles, radius, spacing, useTheme, weight } from '../theme'
 
+// Takes the track's padding into each target: 46dp tall.
+const SEGMENT_SLOP = { top: spacing.xs, bottom: spacing.xs }
+
 /**
  * A two-or-more-way switch drawn as a pill track with a raised selection,
  * used to flip the Reflect tab between the morning brief and the evening
- * reflection (ADR-0033).
+ * reflection (ADR-0033), and Upcoming between weeks (ADR-0051).
  *
  * Args (props):
  *   options: [{ value, label, icon? }] in display order.
@@ -26,6 +29,7 @@ export default function SegmentedControl({ options, value, onChange }) {
           <Pressable
             key={option.value}
             onPress={() => onChange(option.value)}
+            hitSlop={SEGMENT_SLOP}
             accessibilityRole="tab"
             accessibilityState={{ selected }}
             style={[styles.segment, selected && styles.selected]}

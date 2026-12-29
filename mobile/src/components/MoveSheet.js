@@ -1,9 +1,10 @@
-import { Pressable, Text, View } from 'react-native'
-import { Ionicons } from '@react-native-vector-icons/ionicons'
+import { Text } from 'react-native'
+import MoveChoices from './MoveChoices'
 import Sheet from './Sheet'
-import { clockTime } from '../lib/today'
-import { moveOptions, repeatNote, whenLabel } from '../lib/moveTime'
-import { font, makeStyles, radius, spacing, type, useTheme, weight } from '../theme'
+import { whenLabel } from '../lib/moveDay'
+import { moveOptions, repeatNote } from '../lib/moveTime'
+import { clockTime, isSameDay } from '../lib/today'
+import { makeStyles, spacing, type } from '../theme'
 
 const ICONS = { half: 'time-outline', later: 'partly-sunny-outline', tomorrow: 'calendar-outline' }
 
@@ -22,6 +23,15 @@ const ICONS = { half: 'time-outline', later: 'partly-sunny-outline', tomorrow: '
 export default function MoveSheet({ commitment, commitments, events, now, onMove, onPickTime, onCancel }) {
   const styles = useStyles()
   const note = commitment && repeatNote(commitment)
+
+  function choices() {
+    const moves = moveOptions(commitment, { commitments, events, now }).map(({ key, label, changes }) => {
+      const when = timeShown(key, changes, now)
+      return { label, when, icon: ICONS[key], spoken: when ? `${label}, ${when}` : label, onPress: () => onMove(changes) }
+    })
+    return [...moves, { label: 'Pick a time', icon: 'options-outline', spoken: 'Pick a time', onPress: () => onPickTime(commitment) }]
+  }
+
   return (
     <Sheet visible={!!commitment} title="Move it" onCancel={onCancel}>
       {commitment && (
@@ -30,61 +40,21 @@ export default function MoveSheet({ commitment, commitments, events, now, onMove
             {commitment.text}
           </Text>
           {!!note && <Text style={styles.note}>{note}</Text>}
-          <View style={styles.choices}>
-            {moveOptions(commitment, { commitments, events, now }).map(({ key, label, changes }) => (
-              <Choice
-                key={key}
-                icon={ICONS[key]}
-                label={label}
-                when={timeShown(key, changes, now)}
-                onPress={() => onMove(changes)}
-              />
-            ))}
-            <Choice icon="options-outline" label="Pick a time" onPress={() => onPickTime(commitment)} />
-          </View>
+          <MoveChoices choices={choices()} list />
         </>
       )}
     </Sheet>
   )
 }
 
-/** The time beside a choice; "Tomorrow" already names the day. A day task has none. */
+/** The time beside a choice, with its day unless that is today or in the label. A day task has none. */
 function timeShown(key, changes, now) {
   if (!changes.due_at) return null
-  return key === 'tomorrow' ? clockTime(new Date(changes.due_at)) : whenLabel(changes, now)
-}
-
-function Choice({ icon, label, when = null, onPress }) {
-  const styles = useStyles()
-  const { color } = useTheme()
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={when ? `${label}, ${when}` : label}
-      style={({ pressed }) => [styles.choice, pressed && styles.pressed]}
-    >
-      <Ionicons name={icon} size={20} color={color.textSecondary} />
-      <Text style={styles.label}>{label}</Text>
-      {!!when && <Text style={styles.when}>{when}</Text>}
-    </Pressable>
-  )
+  const at = new Date(changes.due_at)
+  return key === 'tomorrow' || isSameDay(at, now) ? clockTime(at) : whenLabel(changes, now)
 }
 
 const useStyles = makeStyles(({ color }) => ({
   task: { ...type.body, color: color.textSecondary },
   note: { ...type.footnote, color: color.textMuted, marginTop: spacing.xs },
-  choices: { gap: spacing.sm, marginTop: spacing.lg },
-  choice: {
-    minHeight: 56,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radius.lg,
-    backgroundColor: color.surfaceMuted,
-  },
-  pressed: { backgroundColor: color.surfacePressed },
-  label: { ...type.rowTitle, flex: 1, color: color.textPrimary },
-  when: { color: color.textSecondary, fontSize: font.md, ...weight('600') },
 }))

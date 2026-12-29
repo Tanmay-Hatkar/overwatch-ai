@@ -22,6 +22,7 @@ import expo.modules.kotlin.modules.ModuleDefinition
  *  - reopenTask: a task was reopened in the app;
  *  - getSettings / setIntensity: intensity and daily budget;
  *  - is24HourClock: the phone's 12/24-hour clock setting;
+ *  - notificationLimits: which notifications are off, silent or hidden;
  *  - drainEvents: usage-log events recorded natively, for upload.
  *
  * Event "changed" fires when a notification answer or a background refresh
@@ -91,6 +92,11 @@ class TaskNudgesModule : Module() {
         /** The phone's 12/24-hour clock setting, which JavaScript can't read. */
         Function("is24HourClock") {
             context()?.let { DateFormat.is24HourFormat(it) } ?: false
+        }
+
+        /** What Android reports as off, silent or hidden, see [NudgeNotifier.limits]. */
+        Function("notificationLimits") {
+            context()?.let { NudgeNotifier.limits(it) } ?: emptyMap<String, List<String>>()
         }
 
         AsyncFunction("sync") { commitmentsJson: String, order: Double ->

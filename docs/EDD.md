@@ -300,8 +300,12 @@ private usage log does, while it is switched on (ADR-0036).
   Android really running the service (`running`). `lib/useGuardService.js`
   turns these into off / starting / running / stopped / blocked, with a
   10-second wait before "stopped", for the Today card and the guard screen.
-- `PhoneSettings.kt` and `lib/xiaomi.js` — the settings a Xiaomi, Redmi or
-  POCO phone needs, with a button to each page (`GuardHelp.js`).
+- `PhoneSettings.kt` and `lib/phoneSettings.js` (ADR-0048) — the settings to
+  change when a popup was blocked, the guard stopped or its switch is refused,
+  with a button to each page (`PhoneHelp.js`). The same steps on every Android
+  phone; one table adds names and steps known for a maker. The notification
+  step names what Android reports as off, silent or hidden on the lock screen
+  (`notificationLimits` in `modules/task-nudges`).
 - `FocusGuardStore` — the cached plan (set by
   `mobile/src/lib/focusGuard.js`; cleared on sign-out, and a sync still
   in flight at that moment is dropped): today from `GET /focus/today` plus
@@ -386,7 +390,8 @@ reminders natively, so they arrive and can be answered without the app.
   task, one for the timer. The timer is public on the lock screen and asks to
   be a Live Update (ADR-0045): on Android 16+ it is also a status bar chip
   with the running clock; older versions show an ordinary ongoing
-  notification. An extra keeps it on MIUI's lock screen (ADR-0047).
+  notification. An extra is meant to keep it on MIUI's lock screen (ADR-0047;
+  not yet confirmed on a phone).
 - `NudgeCopy`: a timed nudge's body states the task's current time range from
   `due_at` + `duration_minutes`, never the stored `reminder_phrase`; an
   untimed task uses its phrase unless it names a clock time. Clock times

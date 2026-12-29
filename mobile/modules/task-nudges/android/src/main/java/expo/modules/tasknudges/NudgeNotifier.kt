@@ -1,5 +1,6 @@
 package expo.modules.tasknudges
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -70,6 +71,34 @@ object NudgeNotifier {
         } catch (e: Exception) {
             Log.w(TAG, "Could not create channels", e)
         }
+    }
+
+    /**
+     * What Android reports as "off", "silent" and "hiddenOnLockScreen", each
+     * listing the kinds it applies to: "reminders", "lastCall", "timer". The
+     * timer is silent by design, so it is never listed as silent. A maker's
+     * own switches may not show here. Channels exist from Android 8.
+     */
+    fun limits(context: Context): Map<String, List<String>> {
+        val channelIds = mapOf(
+            "reminders" to NudgeConstants.CHANNEL_NUDGES,
+            "lastCall" to NudgeConstants.CHANNEL_URGENT,
+            "timer" to NudgeConstants.CHANNEL_TIMER,
+        )
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return mapOf("off" to channelIds.keys.toList())
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return emptyMap()
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return emptyMap()
+        val channels = channelIds.mapNotNull { (kind, id) -> manager.getNotificationChannel(id)?.let { kind to it } }
+        val (off, on) = channels.partition { (_, channel) -> channel.importance == NotificationManager.IMPORTANCE_NONE }
+        val silent = on.filter { (kind, channel) ->
+            kind != "timer" && (channel.importance < NotificationManager.IMPORTANCE_DEFAULT || channel.sound == null)
+        }
+        val hidden = on.filter { (_, channel) -> channel.lockscreenVisibility == Notification.VISIBILITY_SECRET }
+        return mapOf(
+            "off" to off.map { it.first },
+            "silent" to silent.map { it.first },
+            "hiddenOnLockScreen" to hidden.map { it.first },
+        )
     }
 
     /**
@@ -261,8 +290,8 @@ object NudgeNotifier {
      * request and show the ordinary ongoing notification. PUBLIC, so the lock
      * screen shows the task and its clock even when the phone hides sensitive
      * notification content there. MIUI also hides a notification from the lock
-     * screen once it was seen unlocked, unless it carries MIUI's own "kept"
-     * extra (ADR-0047); other phones ignore it.
+     * screen once it was seen unlocked; MIUI's own "kept" extra is meant to
+     * prevent that (ADR-0047, not yet confirmed). Other phones ignore it.
      */
     private fun NotificationCompat.Builder.asLiveTimer(): NotificationCompat.Builder =
         setOngoing(true)

@@ -29,8 +29,8 @@ export type ServiceStatus = {
   popupBlockedAt: number
 }
 
-/** Xiaomi settings the guard and the timer depend on (ADR-0047). */
-export type PhoneSettingsPage = 'popups' | 'autostart' | 'quick_ball' | 'lock_screen'
+/** Phone settings the guard and the timer depend on (ADR-0048); the last two exist on some phones only. */
+export type PhoneSettingsPage = 'popups' | 'battery' | 'notifications' | 'autostart' | 'quick_ball'
 
 export type FocusGuardModuleEvents = {
   /** No payload: a signal to call drainAnsweredNudges(). */

@@ -60,5 +60,5 @@ const useStyles = makeStyles(({ color }) => ({
     backgroundColor: color.surface,
   },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
-  text: { ...type.footnote, color: color.textPrimary, flex: 1 },
+  text: { ...type.footnote, color: color.textPrimary, flexShrink: 1 },
 }))

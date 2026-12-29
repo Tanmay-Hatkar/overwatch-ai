@@ -239,8 +239,19 @@ private usage log does, while it is switched on (ADR-0036).
 - `FocusRules.kt` — a pure port of `focus_rules.py` for `android_package`
   targets: distracting iff the package is a target and now is inside a
   guarded block `[start, end)`. JVM tests mirror the Python tables.
-- `NudgePolicy.kt` — pure quiet windows (launch debounce, re-arm, one
+- `NudgePolicy.kt` — pure quiet windows (debounce, re-arm, one
   5-minute snooze, silence after *Move it*), keyed per block occurrence.
+- `NudgeLaunchTracker.kt` (pure, ADR-0047) — a popup is recorded as shown,
+  and its quiet time starts, only when `NudgeActivity` resumes. One that
+  hasn't after 3 seconds, or when Hyperfocus itself comes to the front, was
+  blocked by the phone: `popupBlockedAt` is stored until a popup appears
+  again, and the late screen closes itself.
+- `getServiceStatus` tells the switch in Accessibility (`enabled`) from
+  Android really running the service (`running`). `lib/useGuardService.js`
+  turns both into off / starting / running / stopped, with a 10-second wait
+  before "stopped".
+- `PhoneSettings.kt` and `lib/xiaomi.js` — the settings a Xiaomi, Redmi or
+  POCO phone needs, with a button to each page (`GuardHelp.js`).
 - `FocusGuardStore` — the cached plan (set by
   `mobile/src/lib/focusGuard.js`; cleared on sign-out, and a sync still
   in flight at that moment is dropped): today from `GET /focus/today` plus
@@ -259,7 +270,9 @@ private usage log does, while it is switched on (ADR-0036).
 - `GuardStatusCard` (Today, Android only) lists what still stops the popup
   (`lib/guardReadiness.js`: consent, chosen apps, accessibility service),
   one action at a time, including Android's "Allow restricted settings"
-  steps for sideloaded builds. It offers a seven-app starting list, saved
+  steps for sideloaded builds. It says "Guard ready" only while the service
+  is running and the latest popup appeared; otherwise it says the guard has
+  stopped or the phone blocked the popup, and what to do (ADR-0047). It offers a seven-app starting list, saved
   through `POST /focus/targets`, and shrinks to one row once ready, saying
   when the popup is active today or that no focus block is left. "Test
   the guard" adds a block to the cached plan on the phone only, until the
@@ -267,8 +280,8 @@ private usage log does, while it is switched on (ADR-0036).
   `/focus/events` nor the usage log.
 - Usage log (ADR-0036): while JS has switched it on
   (`setUsageLogEnabled`), the service and nudge also queue
-  `distraction_detected`, `nudge_shown` and `nudge_response` (with the
-  package and time to respond) in `FocusGuardStore`; `UsageEvents.kt`
+  `distraction_detected`, `nudge_shown`, `nudge_blocked` and
+  `nudge_response` (with the package and time to respond) in `FocusGuardStore`; `UsageEvents.kt`
   builds the entries (pure, JVM-tested) and JS drains them
   (`drainUsageEvents`).
 
@@ -294,8 +307,9 @@ reminders natively, so they arrive and can be answered without the app.
   (a `keptMustDos` marker, cleared once it's no longer the open must-do or
   is closed, so later answers don't re-arm it); Drop closes the task (one-offs only).
 - `NudgeEngine`: `replan` (stops a timer whose task is no longer open in
-  the list; load + prune state, plan, `NudgeScheduler` reconciles exact
-  alarms, logs `reminder_scheduled`; a notification-closed task's `closedOn`
+  the list; load + prune state, plan, `NudgeScheduler` reconciles
+  alarms: alarm-clock alarms for times the user chose, which Android never
+  holds back, and exact ones for the rest (ADR-0047); logs `reminder_scheduled`; a notification-closed task's `closedOn`
   entry lasts up to 2 days, dropped early only when the worker's list,
   fetched after the write was sent, shows a one-off open again, or by
   `taskReopened`), `storeAndReplan` (stores a fetched list; dropped if the
@@ -303,7 +317,8 @@ reminders natively, so they arrive and can be answered without the app.
   later was already stored: `FetchOrder` numbers the app's and the worker's
   fetches; takes down showing nudges of tasks the list closed or moved),
   `restoreTimer` (silently puts back a swiped-away timer
-  notification, on app foreground and each worker run), `taskReopened` (JS `reopenTask`
+  notification, on app foreground, each worker run and each start of the
+  app's process, via `TaskNudgesPackage`), `taskReopened` (JS `reopenTask`
   bridge: withdraws a queued Done / Drop and clears `closedOn`),
   `taskClosed` (JS `stopTimer` bridge and notification Done / Drop: stops
   that task's timer, takes down its nudge and forgets its Later and Keep, and writes `closedOn`,
@@ -320,10 +335,12 @@ reminders natively, so they arrive and can be answered without the app.
   task, one for the timer. The timer is public on the lock screen and asks to
   be a Live Update (ADR-0045): on Android 16+ it is also a status bar chip
   with the running clock; older versions show an ordinary ongoing
-  notification.
+  notification. An extra keeps it on MIUI's lock screen (ADR-0047).
 - `NudgeCopy`: a timed nudge's body states the task's current time range from
   `due_at` + `duration_minutes`, never the stored `reminder_phrase`; an
-  untimed task uses its phrase unless it names a clock time.
+  untimed task uses its phrase unless it names a clock time. Clock times
+  follow the phone's 12/24-hour setting, as `clockTime` does in the app
+  (`lib/phoneClock.js`).
 - `TaskTimer` (pure): countdown with planned length or count-up; pause,
   +30/+15 min, time-up and "Still on it?" alarms. While running it writes a
   guarded block to `hyperfocus_task_timer` prefs, which `FocusGuardStore`
@@ -343,7 +360,8 @@ reminders natively, so they arrive and can be answered without the app.
   intensity, full-screen permission check, drains native usage events),
   `lib/taskNudgesConfig.js` (token hand-off from `lib/auth.js`). On Android
   `syncCommitmentReminders` hands off to it instead of expo-notifications;
-  ring escalation (ADR-0021) is limited to meetings and events.
+  ring escalation (ADR-0021) is limited to meetings and events, and never
+  scheduled for a time already gone.
 
 ### Private usage log (ADR-0036)
 
@@ -356,7 +374,7 @@ a daily/weekly review. Our backend only; no third-party analytics.
   `(user_id, occurred_at)`.
 - Event types (`UsageEventType` in `models/usage.py`): `app_opened`,
   `app_backgrounded`, `screen_viewed`, `block_started|ended|completed|moved|
-  skipped|edited`, `distraction_detected`, `nudge_shown`, `nudge_response`,
+  skipped|edited`, `distraction_detected`, `nudge_shown`, `nudge_blocked`, `nudge_response`,
   `plan_created|changed|deleted`, `chat_message_sent` (with `via`
   typed|voice|chip and `read_aloud`, ADR-0039),
   `day_plan_proposed|confirmed` (ADR-0040), `reminder_scheduled`,

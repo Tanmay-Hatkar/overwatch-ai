@@ -75,6 +75,7 @@ class UsageEventType(str, Enum):
     # Distraction guard (ADR-0034)
     DISTRACTION_DETECTED = "distraction_detected"  # {block_id, package|domain, nudged}
     NUDGE_SHOWN = "nudge_shown"  # {block_id, package, can_snooze}
+    NUDGE_BLOCKED = "nudge_blocked"  # {block_id, package}; the phone kept it off screen (ADR-0047)
     NUDGE_RESPONSE = "nudge_response"  # {block_id, package, response, response_ms}
     # Plans and chat
     PLAN_CREATED = "plan_created"  # {commitment_id, source, timed, focus, duration_minutes}

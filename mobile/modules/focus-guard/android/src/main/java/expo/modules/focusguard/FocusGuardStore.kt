@@ -16,7 +16,8 @@ import java.util.TimeZone
  *    + distracting packages);
  *  - per-occurrence nudge memory (snooze used, quiet-until);
  *  - a queue of answered nudges waiting for JS to post them;
- *  - the private usage log's switch and queue (ADR-0036).
+ *  - the private usage log's switch and queue (ADR-0036);
+ *  - when the phone last blocked a nudge, until one appears again (ADR-0047).
  *
  * The answered-nudge queue holds only the block id, the outcome and when it
  * was chosen — the same three fields POST /focus/events accepts (ADR-0029).
@@ -147,6 +148,26 @@ object FocusGuardStore {
             obj.put(key, JSONObject().put("snoozeUsed", s.snoozeUsed).put("quietUntilMillis", s.quietUntilMillis))
         }
         return obj.toString()
+    }
+
+    // -- nudges the phone blocked ----------------------------------------------
+
+    /** When the phone last kept a nudge from appearing (epoch ms); 0 when the latest one appeared. */
+    @Synchronized
+    fun popupBlockedAt(context: Context): Long =
+        try {
+            prefs(context).getLong(FocusConstants.PREFS_KEY_BLOCKED_AT, 0L)
+        } catch (e: Exception) {
+            0L
+        }
+
+    @Synchronized
+    fun setPopupBlockedAt(context: Context, atMillis: Long) {
+        try {
+            prefs(context).edit().putLong(FocusConstants.PREFS_KEY_BLOCKED_AT, atMillis).apply()
+        } catch (e: Exception) {
+            // best-effort
+        }
     }
 
     // -- answered-nudge queue -------------------------------------------------

@@ -17,7 +17,7 @@ jest.mock('../lib/focusGuard', () => {
   return {
     androidTargets: actual.androidTargets,
     hasConsent: jest.fn(() => Promise.resolve(true)),
-    isServiceEnabled: jest.fn(() => Promise.resolve(false)),
+    guardServiceStatus: jest.fn(),
     listLaunchableApps: jest.fn(),
     openAccessibilitySettings: jest.fn(() => Promise.resolve()),
     setAppDistracting: jest.fn(),
@@ -28,6 +28,7 @@ jest.mock('../lib/focusGuard', () => {
 
 import { listFocusTargets } from '../api'
 import {
+  guardServiceStatus,
   hasConsent,
   listLaunchableApps,
   openAccessibilitySettings,
@@ -62,6 +63,7 @@ describe('FocusGuardScreen', () => {
     jest.clearAllMocks()
     listLaunchableApps.mockResolvedValue(APPS)
     listFocusTargets.mockResolvedValue(TARGETS)
+    guardServiceStatus.mockResolvedValue({ enabled: false, running: false, popupBlockedAt: 0 })
   })
 
   it('lists apps with the saved distracting ones switched on', async () => {
@@ -77,6 +79,18 @@ describe('FocusGuardScreen', () => {
     await waitFor(() => expect(screen.getByText('One more step')).toBeTruthy())
     await fireEvent.press(screen.getByLabelText('Open Accessibility settings'))
     expect(openAccessibilitySettings).toHaveBeenCalled()
+  })
+
+  it('says the guard is on only while Android is running it', async () => {
+    guardServiceStatus.mockResolvedValue({ enabled: true, running: false, popupBlockedAt: 0 })
+    const stopped = await renderScreen()
+    await waitFor(() => expect(stopped.screen.getByText('Checking the guard…')).toBeTruthy())
+    expect(stopped.screen.queryByText('Guard is on')).toBeNull()
+    await stopped.screen.unmount()
+
+    guardServiceStatus.mockResolvedValue({ enabled: true, running: true, popupBlockedAt: 0 })
+    const { screen } = await renderScreen()
+    await waitFor(() => expect(screen.getByText('Guard is on')).toBeTruthy())
   })
 
   it('switching an app on saves a target and re-syncs the plan', async () => {

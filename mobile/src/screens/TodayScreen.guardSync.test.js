@@ -13,7 +13,7 @@ jest.mock('../../modules/focus-guard', () => ({
   __esModule: true,
   default: {
     setPlan: jest.fn(() => Promise.resolve()),
-    isServiceEnabled: jest.fn(() => Promise.resolve(true)),
+    getServiceStatus: jest.fn(() => Promise.resolve({ enabled: true, running: true, popupBlockedAt: 0 })),
   },
 }))
 jest.mock('expo-secure-store', () => ({

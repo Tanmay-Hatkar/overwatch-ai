@@ -8,7 +8,6 @@ import {
   androidTargets,
   hasConsent,
   isFocusGuardSupported,
-  isServiceEnabled,
   openAccessibilitySettings,
   openAppSettings,
   startGuardTest,
@@ -17,7 +16,10 @@ import {
 } from '../lib/focusGuard'
 import { BLOCKER, DEFAULT_APP_NAMES, TEST_BLOCK_MS, blockers, guardWindow } from '../lib/guardReadiness'
 import { clockTime } from '../lib/today'
+import { GUARD_SERVICE, useGuardService } from '../lib/useGuardService'
+import { accessibilityListName, isXiaomiPhone } from '../lib/xiaomi'
 import { font, makeStyles, radius, spacing, useTheme, weight } from '../theme'
+import { LinkButton, StoppedGuardSteps, XiaomiHelp } from './GuardHelp'
 
 const TEST_MINUTES = TEST_BLOCK_MS / 60_000
 
@@ -34,7 +36,9 @@ const COPY = {
   },
   [BLOCKER.SERVICE]: {
     step: 'Turn on the guard in Android',
-    body: 'In Accessibility, open “Downloaded apps” or “Installed apps”, tap “Hyperfocus distraction guard” and switch it on.',
+    get body() {
+      return `In Accessibility, open ${accessibilityListName()}, tap “Hyperfocus distraction guard” and switch it on.`
+    },
     action: 'Open Accessibility settings',
   },
 }
@@ -61,16 +65,19 @@ const TEST_RESULT = {
  * any of them. The card lists what is missing and gives the first item a
  * button that opens the right screen; consent always comes first. With all
  * in place it shrinks to a "Guard ready" row that says when the popup is
- * active today, with "Test the guard". Android-only; renders nothing elsewhere.
+ * active today, with "Test the guard". It says so only while Android is
+ * really running the service and the latest popup appeared; otherwise it says
+ * what the phone did and how to undo it (ADR-0047). Android-only; renders
+ * nothing elsewhere.
  *
  * @param {{now: Date}} props the screen's ticking clock
  */
 export default function GuardStatusCard({ now }) {
   const navigation = useNavigation()
   const styles = useStyles()
-  const { color } = useTheme()
   const { state, refresh } = useGuardState()
-  const test = useGuardTest()
+  const { service } = useGuardService()
+  const test = useGuardTest(service?.popupBlockedAt ?? 0)
   const [plan, setPlan] = useState(null)
   const [saving, setSaving] = useState(false)
   const [saveProblem, setSaveProblem] = useState(null)
@@ -79,7 +86,7 @@ export default function GuardStatusCard({ now }) {
 
   useFocusEffect(useCallback(() => setSaveProblem(null), []))
 
-  if (!state) return null
+  if (!state || !service) return null
 
   async function useCommonApps() {
     setSaving(true)
@@ -96,13 +103,50 @@ export default function GuardStatusCard({ now }) {
     }
   }
 
-  const missing = blockers(state)
+  const missing = blockers({ ...state, serviceOn: service.state !== GUARD_SERVICE.OFF })
   const openPicker = () => navigation.navigate('FocusGuard')
 
   if (!missing.length && state.appCount === null) {
     return (
       <View style={styles.ready}>
         <Row icon="cloud-offline-outline" text="Couldn't check your app list" action="Try again" onPress={refresh} />
+      </View>
+    )
+  }
+
+  if (!missing.length && service.state === GUARD_SERVICE.STARTING) {
+    return (
+      <View style={styles.ready}>
+        <Row icon="shield-outline" text="Checking the guard…" />
+      </View>
+    )
+  }
+
+  if (!missing.length && service.state === GUARD_SERVICE.STOPPED) {
+    return (
+      <View style={styles.card}>
+        <CardTitle text="The guard has stopped" />
+        <StoppedGuardSteps />
+      </View>
+    )
+  }
+
+  // A running test says for itself how it went, so it isn't judged by an older popup.
+  const blocked = service.popupBlockedAt > 0 && !(test.running && !test.blocked)
+  if (!missing.length && blocked) {
+    return (
+      <View style={styles.card}>
+        <CardTitle text="Your phone blocked the popup" />
+        <Text style={styles.body}>
+          {`Hyperfocus tried to show it at ${clockTime(new Date(service.popupBlockedAt))}, but it never appeared. ${
+            isXiaomiPhone()
+              ? 'Allow the first setting below, then test the guard.'
+              : 'In App info, allow Hyperfocus to show pop-ups or start from the background, then test the guard.'
+          }`}
+        </Text>
+        <PrimaryButton label="Test the guard" busy={test.starting} onPress={test.start} />
+        {test.note && !test.running && !test.blocked && <Text style={styles.note}>{test.note}</Text>}
+        {isXiaomiPhone() ? <XiaomiHelp startOpen /> : <LinkButton label="Open App info" onPress={openAppSettings} />}
       </View>
     )
   }
@@ -126,6 +170,7 @@ export default function GuardStatusCard({ now }) {
           <Text style={[styles.note, styles.grow]}>{`${state.appCount} ${state.appCount === 1 ? 'app' : 'apps'} on your list`}</Text>
           <LinkButton label="Edit apps" onPress={openPicker} />
         </View>
+        <XiaomiHelp />
       </View>
     )
   }
@@ -140,30 +185,48 @@ export default function GuardStatusCard({ now }) {
 
   return (
     <View style={styles.card}>
-      <View style={styles.row}>
-        <Ionicons name="alert-circle-outline" size={20} color={color.earlier} />
-        <Text style={styles.title} accessibilityRole="header">
-          Distraction popup is off
-        </Text>
-      </View>
+      <CardTitle text="Distraction popup is off" />
       <Text style={styles.step}>{`${missing.length === 1 ? 'Last step' : 'Next'}: ${copy.step}`}</Text>
       <Text style={styles.body}>{copy.body}</Text>
-      <Pressable
-        style={({ pressed }) => [styles.primary, pressed && styles.pressed]}
-        onPress={act}
-        disabled={saving}
-        accessibilityRole="button"
-        accessibilityLabel={copy.action}
-      >
-        {saving ? <ActivityIndicator color={color.onAccent} /> : <Text style={styles.primaryText}>{copy.action}</Text>}
-      </Pressable>
+      <PrimaryButton label={copy.action} busy={saving} onPress={act} />
       {current === BLOCKER.APPS && saveProblem && <Text style={styles.note}>{SAVE_NOTE[saveProblem]}</Text>}
       {current === BLOCKER.APPS && <LinkButton label="Choose apps myself" onPress={openPicker} />}
       {current === BLOCKER.SERVICE && <RestrictedHelp />}
+      {current === BLOCKER.SERVICE && <XiaomiHelp startOpen />}
       {later.map((b) => (
         <Text key={b} style={styles.note}>{`Then: ${COPY[b].step}`}</Text>
       ))}
     </View>
+  )
+}
+
+/** A card's headline, with the alert icon. */
+function CardTitle({ text }) {
+  const styles = useStyles()
+  const { color } = useTheme()
+  return (
+    <View style={styles.row}>
+      <Ionicons name="alert-circle-outline" size={20} color={color.earlier} />
+      <Text style={styles.title} accessibilityRole="header">
+        {text}
+      </Text>
+    </View>
+  )
+}
+
+function PrimaryButton({ label, busy, onPress }) {
+  const styles = useStyles()
+  const { color } = useTheme()
+  return (
+    <Pressable
+      style={({ pressed }) => [styles.primary, pressed && styles.pressed]}
+      onPress={onPress}
+      disabled={busy}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+    >
+      {busy ? <ActivityIndicator color={color.onAccent} /> : <Text style={styles.primaryText}>{label}</Text>}
+    </Pressable>
   )
 }
 
@@ -186,22 +249,21 @@ function windowText(window) {
  * returns to the front (coming back from Android settings doesn't refocus).
  *
  * @returns {{state: object|null, refresh: () => Promise<void>}} state is
- *   {consent, appCount, serviceOn}, or null until loaded or if unsupported
+ *   {consent, appCount}, or null until loaded or if unsupported
  */
 function useGuardState() {
   const [state, setState] = useState(null)
 
   const refresh = useCallback(async () => {
     if (!isFocusGuardSupported()) return
-    const [consent, serviceOn, appCount] = await Promise.all([
+    const [consent, appCount] = await Promise.all([
       hasConsent(),
-      isServiceEnabled(),
       listFocusTargets().then(
         (targets) => androidTargets(targets).length,
         () => null, // offline: keep the last known count, never claim the list is empty
       ),
     ])
-    setState((prev) => ({ consent, serviceOn, appCount: appCount ?? prev?.appCount ?? null }))
+    setState((prev) => ({ consent, appCount: appCount ?? prev?.appCount ?? null }))
   }, [])
 
   useFocusEffect(
@@ -223,12 +285,15 @@ function useGuardState() {
 /**
  * "Test the guard": start a test, say what to do, and report the result.
  *
- * @returns {{start: () => Promise<void>, starting: boolean, running: boolean, note: string|null}}
+ * @param {number} popupBlockedAt when the phone last blocked a popup (epoch ms, 0 for never)
+ * @returns {{start: () => Promise<void>, starting: boolean, running: boolean, blocked: boolean, note: string|null}}
+ *   blocked: the phone blocked this test's popup
  */
-function useGuardTest() {
+function useGuardTest(popupBlockedAt) {
   const [starting, setStarting] = useState(false)
   const [running, setRunning] = useState(false)
   const [note, setNote] = useState(null)
+  const [startedAt, setStartedAt] = useState(Infinity)
   const timer = useRef(null)
 
   useEffect(() => {
@@ -246,6 +311,7 @@ function useGuardTest() {
   async function start() {
     clearTimeout(timer.current)
     setStarting(true)
+    setStartedAt(Date.now())
     const ok = await startGuardTest()
     setStarting(false)
     setRunning(ok)
@@ -260,7 +326,7 @@ function useGuardTest() {
     }, TEST_BLOCK_MS)
   }
 
-  return { start, starting, running, note }
+  return { start, starting, running, blocked: popupBlockedAt >= startedAt, note }
 }
 
 /** Android's extra lock on accessibility for apps installed outside the Play Store. */
@@ -290,23 +356,8 @@ function Row({ icon, text, action, busy = false, onPress }) {
     <View style={styles.row}>
       <Ionicons name={icon} size={18} color={color.accentText} />
       <Text style={styles.rowText}>{text}</Text>
-      {busy ? <ActivityIndicator color={color.accent} /> : <LinkButton label={action} onPress={onPress} />}
+      {busy ? <ActivityIndicator color={color.accent} /> : action && <LinkButton label={action} onPress={onPress} />}
     </View>
-  )
-}
-
-function LinkButton({ label, onPress }) {
-  const styles = useStyles()
-  return (
-    <Pressable
-      onPress={onPress}
-      hitSlop={spacing.sm}
-      style={({ pressed }) => [styles.link, pressed && styles.pressed]}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-    >
-      <Text style={styles.linkText}>{label}</Text>
-    </Pressable>
   )
 }
 
@@ -338,8 +389,6 @@ const useStyles = makeStyles(({ color }) => ({
   body: { color: color.textSecondary, fontSize: font.md, lineHeight: 20 },
   primary: { paddingVertical: spacing.md, borderRadius: radius.md, alignItems: 'center', backgroundColor: color.accent },
   primaryText: { color: color.onAccent, fontSize: font.md, ...weight('700') },
-  link: { paddingVertical: spacing.xs, alignItems: 'center' },
-  linkText: { color: color.accentText, fontSize: font.md, ...weight('600') },
   unlock: { gap: spacing.xs },
   stepLine: { color: color.textPrimary, fontSize: font.md, lineHeight: 20 },
   note: { color: color.textSecondary, fontSize: font.sm },

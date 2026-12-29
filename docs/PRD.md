@@ -161,7 +161,8 @@ where it's deliberately headed next, not the original MVP guess.
   distraction targets, today's guarded blocks, outcome-only events — with
   detection on the device and only outcomes synced (ADR-0029), and the
   Android popup, with setup status and a test on Today (ADR-0034,
-  ADR-0046). Not built yet: detection in the browser.
+  ADR-0046), which says when the phone itself blocks the popup or has
+  stopped the guard (ADR-0047). Not built yet: detection in the browser.
 
 ### Out of scope for v1
 

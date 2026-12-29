@@ -323,15 +323,39 @@ export async function setAppDistracting(packageName, distracting, targets) {
 // Accessibility service state
 // ---------------------------------------------------------------------------
 
-/** Whether the user has turned the service on in Android's Accessibility settings. */
-export async function isServiceEnabled() {
+/**
+ * The guard's service as Android sees it (ADR-0047). Its switch in the
+ * Accessibility settings (`enabled`) can stay on after the phone has stopped
+ * the service, so `running` is reported apart. `popupBlockedAt` is when the
+ * phone last kept a popup from appearing, 0 when the latest one appeared.
+ *
+ * @returns {Promise<{enabled: boolean, running: boolean, popupBlockedAt: number}>}
+ */
+export async function guardServiceStatus() {
+  const off = { enabled: false, running: false, popupBlockedAt: 0 }
+  if (!isFocusGuardSupported()) return off
+  try {
+    const status = await FocusGuard.getServiceStatus()
+    trackPermission('accessibility_service', !!status.enabled)
+    return status
+  } catch (err) {
+    trackNativeError('focus_guard', 'getServiceStatus', err)
+    return off
+  }
+}
+
+/**
+ * Open one of xiaomi.js's settings pages.
+ *
+ * @param {'popups'|'autostart'|'quick_ball'|'lock_screen'} page
+ * @returns {Promise<boolean>} false when the phone has no page to open
+ */
+export async function openPhoneSettings(page) {
   if (!isFocusGuardSupported()) return false
   try {
-    const enabled = await FocusGuard.isServiceEnabled()
-    trackPermission('accessibility_service', !!enabled)
-    return enabled
+    return await FocusGuard.openPhoneSettings(page)
   } catch (err) {
-    trackNativeError('focus_guard', 'isServiceEnabled', err)
+    trackNativeError('focus_guard', 'openPhoneSettings', err)
     return false
   }
 }

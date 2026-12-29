@@ -31,8 +31,9 @@ data class NudgeState(
  *
  * Without this, the service would re-open the nudge the instant it closed
  * (the distracting app is back in front). The rules:
- *  - launching a nudge quiets the block for [FocusConstants.LAUNCH_DEBOUNCE_MS]
- *    so a burst of window events opens one screen, not several;
+ *  - a nudge that appeared quiets the block for [FocusConstants.LAUNCH_DEBOUNCE_MS]
+ *    so a burst of window events opens one screen, not several (until it
+ *    appears, [NudgeLaunchTracker] does that);
  *  - "Go now" or a dismissal re-arms after [FocusConstants.REARM_MS];
  *  - "5 more minutes" quiets for [FocusConstants.SNOOZE_MS] and can be used once per
  *    occurrence;
@@ -70,8 +71,8 @@ object NudgePolicy {
     /** Whether the "5 more minutes" button is offered: once per occurrence. */
     fun canSnooze(state: NudgeState?): Boolean = state?.snoozeUsed != true
 
-    /** State right after the nudge screen was launched at [nowMillis]. */
-    fun afterLaunch(state: NudgeState?, nowMillis: Long): NudgeState {
+    /** State right after the nudge screen appeared at [nowMillis]. */
+    fun afterShown(state: NudgeState?, nowMillis: Long): NudgeState {
         val current = state ?: NudgeState()
         return current.copy(quietUntilMillis = nowMillis + FocusConstants.LAUNCH_DEBOUNCE_MS)
     }

@@ -20,6 +20,15 @@ class UsageEventsTest {
     }
 
     @Test
+    fun aBlockedNudgeIsItsOwnEventNotAShownOne() {
+        val e = UsageEvents.nudgeBlocked("b1", "com.instagram.android", 1000)
+        assertEquals("nudge_blocked", e.getString("type"))
+        assertEquals("b1", e.getJSONObject("properties").getString("block_id"))
+        assertEquals("com.instagram.android", e.getJSONObject("properties").getString("package"))
+        assertTrue(UsageEvents.isGuardTest(UsageEvents.nudgeBlocked("guard-test-1", "com.x", 1)))
+    }
+
+    @Test
     fun nudgeResponseMeasuresTimeToRespond() {
         val e = UsageEvents.nudgeResponse("b1", "com.x", "went_back", shownAtMillis = 1000, atMillis = 3500)
         val p = e.getJSONObject("properties")

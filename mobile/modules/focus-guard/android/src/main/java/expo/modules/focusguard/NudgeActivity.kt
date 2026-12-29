@@ -27,6 +27,9 @@ import java.util.Date
  * The usage log (ADR-0036) tells those apart: Back is "dismissed", leaving
  * without choosing (Home, screen off) is "ignored".
  *
+ * It counts as shown only once it is on screen ([onResume]): some phones hold
+ * it back and open it later inside Hyperfocus, where it just closes (ADR-0047).
+ *
  * Each answer goes through [record]: update the nudge memory, queue the
  * outcome for JS to POST /focus/events, queue the usage-log answer with
  * its time to respond, and signal a live JS bridge.
@@ -35,8 +38,16 @@ class NudgeActivity : AppCompatActivity() {
 
     private var answered = false
 
+    /** When this nudge appeared (epoch ms); 0 until it is on screen. */
+    private var shownAtMillis = 0L
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        shownAtMillis = savedInstanceState?.getLong(STATE_SHOWN_AT) ?: 0L
+        if (shownAtMillis == 0L && !isPending(intent)) {
+            finish()
+            return
+        }
         setContentView(R.layout.activity_nudge)
         onBackPressedDispatcher.addCallback(
             this,
@@ -49,15 +60,62 @@ class NudgeActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (!isPending(intent)) return
         setIntent(intent)
         answered = false
+        shownAtMillis = 0L
         bind(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (shownAtMillis != 0L || isFinishing) return
+        if (FocusGuardService.launches.appeared(launchToken(intent))) recordShown() else finish()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putLong(STATE_SHOWN_AT, shownAtMillis)
     }
 
     override fun onStop() {
         super.onStop()
         // Home, recents, screen off: the user left without choosing.
-        if (!answered && !isChangingConfigurations) answer(FocusOutcome.DISMISSED, RESPONSE_IGNORED)
+        if (shownAtMillis != 0L && !answered && !isChangingConfigurations) answer(FocusOutcome.DISMISSED, RESPONSE_IGNORED)
+    }
+
+    private fun launchToken(intent: Intent): Long = intent.getLongExtra(FocusConstants.EXTRA_LAUNCH_TOKEN, 0L)
+
+    private fun isPending(intent: Intent): Boolean = FocusGuardService.launches.isPending(launchToken(intent))
+
+    /** The nudge is on screen: start its quiet time, and note that the phone lets it through. */
+    private fun recordShown() {
+        shownAtMillis = System.currentTimeMillis()
+        val block = blockOf(intent) ?: return
+        val state = FocusGuardStore.readState(this, block.key)
+        FocusGuardStore.writeState(this, block.key, NudgePolicy.afterShown(state, shownAtMillis))
+        FocusGuardStore.setPopupBlockedAt(this, 0L)
+        FocusGuardStore.enqueueUsage(
+            this,
+            UsageEvents.nudgeShown(
+                block.id,
+                intent.getStringExtra(FocusConstants.EXTRA_PACKAGE).orEmpty(),
+                intent.getBooleanExtra(FocusConstants.EXTRA_CAN_SNOOZE, false),
+                shownAtMillis,
+            ),
+        )
+    }
+
+    /** The block [intent] is about, or null when it names none. */
+    private fun blockOf(intent: Intent): GuardedBlock? {
+        val id = intent.getStringExtra(FocusConstants.EXTRA_BLOCK_ID) ?: return null
+        return GuardedBlock(
+            id = id,
+            text = intent.getStringExtra(FocusConstants.EXTRA_TEXT).orEmpty(),
+            reminderPhrase = intent.getStringExtra(FocusConstants.EXTRA_PHRASE),
+            startMillis = intent.getLongExtra(FocusConstants.EXTRA_BLOCK_START, 0L),
+            endMillis = intent.getLongExtra(FocusConstants.EXTRA_BLOCK_END, 0L),
+        )
     }
 
     private fun bind(intent: Intent) {
@@ -85,25 +143,19 @@ class NudgeActivity : AppCompatActivity() {
     private fun answer(outcome: FocusOutcome, response: String = outcome.wire) {
         if (answered) return
         answered = true
-        val blockId = intent.getStringExtra(FocusConstants.EXTRA_BLOCK_ID) ?: run {
+        val block = blockOf(intent) ?: run {
             finish()
             return
         }
         record(
             this,
-            GuardedBlock(
-                id = blockId,
-                text = intent.getStringExtra(FocusConstants.EXTRA_TEXT).orEmpty(),
-                reminderPhrase = intent.getStringExtra(FocusConstants.EXTRA_PHRASE),
-                startMillis = intent.getLongExtra(FocusConstants.EXTRA_BLOCK_START, 0L),
-                endMillis = intent.getLongExtra(FocusConstants.EXTRA_BLOCK_END, 0L),
-            ),
+            block,
             outcome,
             System.currentTimeMillis(),
             NudgeAnswer(
                 response = response,
                 observedPackage = intent.getStringExtra(FocusConstants.EXTRA_PACKAGE),
-                shownAtMillis = intent.getLongExtra(FocusConstants.EXTRA_SHOWN_AT, 0L),
+                shownAtMillis = shownAtMillis,
             ),
         )
         try {
@@ -132,6 +184,8 @@ class NudgeActivity : AppCompatActivity() {
 
     companion object {
 
+        private const val STATE_SHOWN_AT = "shownAt"
+
         /** Usage-log response for Back on the nudge. */
         const val RESPONSE_DISMISSED = "dismissed"
 
@@ -144,7 +198,7 @@ class NudgeActivity : AppCompatActivity() {
             block: GuardedBlock,
             canSnooze: Boolean,
             observedPackage: String,
-            shownAtMillis: Long,
+            launchToken: Long,
         ): Intent =
             Intent(context, NudgeActivity::class.java).apply {
                 flags = FocusGuardService.NUDGE_FLAGS
@@ -155,7 +209,7 @@ class NudgeActivity : AppCompatActivity() {
                 putExtra(FocusConstants.EXTRA_PHRASE, block.reminderPhrase)
                 putExtra(FocusConstants.EXTRA_CAN_SNOOZE, canSnooze)
                 putExtra(FocusConstants.EXTRA_PACKAGE, observedPackage)
-                putExtra(FocusConstants.EXTRA_SHOWN_AT, shownAtMillis)
+                putExtra(FocusConstants.EXTRA_LAUNCH_TOKEN, launchToken)
             }
 
         /**

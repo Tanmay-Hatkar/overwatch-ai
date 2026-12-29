@@ -7,6 +7,7 @@
  */
 import { describe, it, expect, jest, beforeEach } from '@jest/globals'
 
+jest.mock('./phoneClock', () => ({ is24HourClock: jest.fn(() => null) }))
 jest.mock('react-native', () => ({
   Platform: { OS: 'android' },
 }))
@@ -23,7 +24,8 @@ jest.mock('../../modules/focus-guard', () => ({
     setPlan: jest.fn(() => Promise.resolve()),
     clearPlan: jest.fn(() => Promise.resolve()),
     setEnabled: jest.fn(() => Promise.resolve()),
-    isServiceEnabled: jest.fn(() => Promise.resolve(true)),
+    getServiceStatus: jest.fn(() => Promise.resolve({ enabled: true, running: true, popupBlockedAt: 0 })),
+    openPhoneSettings: jest.fn(() => Promise.resolve(true)),
     openAccessibilitySettings: jest.fn(() => Promise.resolve()),
     listLaunchableApps: jest.fn(() => Promise.resolve([])),
     drainAnsweredNudges: jest.fn(() => Promise.resolve([])),
@@ -62,6 +64,8 @@ import {
   toFocusEvent,
   toNativePlan,
   withdrawConsent,
+  guardServiceStatus,
+  openPhoneSettings,
 } from './focusGuard'
 
 const TODAY = {
@@ -414,6 +418,20 @@ describe('flushAnsweredNudges', () => {
     const late = jest.fn()
     subscribeMoveRequests(late)
     expect(late).toHaveBeenCalledWith('b1')
+  })
+})
+
+describe('the phone’s own state', () => {
+  it('reports a service that is switched on but not running as such', async () => {
+    FocusGuard.getServiceStatus.mockResolvedValueOnce({ enabled: true, running: false, popupBlockedAt: 5 })
+    expect(await guardServiceStatus()).toEqual({ enabled: true, running: false, popupBlockedAt: 5 })
+  })
+
+  it('never claims a running guard or an opened page when the native call fails', async () => {
+    FocusGuard.getServiceStatus.mockRejectedValueOnce(new Error('gone'))
+    expect(await guardServiceStatus()).toEqual({ enabled: false, running: false, popupBlockedAt: 0 })
+    FocusGuard.openPhoneSettings.mockRejectedValueOnce(new Error('gone'))
+    expect(await openPhoneSettings('popups')).toBe(false)
   })
 })
 

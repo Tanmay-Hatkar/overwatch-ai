@@ -19,6 +19,9 @@ object FocusConstants {
     /** Quiet window after launching a nudge, so one burst of window events opens one screen. */
     const val LAUNCH_DEBOUNCE_MS: Long = 10 * 1000L
 
+    /** How long a launched nudge may take to appear before it counts as blocked by the phone. */
+    const val APPEAR_TIMEOUT_MS: Long = 3 * 1000L
+
     /** Broadcast when the user answers a nudge, so a live JS bridge drains the queue at once. */
     const val ACTION_NUDGE_ANSWERED = "expo.modules.focusguard.action.NUDGE_ANSWERED"
 
@@ -30,7 +33,7 @@ object FocusConstants {
     const val EXTRA_PHRASE = "reminderPhrase"
     const val EXTRA_CAN_SNOOZE = "canSnooze"
     const val EXTRA_PACKAGE = "observedPackage"
-    const val EXTRA_SHOWN_AT = "shownAt"
+    const val EXTRA_LAUNCH_TOKEN = "launchToken"
 
     /** Most usage-log entries kept while JS hasn't drained them (ADR-0036). */
     const val USAGE_QUEUE_MAX = 500
@@ -58,4 +61,5 @@ object FocusConstants {
     const val PREFS_KEY_OUTCOME_QUEUE = "outcomeQueue"
     const val PREFS_KEY_USAGE_ENABLED = "usageLogEnabled"
     const val PREFS_KEY_USAGE_QUEUE = "usageQueue"
+    const val PREFS_KEY_BLOCKED_AT = "popupBlockedAt"
 }

@@ -18,6 +18,7 @@ function mockScreen(label, target) {
   }
 }
 jest.mock('../screens/TodayScreen', () => mockScreen('today screen', 'FocusGuard'))
+jest.mock('../screens/UpcomingScreen', () => mockScreen('upcoming screen'))
 jest.mock('../screens/ChatScreen', () => mockScreen('chat screen'))
 jest.mock('../screens/GoalsScreen', () => mockScreen('goals screen'))
 jest.mock('../screens/ReflectScreen', () => mockScreen('reflect screen'))
@@ -45,6 +46,6 @@ describe('AppTabs — distraction guard routes', () => {
       fireEvent.press(screen.getByText('guard screen'))
     })
     expect(screen.getByText('today screen')).toBeTruthy()
-    expect(screen.getAllByRole('tab')).toHaveLength(4)
+    expect(screen.getAllByRole('tab')).toHaveLength(5)
   })
 })

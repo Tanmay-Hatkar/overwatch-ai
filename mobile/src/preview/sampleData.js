@@ -92,6 +92,9 @@ export function sampleCommitments(now = new Date()) {
     commitment(8, { text: 'Dentist appointment', due_at: at(2 * DAY_MS + HOUR_MS), duration_minutes: 45, reminder_lead_minutes: 60 }, now),
     commitment(9, { text: 'Weekly review', due_at: at(3 * DAY_MS), recurrence: 'weekly' }, now),
     commitment(11, { text: 'Follow up with Acme', kind: 'follow_up', due_on: localDay(now), recurrence: 'every_n_days', repeat_every_days: 4, times_done: 1 }, now),
+    commitment(12, { text: 'Renew the car insurance', due_at: at(-7 * DAY_MS) }, now),
+    commitment(13, { text: 'Plan the team dinner', due_at: at(-7 * DAY_MS - HOUR_MS), duration_minutes: 30, status: 'done' }, now),
+    commitment(14, { text: 'Follow up with Globex', kind: 'follow_up', due_on: localDay(new Date(now.getTime() - 6 * DAY_MS)) }, now),
     commitment(10, { text: 'Book flights for the wedding', status: 'done' }, now),
   ]
 }

@@ -50,6 +50,7 @@ After that, you're not just "familiar" — you can confidently add a feature.
        │           │   ├─ TodayScreen   (Now/Next card, today's timeline of     │
        │           │   │                 timed blocks + calendar events,        │
        │           │   │                 untimed todos; ADR-0028, ADR-0031)     │
+       │           │   ├─ UpcomingScreen (last, this and next week; ADR-0051)   │
        │           │   ├─ ChatScreen    (the conversational surface: capture,   │
        │           │   │                 edit, clarify chips, stale check-ins)  │
        │           │   ├─ GoalsScreen   (weekly rate goals)                     │

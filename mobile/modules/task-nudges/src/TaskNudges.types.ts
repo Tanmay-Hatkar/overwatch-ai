@@ -12,8 +12,14 @@ export type Intensity = 'chill' | 'normal' | 'unhinged'
 
 export type NudgeSettings = { intensity: Intensity; dailyBudget: number }
 
-/** What Android reports as switched off for reminders. A maker's own switches may not show here. */
-export type NotificationLimits = { off?: boolean; silent?: boolean; hiddenOnLockScreen?: boolean }
+export type NotificationKind = 'reminders' | 'lastCall' | 'timer'
+
+/** The kinds Android reports as off, silent or hidden. A maker's own switches may not show here. */
+export type NotificationLimits = {
+  off?: NotificationKind[]
+  silent?: NotificationKind[]
+  hiddenOnLockScreen?: NotificationKind[]
+}
 
 /** A usage-log event recorded natively (ADR-0036): ids and numbers only. */
 export type NativeUsageEvent = {

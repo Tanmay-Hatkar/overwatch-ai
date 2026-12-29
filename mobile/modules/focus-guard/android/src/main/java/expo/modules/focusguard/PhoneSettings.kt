@@ -31,7 +31,7 @@ object PhoneSettings {
         )
         "autostart" -> listOf(Intent("miui.intent.action.OP_AUTO_START").setPackage(MIUI_SECURITY_APP), appInfo(context))
         "quick_ball" -> listOf(Intent("miui.intent.action.TOUCH_ASSISTANT_SETTINGS"), Intent(Settings.ACTION_SETTINGS))
-        "battery" -> listOf(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS), appInfo(context))
+        "battery" -> listOf(appInfo(context))
         "notifications" -> listOf(
             Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
             appInfo(context),

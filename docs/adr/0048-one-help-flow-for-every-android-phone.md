@@ -25,8 +25,8 @@ This replaces point 6 of ADR-0047. The rest of ADR-0047 stands.
    Accessibility switch the user can't turn on. Nothing shows while the guard
    is ready.
 2. **Every phone gets general steps** with buttons to Android's own pages:
-   App info, battery limits, notifications (sound and lock screen), and a force
-   stop to clear a dead guard.
+   App info (battery limits, and a force stop to clear a dead guard) and
+   notifications (sound and lock screen).
 3. **A maker's own settings are optional extras in one table**
    (`MAKER_SETTINGS` in `lib/phoneSettings.js`): "On your phone this is called
    ...", its path, and steps that exist only there. An entry needs a name and
@@ -35,8 +35,8 @@ This replaces point 6 of ADR-0047. The rest of ADR-0047 stands.
 4. **The text the user reads names no brand.** Settings go by the names on the phone.
 5. **Nothing else branches on brand.** The native module tries a maker's page
    first and falls back to Android's.
-6. **Where Android reports that reminders are off, silent or hidden on the lock
-   screen, the help says so.** Otherwise it stays a step to check, because a
+6. **Where Android reports that reminders, the must-do last call or the timer
+   are off, silent or hidden on the lock screen, the help names which.** Otherwise it stays a step to check, because a
    maker's own switches may not show in what Android reports.
 
 ## Consequences

@@ -74,21 +74,30 @@ object NudgeNotifier {
     }
 
     /**
-     * What Android reports as switched off for reminders: "off" (none are
-     * shown), "silent" and "hiddenOnLockScreen". A maker's own switches may
-     * not show here. Channels exist from Android 8.
+     * What Android reports as "off", "silent" and "hiddenOnLockScreen", each
+     * listing the kinds it applies to: "reminders", "lastCall", "timer". The
+     * timer is silent by design, so it is never listed as silent. A maker's
+     * own switches may not show here. Channels exist from Android 8.
      */
-    fun limits(context: Context): Map<String, Boolean> {
+    fun limits(context: Context): Map<String, List<String>> {
+        val channelIds = mapOf(
+            "reminders" to NudgeConstants.CHANNEL_NUDGES,
+            "lastCall" to NudgeConstants.CHANNEL_URGENT,
+            "timer" to NudgeConstants.CHANNEL_TIMER,
+        )
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return mapOf("off" to channelIds.keys.toList())
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return emptyMap()
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return emptyMap()
-        val off = !NotificationManagerCompat.from(context).areNotificationsEnabled()
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return mapOf("off" to off)
-        val nudges = manager.getNotificationChannel(NudgeConstants.CHANNEL_NUDGES) ?: return mapOf("off" to off)
-        val timer = manager.getNotificationChannel(NudgeConstants.CHANNEL_TIMER)
+        val channels = channelIds.mapNotNull { (kind, id) -> manager.getNotificationChannel(id)?.let { kind to it } }
+        val (off, on) = channels.partition { (_, channel) -> channel.importance == NotificationManager.IMPORTANCE_NONE }
+        val silent = on.filter { (kind, channel) ->
+            kind != "timer" && (channel.importance < NotificationManager.IMPORTANCE_DEFAULT || channel.sound == null)
+        }
+        val hidden = on.filter { (_, channel) -> channel.lockscreenVisibility == Notification.VISIBILITY_SECRET }
         return mapOf(
-            "off" to (off || nudges.importance == NotificationManager.IMPORTANCE_NONE),
-            "silent" to (nudges.importance < NotificationManager.IMPORTANCE_DEFAULT || nudges.sound == null),
-            "hiddenOnLockScreen" to listOfNotNull(nudges, timer)
-                .any { it.lockscreenVisibility == Notification.VISIBILITY_SECRET },
+            "off" to off.map { it.first },
+            "silent" to silent.map { it.first },
+            "hiddenOnLockScreen" to hidden.map { it.first },
         )
     }
 

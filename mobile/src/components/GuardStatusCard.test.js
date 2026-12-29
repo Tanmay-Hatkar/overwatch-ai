@@ -273,7 +273,8 @@ describe('GuardStatusCard', () => {
       expect(getByText('1. Let Hyperfocus run in the background without battery limits')).toBeTruthy()
       expect(getByText('2. Open App info and tap “Force stop”')).toBeTruthy()
       expect(getByText('3. Open Hyperfocus again and switch the guard on in Accessibility')).toBeTruthy()
-      await fireEvent.press(getByLabelText('Open battery settings'))
+      expect(getByText(/open Battery and choose the option without limits/)).toBeTruthy()
+      await fireEvent.press(getByLabelText('Open App info for battery'))
       expect(guard.openPhoneSettings).toHaveBeenLastCalledWith('battery')
       await fireEvent.press(getByLabelText('Open App info'))
       expect(guard.openAppSettings).toHaveBeenCalled()
@@ -358,7 +359,7 @@ describe('GuardStatusCard', () => {
       expect(await findByText('Your phone blocked the popup')).toBeTruthy()
       for (const [button, page] of [
         ['Open App info', 'popups'],
-        ['Open battery settings', 'battery'],
+        ['Open App info for battery', 'battery'],
         ['Open notifications', 'notifications'],
       ]) {
         await fireEvent.press(await findByLabelText(button))
@@ -378,7 +379,7 @@ describe('GuardStatusCard', () => {
       ).toBeTruthy()
       for (const [button, page] of [
         ['Open permissions', 'popups'],
-        ['Open battery settings', 'battery'],
+        ['Open App info for battery', 'battery'],
         ['Open notifications', 'notifications'],
         ['Open autostart', 'autostart'],
       ]) {
@@ -432,12 +433,16 @@ describe('GuardStatusCard', () => {
     })
 
     it.each([
-      [{ off: true }, /reminders are switched off/],
-      [{ silent: true }, /reminders are silent now/],
-      [{ hiddenOnLockScreen: true }, /hidden on the lock screen now/],
-      [{ silent: true, hiddenOnLockScreen: true }, /silent and hidden on the lock screen/],
-      [{ off: false, silent: false, hiddenOnLockScreen: false }, /Some phones switch these off/],
-    ])('says what Android reports about reminders: %j', async (limits, text) => {
+      [{ off: ['reminders', 'lastCall', 'timer'] }, /right now reminders, the must-do last call and the timer are switched off\.$/],
+      [{ off: ['timer'] }, /right now the timer is switched off\.$/],
+      [{ silent: ['lastCall'] }, /right now the must-do last call is silent\.$/],
+      [{ hiddenOnLockScreen: ['timer'] }, /right now the timer is hidden on the lock screen\.$/],
+      [
+        { silent: ['reminders'], hiddenOnLockScreen: ['reminders', 'timer'] },
+        /right now reminders are silent; reminders and the timer are hidden on the lock screen\.$/,
+      ],
+      [{ off: [], silent: [], hiddenOnLockScreen: [] }, /Some phones switch these off/],
+    ])('says what Android reports, naming each kind: %j', async (limits, text) => {
       requireOptionalNativeModule.mockReturnValue({ notificationLimits: () => limits, is24HourClock: () => false })
       setup()
       serviceIs({ enabled: true, running: true, popupBlockedAt: BLOCKED_AT })

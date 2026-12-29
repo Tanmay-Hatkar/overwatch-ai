@@ -25,9 +25,9 @@ const POPUPS = {
 const BATTERY = {
   page: 'battery',
   title: 'Let Hyperfocus run in the background without battery limits',
-  why: 'Some phones stop apps in the background to save power.',
+  why: 'Some phones stop apps in the background to save power. In App info, open Battery and choose the option without limits. Many phones call it “Unrestricted”, but the name varies.',
   path: 'App info › Battery',
-  action: 'Open battery settings',
+  action: 'Open App info for battery',
 }
 
 const NOTIFICATIONS = {
@@ -84,9 +84,21 @@ function makerSettings() {
 /** What Accessibility calls the list the guard is in. */
 export const accessibilityListName = () => makerSettings().accessibilityList ?? ACCESSIBILITY_LIST
 
+/** What the user calls each kind of notification the native module reports on. */
+const NOTIFICATION_KINDS = { reminders: 'reminders', lastCall: 'the must-do last call', timer: 'the timer' }
+
+/** "reminders and the timer are silent", or null when the state applies to none. */
+function limitClause(kinds, state) {
+  if (!kinds?.length) return null
+  const names = kinds.map((kind) => NOTIFICATION_KINDS[kind])
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]
+  const verb = names.length > 1 || kinds[0] === 'reminders' ? 'are' : 'is'
+  return `${list} ${verb} ${state}`
+}
+
 /**
- * What Android itself says is switched off for reminders. A maker's own
- * switches may not show up there, so null doesn't mean all is well.
+ * Which notifications Android itself says are off, silent or hidden. A maker's
+ * own switches may not show up there, so null doesn't mean all is well.
  *
  * @returns {string|null}
  */
@@ -97,11 +109,12 @@ function notificationProblem() {
   } catch {
     return null
   }
-  if (limits.off) return 'Android says reminders are switched off now.'
-  if (limits.silent && limits.hiddenOnLockScreen) return 'Android says reminders are silent and hidden on the lock screen now.'
-  if (limits.silent) return 'Android says reminders are silent now.'
-  if (limits.hiddenOnLockScreen) return 'Android says reminders are hidden on the lock screen now.'
-  return null
+  const clauses = [
+    limitClause(limits.off, 'switched off'),
+    limitClause(limits.silent, 'silent'),
+    limitClause(limits.hiddenOnLockScreen, 'hidden on the lock screen'),
+  ].filter(Boolean)
+  return clauses.length ? `Android says that right now ${clauses.join('; ')}.` : null
 }
 
 /**

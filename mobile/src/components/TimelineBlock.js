@@ -21,10 +21,11 @@ import { font, makeStyles, radius, spacing, type, useTheme, weight } from '../th
  *   block     — a planToday() timeline entry: { commitment, start, end, phase }
  *   onToggle  — mark done / not done
  *   onPress   — open the edit sheet
+ *   onMove    — offer times to move it to
  *   isFirst   — first row of the timeline (no rail above the marker)
  *   isLast    — last row of the timeline (no rail below the marker)
  */
-export default function TimelineBlock({ block, onToggle, onPress, isFirst = false, isLast = false }) {
+export default function TimelineBlock({ block, onToggle, onPress, onMove, isFirst = false, isLast = false }) {
   const styles = useStyles()
   const { commitment, start, end, phase } = block
   const isDone = commitment.status === 'done'
@@ -52,7 +53,7 @@ export default function TimelineBlock({ block, onToggle, onPress, isFirst = fals
       </View>
       <View style={styles.item}>
         <SwipeRow done={isDone} onComplete={() => onToggle(commitment)}>
-          <TodoItem commitment={commitment} onToggle={onToggle} onPress={onPress} phase={phase} timeChip={chip} />
+          <TodoItem commitment={commitment} onToggle={onToggle} onPress={onPress} onMove={onMove} phase={phase} timeChip={chip} />
         </SwipeRow>
       </View>
     </View>

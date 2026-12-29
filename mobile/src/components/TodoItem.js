@@ -1,5 +1,6 @@
 import { Pressable, Text, View } from 'react-native'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
+import IconButton from './IconButton'
 import { font, makeStyles, radius, spacing, type, useTheme, weight } from '../theme'
 import { formatDuration } from '../lib/duration'
 import { kindMeta } from '../lib/kinds'
@@ -29,8 +30,11 @@ import { clockTime } from '../lib/today'
  * ADR-0041) as a small muted icon and word with the other meta icons (in
  * the chip row on the timeline). The starred must-do (ADR-0044) adds an
  * orange star.
+ *
+ * With `onMove`, an open row ends in a clock button that offers times to move
+ * it to in one tap (ADR-0053).
  */
-export default function TodoItem({ commitment, onToggle, onPress, phase = null, timeChip = null }) {
+export default function TodoItem({ commitment, onToggle, onPress, onMove, phase = null, timeChip = null }) {
   const styles = useStyles()
   const { color } = useTheme()
   const isDone = commitment.status === 'done'
@@ -114,6 +118,15 @@ export default function TodoItem({ commitment, onToggle, onPress, phase = null, 
           </View>
         )}
       </View>
+      {!!onMove && !isDone && (
+        <IconButton
+          icon="time-outline"
+          label={`Move ${commitment.text} to another time`}
+          tone="plain"
+          onPress={() => onMove(commitment)}
+          style={styles.move}
+        />
+      )}
     </Pressable>
   )
 }
@@ -183,6 +196,8 @@ const useStyles = makeStyles(({ color }) => ({
   },
   checkboxChecked: { backgroundColor: color.textPrimary, borderColor: color.textPrimary },
   textCol: { flex: 1 },
+  // The full touch target, without making the row taller.
+  move: { alignSelf: 'center', marginVertical: -spacing.sm, marginRight: -spacing.sm },
   chipRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, marginBottom: spacing.xs + 2 },
   icons: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   text: { ...type.rowTitle, color: color.textPrimary },

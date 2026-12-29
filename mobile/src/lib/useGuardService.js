@@ -6,9 +6,16 @@ import { guardServiceStatus } from './focusGuard'
 /**
  * What the guard's Android service is doing (ADR-0047). STARTING is the short
  * wait after the phone restarted it; STOPPED means it is switched on in
- * Accessibility but Android is not running it.
+ * Accessibility but Android is not running it. BLOCKED means it runs, but the
+ * phone kept its latest popup from appearing.
  */
-export const GUARD_SERVICE = { OFF: 'off', STARTING: 'starting', RUNNING: 'running', STOPPED: 'stopped' }
+export const GUARD_SERVICE = {
+  OFF: 'off',
+  STARTING: 'starting',
+  RUNNING: 'running',
+  STOPPED: 'stopped',
+  BLOCKED: 'blocked',
+}
 
 /** Android normally has the service back within a second or two of the app opening. */
 export const RESTART_GRACE_MS = 10_000
@@ -35,7 +42,8 @@ export function useGuardService() {
     clearTimeout(timer.current)
     if (!enabled || running) {
       downSince.current = null
-      setService({ state: enabled ? GUARD_SERVICE.RUNNING : GUARD_SERVICE.OFF, popupBlockedAt })
+      const on = popupBlockedAt > 0 ? GUARD_SERVICE.BLOCKED : GUARD_SERVICE.RUNNING
+      setService({ state: enabled ? on : GUARD_SERVICE.OFF, popupBlockedAt })
       return
     }
     downSince.current ??= Date.now()

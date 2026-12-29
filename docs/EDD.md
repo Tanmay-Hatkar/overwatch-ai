@@ -248,8 +248,8 @@ private usage log does, while it is switched on (ADR-0036).
   again, and the late screen closes itself.
 - `getServiceStatus` tells the switch in Accessibility (`enabled`) from
   Android really running the service (`running`). `lib/useGuardService.js`
-  turns both into off / starting / running / stopped, with a 10-second wait
-  before "stopped".
+  turns these into off / starting / running / stopped / blocked, with a
+  10-second wait before "stopped", for the Today card and the guard screen.
 - `PhoneSettings.kt` and `lib/xiaomi.js` — the settings a Xiaomi, Redmi or
   POCO phone needs, with a button to each page (`GuardHelp.js`).
 - `FocusGuardStore` — the cached plan (set by

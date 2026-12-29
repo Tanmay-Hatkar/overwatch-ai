@@ -15,7 +15,7 @@ import { Ionicons } from '@react-native-vector-icons/ionicons'
 import ScreenHeader from '../components/ScreenHeader'
 import { BackButton } from './FocusDisclosureScreen'
 import ConfirmModal from '../components/ConfirmModal'
-import { StoppedGuardSteps, XiaomiHelp } from '../components/GuardHelp'
+import { BLOCKED_POPUP_TITLE, BlockedPopupSteps, StoppedGuardSteps, XiaomiHelp } from '../components/GuardHelp'
 import { listFocusTargets } from '../api'
 import {
   androidTargets,
@@ -36,6 +36,7 @@ const STATUS = {
   },
   [GUARD_SERVICE.STARTING]: { title: 'Checking the guard…' },
   [GUARD_SERVICE.STOPPED]: { title: 'The guard has stopped' },
+  [GUARD_SERVICE.BLOCKED]: { title: BLOCKED_POPUP_TITLE },
   [GUARD_SERVICE.OFF]: {
     title: 'One more step',
     body: 'Turn on “Hyperfocus distraction guard” in Android’s Accessibility settings.',
@@ -46,7 +47,7 @@ const STATUS = {
  * FocusGuardScreen — pick the apps that distract you (ADR-0034).
  *
  * Shows whether Android is running the accessibility service (with a shortcut
- * to its settings), then every launchable app with a switch. A switch
+ * to its settings) and whether the phone blocked its latest popup, then every launchable app with a switch. A switch
  * writes an android_package target through the focus targets API
  * (ADR-0029) and re-syncs the plan the native guard evaluates. Reached
  * only after the disclosure was accepted; without consent it hands over
@@ -129,6 +130,7 @@ export default function FocusGuardScreen({ navigation }) {
   }
 
   const serviceOn = service.state === GUARD_SERVICE.RUNNING
+  const blocked = service.state === GUARD_SERVICE.BLOCKED
   const status = STATUS[service.state]
   const header = (
     <View>
@@ -142,6 +144,11 @@ export default function FocusGuardScreen({ navigation }) {
           <Text style={styles.statusTitle}>{status.title}</Text>
           {status.body && <Text style={styles.statusBody}>{status.body}</Text>}
           {service.state === GUARD_SERVICE.STOPPED && <StoppedGuardSteps />}
+          {blocked && (
+            <BlockedPopupSteps blockedAt={service.popupBlockedAt}>
+              <Text style={styles.statusBody}>“Test the guard” is on the Today screen.</Text>
+            </BlockedPopupSteps>
+          )}
         </View>
       </View>
       {service.state === GUARD_SERVICE.OFF && (
@@ -154,7 +161,7 @@ export default function FocusGuardScreen({ navigation }) {
           <Text style={styles.settingsText}>Open Accessibility settings</Text>
         </Pressable>
       )}
-      <XiaomiHelp />
+      {!blocked && <XiaomiHelp />}
       <Text style={styles.sectionTitle}>Distracting apps</Text>
       <Text style={styles.sectionSub}>
         {chosen.size === 0 ? 'Pick the apps that pull you away.' : `${chosen.size} picked`}

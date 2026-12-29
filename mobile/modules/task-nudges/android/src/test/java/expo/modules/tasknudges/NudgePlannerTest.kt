@@ -81,6 +81,42 @@ class NudgePlannerTest {
     }
 
     @Test
+    fun `the stop question is on time only at the must-do's own time`() {
+        val asking = PlannerState(ladderAnchors = mapOf("m" to today.minusDays(2).toString()))
+        val timed = item("m", dueAt = at(18, 32, today.minusDays(2)), recurrence = "daily", mustDo = true)
+        fun ask(must: TaskItem, now: Long) = plan(listOf(must), now = now, state = asking).on(today).single()
+
+        val onTime = ask(timed, now = at(8))
+        assertEquals(NudgeKind.LADDER_STOP, onTime.kind)
+        assertEquals(at(18, 32), onTime.fireAtMillis)
+        assertTrue(onTime.atChosenTime)
+
+        val movedToSlot = ask(timed, now = at(18, 40))
+        assertEquals(NudgeKind.LADDER_STOP, movedToSlot.kind)
+        assertEquals(at(19), movedToSlot.fireAtMillis)
+        assertFalse(movedToSlot.atChosenTime)
+
+        val untimed = ask(item("m", mustDo = true), now = at(8))
+        assertEquals(NudgeKind.LADDER_STOP, untimed.kind)
+        assertFalse(untimed.atChosenTime)
+    }
+
+    @Test
+    fun `a must-do too late for the ladder still gets its own reminder`() {
+        val lateOnes = listOf(
+            item("m", dueAt = at(23, 15), mustDo = true),
+            item("m", dueAt = at(23, 30), lead = 15, mustDo = true),
+            item("m", dueAt = at(23, 15, today.minusDays(1)), recurrence = "daily", mustDo = true),
+        )
+        for (must in lateOnes) {
+            val nudge = plan(listOf(must), now = at(20)).on(today).single()
+            assertEquals(NudgeKind.TASK, nudge.kind)
+            assertEquals(at(23, 15), nudge.fireAtMillis)
+            assertTrue(nudge.atChosenTime)
+        }
+    }
+
+    @Test
     fun `reminder text follows the phone's 12 or 24 hour clock`() {
         val task = listOf(item("t", dueAt = at(21, 5), duration = 15))
         val twelve = plan(task, now = at(8)).on(today).single().body.uppercase()

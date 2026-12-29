@@ -420,9 +420,10 @@ object NudgePlanner {
         maxOf(0L, ChronoUnit.DAYS.between(anchor, day))
 
     /**
-     * The must-do's nudges on [day], or null once the ladder is over (or the
-     * day's stop question was asked and the task then moved to a later time)
-     * and it should be nudged like any other task.
+     * The must-do's nudges on [day], or null when it should be nudged like
+     * any other task: the ladder is over, its own time is too late for any
+     * step, or the day's stop question was asked and the task then moved to
+     * a later time.
      */
     private fun ladderNudges(item: TaskItem, occ: Occurrence, day: LocalDate, ctx: Context): List<PlannedNudge>? {
         if (item.id in ctx.state.kept) return null
@@ -432,12 +433,13 @@ object NudgePlanner {
         val base = ladderBase(occ, day, ctx.zone) ?: return emptyList()
         if (ignored == NudgeConstants.LADDER_IGNORED_DAYS_BEFORE_ASK.toLong()) {
             if (stopKey(item.id, day) in ctx.state.firedKeys && (occ.atMillis ?: 0L) > ctx.now) return null
-            return listOfNotNull(stopNudge(item, base, day, ctx))
+            return listOfNotNull(stopNudge(item, occ, base, day, ctx))
         }
+        val steps = LadderSteps.times(ctx.settings.intensity, base, day, ctx.zone)
+        if (steps.isEmpty()) return null
         val out = mutableListOf<PlannedNudge>()
         val deferredAt = deferredOn(item, day, ctx)
         if (deferredAt != null) out += laterNudge(item, deferredAt, ctx)
-        val steps = LadderSteps.times(ctx.settings.intensity, base, day, ctx.zone)
         steps.forEachIndexed { index, step ->
             if (deferredAt != null && step.atMillis <= deferredAt) return@forEachIndexed
             out += PlannedNudge(
@@ -464,7 +466,7 @@ object NudgePlanner {
         return occ.availableFrom.takeIf { it < last }
     }
 
-    private fun stopNudge(item: TaskItem, base: Long, day: LocalDate, ctx: Context): PlannedNudge? {
+    private fun stopNudge(item: TaskItem, occ: Occurrence, base: Long, day: LocalDate, ctx: Context): PlannedNudge? {
         val at = if (base > ctx.now) base else slots(day, ctx.zone).firstOrNull { it > ctx.now } ?: return null
         return PlannedNudge(
             key = stopKey(item.id, day),
@@ -475,6 +477,7 @@ object NudgePlanner {
             title = NudgeCopy.stopTitle(),
             body = NudgeCopy.stopBody(item),
             fullScreen = false,
+            atChosenTime = at == occ.atMillis,
         )
     }
 

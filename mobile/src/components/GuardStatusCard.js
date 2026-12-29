@@ -17,9 +17,9 @@ import {
 import { BLOCKER, DEFAULT_APP_NAMES, TEST_BLOCK_MS, blockers, guardWindow } from '../lib/guardReadiness'
 import { clockTime } from '../lib/today'
 import { GUARD_SERVICE, useGuardService } from '../lib/useGuardService'
-import { accessibilityListName, isXiaomiPhone } from '../lib/xiaomi'
+import { accessibilityListName } from '../lib/xiaomi'
 import { font, makeStyles, radius, spacing, useTheme, weight } from '../theme'
-import { LinkButton, StoppedGuardSteps, XiaomiHelp } from './GuardHelp'
+import { BLOCKED_POPUP_TITLE, BlockedPopupSteps, LinkButton, StoppedGuardSteps, XiaomiHelp } from './GuardHelp'
 
 const TEST_MINUTES = TEST_BLOCK_MS / 60_000
 
@@ -132,21 +132,15 @@ export default function GuardStatusCard({ now }) {
   }
 
   // A running test says for itself how it went, so it isn't judged by an older popup.
-  const blocked = service.popupBlockedAt > 0 && !(test.running && !test.blocked)
+  const blocked = service.state === GUARD_SERVICE.BLOCKED && !(test.running && !test.blocked)
   if (!missing.length && blocked) {
     return (
       <View style={styles.card}>
-        <CardTitle text="Your phone blocked the popup" />
-        <Text style={styles.body}>
-          {`Hyperfocus tried to show it at ${clockTime(new Date(service.popupBlockedAt))}, but it never appeared. ${
-            isXiaomiPhone()
-              ? 'Allow the first setting below, then test the guard.'
-              : 'In App info, allow Hyperfocus to show pop-ups or start from the background, then test the guard.'
-          }`}
-        </Text>
-        <PrimaryButton label="Test the guard" busy={test.starting} onPress={test.start} />
-        {test.note && !test.running && !test.blocked && <Text style={styles.note}>{test.note}</Text>}
-        {isXiaomiPhone() ? <XiaomiHelp startOpen /> : <LinkButton label="Open App info" onPress={openAppSettings} />}
+        <CardTitle text={BLOCKED_POPUP_TITLE} />
+        <BlockedPopupSteps blockedAt={service.popupBlockedAt}>
+          <PrimaryButton label="Test the guard" busy={test.starting} onPress={test.start} />
+          {test.note && !test.running && !test.blocked && <Text style={styles.note}>{test.note}</Text>}
+        </BlockedPopupSteps>
       </View>
     )
   }

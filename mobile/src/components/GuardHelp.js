@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { openAppSettings, openPhoneSettings } from '../lib/focusGuard'
+import { clockTime } from '../lib/today'
 import { XIAOMI_SETTINGS, isXiaomiPhone } from '../lib/xiaomi'
 import { font, makeStyles, spacing, weight } from '../theme'
 
@@ -46,6 +47,33 @@ export function StoppedGuardSteps() {
   )
 }
 
+/** The headline that goes with BlockedPopupSteps. */
+export const BLOCKED_POPUP_TITLE = 'Your phone blocked the popup'
+
+/**
+ * What to allow after the phone kept the popup from appearing (ADR-0047).
+ *
+ * @param {{blockedAt: number, children?: React.ReactNode}} props blockedAt is
+ *   when it was blocked (epoch ms); children is where the guard can be tested
+ */
+export function BlockedPopupSteps({ blockedAt, children }) {
+  const styles = useStyles()
+  const xiaomi = isXiaomiPhone()
+  return (
+    <View style={styles.blocked}>
+      <Text style={styles.body}>
+        {`Hyperfocus tried to show it at ${clockTime(new Date(blockedAt))}, but it never appeared. ${
+          xiaomi
+            ? 'Allow the first setting below, then test the guard.'
+            : 'In App info, allow Hyperfocus to show pop-ups or start from the background, then test the guard.'
+        }`}
+      </Text>
+      {children}
+      {xiaomi ? <XiaomiHelp startOpen /> : <LinkButton label="Open App info" onPress={openAppSettings} />}
+    </View>
+  )
+}
+
 /**
  * The settings a Xiaomi phone needs, each with the way there. Renders
  * nothing on other phones. It never shows a tick: the app can't read them.
@@ -86,6 +114,7 @@ const useStyles = makeStyles(({ color }) => ({
   link: { paddingVertical: spacing.xs, alignItems: 'center' },
   linkText: { color: color.accentText, fontSize: font.md, ...weight('600') },
   block: { gap: spacing.xs },
+  blocked: { gap: spacing.sm },
   setting: { marginTop: spacing.sm },
   title: { color: color.textPrimary, fontSize: font.md, ...weight('700') },
   body: { color: color.textSecondary, fontSize: font.md, lineHeight: 20 },

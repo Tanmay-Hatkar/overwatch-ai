@@ -39,7 +39,8 @@ reminders and the timer failing in ways the app hid or denied:
    10-second wait for a normal restart the card says the guard has stopped
    and gives the recovery that worked.
 3. **Times the user chose are alarm-clock alarms** (`setAlarmClock`): a task's
-   own time, a Later, and the end of a countdown. The cost is the alarm icon in
+   own time (also when a must-do asks "Should I stop?" then), a Later, and the
+   end of a countdown. The cost is the alarm icon in
    the status bar and the "next alarm" line, which ADR-0019 already accepted
    for rings. Times the app picked (slots, later must-do steps, "Still on it?")
    stay ordinary exact alarms and may be late on such a phone.

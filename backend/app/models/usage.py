@@ -75,6 +75,7 @@ class UsageEventType(str, Enum):
     # Distraction guard (ADR-0034)
     DISTRACTION_DETECTED = "distraction_detected"  # {block_id, package|domain, nudged}
     NUDGE_SHOWN = "nudge_shown"  # {block_id, package, can_snooze}
+    NUDGE_BLOCKED = "nudge_blocked"  # {block_id, package}; the phone kept it off screen (ADR-0047)
     NUDGE_RESPONSE = "nudge_response"  # {block_id, package, response, response_ms}
     # Plans and chat
     PLAN_CREATED = "plan_created"  # {commitment_id, source, timed, focus, duration_minutes}
@@ -85,8 +86,13 @@ class UsageEventType(str, Enum):
     DAY_PLAN_PROPOSED = "day_plan_proposed"  # {blocks, tasks, adjusted}
     DAY_PLAN_CONFIRMED = "day_plan_confirmed"  # {created, scheduled, skipped, source}
     # Reminders and check-ins
-    REMINDER_DELIVERED = "reminder_delivered"  # {commitment_id, kind}
+    # On-device task nudges (ADR-0044): scheduled vs delivered is the delivery rate.
+    REMINDER_SCHEDULED = "reminder_scheduled"  # {commitment_id, kind, step, fire_at_ms, exact}
+    REMINDER_DELIVERED = "reminder_delivered"  # {commitment_id, kind, step, shown, late_ms}
     REMINDER_RESPONSE = "reminder_response"  # {commitment_id, kind, action, response_ms}
+    # Task timer (ADR-0044): actual against planned minutes
+    TIMER_STARTED = "timer_started"  # {commitment_id, planned_minutes, source}
+    TIMER_STOPPED = "timer_stopped"  # {commitment_id, planned_minutes, actual_minutes, outcome}
     # First run and permissions
     ONBOARDING_STEP = "onboarding_step"  # {step, index, action}
     PERMISSION_RESULT = "permission_result"  # {permission, granted}
@@ -284,10 +290,15 @@ class ChatSummary(BaseModel):
 
 
 class ReminderSummary(BaseModel):
-    """Reminders and check-ins delivered and acted on."""
+    """Reminders and check-ins scheduled, delivered and acted on, and task timers (ADR-0044)."""
 
+    scheduled: int = 0
     delivered: int
     responses: dict[str, int]
+    timers_started: int = 0
+    timers_done: int = 0
+    timer_planned_minutes: int = 0
+    timer_actual_minutes: int = 0
 
 
 class ErrorItem(BaseModel):

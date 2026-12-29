@@ -15,6 +15,8 @@ import { daySummary, pickNowNext, planToday, todaySections } from '../lib/today'
 import { formatDuration } from '../lib/duration'
 import { useNow } from '../lib/useNow'
 import { syncCommitmentReminders } from '../lib/notifications'
+import { onTaskNudgesChanged, refreshTaskNudges, reopenTask, stopTaskTimer } from '../lib/taskNudges'
+import { startNudgeFetch } from '../lib/taskNudgesConfig'
 import { track, trackOnce } from '../lib/usageLog'
 import { blockPhaseEvents, changedFields, isTimedBlock, minutesMoved, planProps } from '../lib/usageEvents'
 import { reconcileRingAlarms } from '../lib/ringAlarm'
@@ -28,6 +30,7 @@ import {
 import TodoItem from '../components/TodoItem'
 import SwipeRow from '../components/SwipeRow'
 import TimelineBlock, { AllDayEvent, NowLine, TimelineEvent } from '../components/TimelineBlock'
+import GuardStatusCard from '../components/GuardStatusCard'
 import NowNextCard from '../components/NowNextCard'
 import AddEditTodoModal from '../components/AddEditTodoModal'
 import ConfirmModal from '../components/ConfirmModal'
@@ -93,12 +96,13 @@ export default function TodayScreen({ navigation }) {
 
   const load = useCallback(async () => {
     loadEvents()
+    const order = startNudgeFetch()
     try {
       const data = await listCommitments()
       setCommitments(data)
       // Reconcile the OS notification schedule with whatever's actually
       // in the list now -- best-effort, never blocks the UI on failure.
-      syncCommitmentReminders(data)
+      syncCommitmentReminders(data, order)
       reconcileRingAlarms(data)
       syncFocusPlan()
     } catch (err) {
@@ -116,6 +120,10 @@ export default function TodayScreen({ navigation }) {
       load()
     }, [load]),
   )
+
+  // A Done / Drop / Start answered on a task nudge (ADR-0044), or the
+  // background refresh, changed the plan: show it.
+  useEffect(() => onTaskNudgesChanged(() => load()), [load])
 
   // "Move it" on the distraction nudge (ADR-0034): come back to Today and
   // open that block's edit sheet so the user can pick a new time.
@@ -163,6 +171,10 @@ export default function TodayScreen({ navigation }) {
     )
     try {
       await updateCommitment(commitment.id, { status: newStatus })
+      if (newStatus === 'done') stopTaskTimer(commitment.id, 'done')
+      else await reopenTask(commitment.id)
+      refreshTaskNudges()
+      syncFocusPlan()
     } catch (err) {
       Alert.alert("Couldn't update", err.message || 'Try again.')
       load()
@@ -186,6 +198,9 @@ export default function TodayScreen({ navigation }) {
     logDelete(commitment, now)
     try {
       await deleteCommitment(commitment.id)
+      stopTaskTimer(commitment.id, 'deleted')
+      refreshTaskNudges()
+      syncFocusPlan()
     } catch (err) {
       Alert.alert("Couldn't delete", err.message || 'Try again.')
       load()
@@ -278,6 +293,7 @@ export default function TodayScreen({ navigation }) {
         contentContainerStyle={styles.listContent}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={color.accent} />}
       >
+        <GuardStatusCard now={now} />
         <DailyNoteShortcut mode={noteMode} onPress={() => navigation.navigate('Reflect', { mode: noteMode })} />
         {focus && (
           <NowNextCard

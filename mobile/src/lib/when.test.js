@@ -2,7 +2,7 @@
  * when.test.js — the todo sheet's quick "When?" picks.
  */
 import { describe, it, expect } from '@jest/globals'
-import { presetTime, tomorrowFor, WHEN_PRESETS } from './when'
+import { defaultWhen, presetTime, tomorrowFor, WHEN_PRESETS } from './when'
 
 // Tuesday 2:07pm local.
 const NOW = new Date(2026, 9, 13, 14, 7, 30)
@@ -25,9 +25,28 @@ describe('presetTime', () => {
     expect(presetTime('tomorrow', new Date(2026, 9, 31, 23, 0))).toEqual(new Date(2026, 10, 1, 9, 0))
   })
 
-  it('has no time for Anytime', () => {
+  it('has no time for Anytime or Pick time', () => {
     expect(presetTime('anytime', NOW)).toBeNull()
-    expect(WHEN_PRESETS[0]).toEqual({ key: 'anytime', label: 'Anytime' })
+    expect(presetTime('pick', NOW)).toBeNull()
+    expect(WHEN_PRESETS.map((p) => p.label)).toEqual([
+      'Now', 'Morning', 'After lunch', 'Evening', 'Tomorrow', 'Pick time', 'Anytime',
+    ])
+  })
+
+  it('puts the slots at 9 AM, 2 PM and 7 PM, or tomorrow once they have passed', () => {
+    expect(presetTime('morning', NOW)).toEqual(new Date(2026, 9, 14, 9, 0))
+    expect(presetTime('afternoon', NOW)).toEqual(new Date(2026, 9, 14, 14, 0))
+    expect(presetTime('evening', NOW)).toEqual(new Date(2026, 9, 13, 19, 0))
+    expect(presetTime('morning', new Date(2026, 9, 13, 7, 0))).toEqual(new Date(2026, 9, 13, 9, 0))
+  })
+})
+
+describe('defaultWhen', () => {
+  it('starts a new task on the next slot today, else tomorrow', () => {
+    expect(defaultWhen(new Date(2026, 9, 13, 7, 30))).toBe('morning')
+    expect(defaultWhen(new Date(2026, 9, 13, 9, 0))).toBe('afternoon')
+    expect(defaultWhen(NOW)).toBe('evening')
+    expect(defaultWhen(new Date(2026, 9, 13, 19, 0))).toBe('tomorrow')
   })
 })
 

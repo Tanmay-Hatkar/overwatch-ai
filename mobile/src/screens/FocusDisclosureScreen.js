@@ -74,7 +74,7 @@ export function BackButton({ onPress }) {
   return <IconButton icon="close" label="Back" tone="plain" size={24} onPress={onPress} />
 }
 
-export default function FocusDisclosureScreen({ navigation }) {
+export default function FocusDisclosureScreen({ navigation, route }) {
   const styles = useStyles()
   const { color } = useTheme()
   const insets = useSafeAreaInsets()
@@ -92,7 +92,8 @@ export default function FocusDisclosureScreen({ navigation }) {
     track('permission_result', { permission: 'focus_guard_disclosure', granted: true })
     await grantConsent()
     setSaving(false)
-    navigation.navigate('FocusGuard')
+    // The Today card walks through the rest of the setup itself.
+    navigation.navigate(route?.params?.returnTo ?? 'FocusGuard')
   }
 
   return (

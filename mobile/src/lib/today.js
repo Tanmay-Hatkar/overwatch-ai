@@ -25,6 +25,7 @@
  * All day comparisons use the device's local clock, same as the rest of
  * the client.
  */
+import { is24HourClock } from './phoneClock'
 
 // How far ahead a block can start and still be "up next". Beyond this, the
 // card would be nagging about tomorrow at 9pm tonight.
@@ -303,11 +304,18 @@ function pick(block) {
 }
 
 /**
- * Short clock label, e.g. "2:30 PM".
+ * Short clock label on the phone's own clock: "2:30 PM", or "14:30" when it
+ * is set to 24 hours.
  *
  * @param {Date} date
  * @returns {string}
  */
 export function clockTime(date) {
-  return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  const is24Hour = is24HourClock()
+  if (is24Hour) return [date.getHours(), date.getMinutes()].map((n) => String(n).padStart(2, '0')).join(':')
+  return date.toLocaleTimeString([], {
+    hour: 'numeric',
+    minute: '2-digit',
+    ...(is24Hour === false && { hour12: true }),
+  })
 }

@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import {
   ActivityIndicator,
   Alert,
-  AppState,
   FlatList,
   Pressable,
   Switch,
@@ -16,27 +15,42 @@ import { Ionicons } from '@react-native-vector-icons/ionicons'
 import ScreenHeader from '../components/ScreenHeader'
 import { BackButton } from './FocusDisclosureScreen'
 import ConfirmModal from '../components/ConfirmModal'
+import { BLOCKED_POPUP_TITLE, BlockedPopupSteps, StoppedGuardSteps, XiaomiHelp } from '../components/GuardHelp'
 import { listFocusTargets } from '../api'
 import {
   androidTargets,
   hasConsent,
-  isServiceEnabled,
   listLaunchableApps,
   openAccessibilitySettings,
   setAppDistracting,
   syncFocusPlan,
   withdrawConsent,
 } from '../lib/focusGuard'
+import { GUARD_SERVICE, useGuardService } from '../lib/useGuardService'
 import { font, makeStyles, radius, spacing, useTheme, weight } from '../theme'
+
+const STATUS = {
+  [GUARD_SERVICE.RUNNING]: {
+    title: 'Guard is on',
+    body: 'During your focus blocks, opening an app below shows a reminder of your plan.',
+  },
+  [GUARD_SERVICE.STARTING]: { title: 'Checking the guard…' },
+  [GUARD_SERVICE.STOPPED]: { title: 'The guard has stopped' },
+  [GUARD_SERVICE.BLOCKED]: { title: BLOCKED_POPUP_TITLE },
+  [GUARD_SERVICE.OFF]: {
+    title: 'One more step',
+    body: 'Turn on “Hyperfocus distraction guard” in Android’s Accessibility settings.',
+  },
+}
 
 /**
  * FocusGuardScreen — pick the apps that distract you (ADR-0034).
  *
- * Shows whether the Android accessibility service is on (with a shortcut
- * to its settings), then every launchable app with a switch. A switch
- * writes an android_package target through the focus targets API
- * (ADR-0029) and re-syncs the plan the native guard evaluates. Reached
- * only after the disclosure was accepted; without consent it hands over
+ * Shows whether Android is running the accessibility service (with a shortcut
+ * to its settings) and whether the phone blocked its latest popup, then every
+ * launchable app with a switch. A switch writes an android_package target
+ * through the focus targets API (ADR-0029) and re-syncs the plan the
+ * native guard evaluates. Reached only after the disclosure was accepted; without consent it hands over
  * to FocusDisclosureScreen.
  */
 export default function FocusGuardScreen({ navigation }) {
@@ -44,16 +58,12 @@ export default function FocusGuardScreen({ navigation }) {
   const { color } = useTheme()
   const insets = useSafeAreaInsets()
   const [loading, setLoading] = useState(true)
-  const [serviceOn, setServiceOn] = useState(false)
+  const { service } = useGuardService()
   const [apps, setApps] = useState([])
   const [targets, setTargets] = useState([])
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState(null) // package being saved
   const [confirmOff, setConfirmOff] = useState(false)
-
-  const refreshService = useCallback(async () => {
-    setServiceOn(await isServiceEnabled())
-  }, [])
 
   const load = useCallback(async () => {
     if (!(await hasConsent())) {
@@ -67,25 +77,15 @@ export default function FocusGuardScreen({ navigation }) {
     } catch (err) {
       Alert.alert('Could not load your apps', err.message || 'Try again.')
     } finally {
-      await refreshService()
       setLoading(false)
     }
-  }, [navigation, refreshService])
+  }, [navigation])
 
   useFocusEffect(
     useCallback(() => {
       load()
     }, [load]),
   )
-
-  // Coming back from Android's Accessibility settings doesn't refocus the
-  // screen, so re-check the service whenever the app becomes active.
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') refreshService()
-    })
-    return () => sub.remove()
-  }, [refreshService])
 
   const chosen = useMemo(() => new Set(androidTargets(targets).map((t) => t.value)), [targets])
 
@@ -118,7 +118,7 @@ export default function FocusGuardScreen({ navigation }) {
     navigation.goBack()
   }
 
-  if (loading) {
+  if (loading || !service) {
     return (
       <View style={styles.container}>
         <ScreenHeader title="Distraction guard" right={<BackButton onPress={() => navigation.goBack()} />} />
@@ -129,6 +129,9 @@ export default function FocusGuardScreen({ navigation }) {
     )
   }
 
+  const serviceOn = service.state === GUARD_SERVICE.RUNNING
+  const blocked = service.state === GUARD_SERVICE.BLOCKED
+  const status = STATUS[service.state]
   const header = (
     <View>
       <View style={[styles.status, serviceOn ? styles.statusOn : styles.statusOff]}>
@@ -138,15 +141,17 @@ export default function FocusGuardScreen({ navigation }) {
           color={serviceOn ? color.accentText : color.earlier}
         />
         <View style={styles.statusText}>
-          <Text style={styles.statusTitle}>{serviceOn ? 'Guard is on' : 'One more step'}</Text>
-          <Text style={styles.statusBody}>
-            {serviceOn
-              ? 'During your focus blocks, opening an app below shows a reminder of your plan.'
-              : 'Turn on “Hyperfocus distraction guard” in Android’s Accessibility settings.'}
-          </Text>
+          <Text style={styles.statusTitle}>{status.title}</Text>
+          {status.body && <Text style={styles.statusBody}>{status.body}</Text>}
+          {service.state === GUARD_SERVICE.STOPPED && <StoppedGuardSteps />}
+          {blocked && (
+            <BlockedPopupSteps blockedAt={service.popupBlockedAt}>
+              <Text style={styles.statusBody}>“Test the guard” is on the Today screen.</Text>
+            </BlockedPopupSteps>
+          )}
         </View>
       </View>
-      {!serviceOn && (
+      {service.state === GUARD_SERVICE.OFF && (
         <Pressable
           style={({ pressed }) => [styles.settingsBtn, pressed && styles.pressed]}
           onPress={openAccessibilitySettings}
@@ -156,6 +161,7 @@ export default function FocusGuardScreen({ navigation }) {
           <Text style={styles.settingsText}>Open Accessibility settings</Text>
         </Pressable>
       )}
+      {!blocked && <XiaomiHelp />}
       <Text style={styles.sectionTitle}>Distracting apps</Text>
       <Text style={styles.sectionSub}>
         {chosen.size === 0 ? 'Pick the apps that pull you away.' : `${chosen.size} picked`}
@@ -216,7 +222,7 @@ export default function FocusGuardScreen({ navigation }) {
       <ConfirmModal
         visible={confirmOff}
         title="Turn off the guard?"
-        message="Hyperfocus stops checking apps right away and forgets today's plan on this phone. You can also switch the service off in Android's Accessibility settings."
+        message="Hyperfocus stops checking apps right away and forgets your plan on this phone. You can also switch the service off in Android's Accessibility settings."
         confirmLabel="Turn off"
         destructive
         onConfirm={turnOff}

@@ -49,8 +49,8 @@ class NudgePolicyTest {
     }
 
     @Test
-    fun launchDebouncesABurstOfEvents() {
-        val s = NudgePolicy.afterLaunch(null, now)
+    fun aShownNudgeQuietsABurstOfEvents() {
+        val s = NudgePolicy.afterShown(null, now)
         assertFalse(NudgePolicy.shouldNudge(s, now + FocusConstants.LAUNCH_DEBOUNCE_MS - 1))
         assertTrue(NudgePolicy.shouldNudge(s, now + FocusConstants.LAUNCH_DEBOUNCE_MS))
     }
@@ -74,7 +74,7 @@ class NudgePolicyTest {
         assertTrue(NudgePolicy.shouldNudge(s, now + FocusConstants.SNOOZE_MS))
         assertFalse(NudgePolicy.canSnooze(s))
         // A later launch or answer keeps the snooze spent.
-        assertFalse(NudgePolicy.canSnooze(NudgePolicy.afterLaunch(s, now)))
+        assertFalse(NudgePolicy.canSnooze(NudgePolicy.afterShown(s, now)))
         assertFalse(NudgePolicy.canSnooze(NudgePolicy.afterOutcome(s, FocusOutcome.WENT_BACK, now, block)))
     }
 

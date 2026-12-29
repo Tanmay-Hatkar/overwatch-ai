@@ -102,16 +102,22 @@ def test_summary_and_events_for_own_account(authed_client: TestClient) -> None:
                 _event("evt-00004", screen="Today"),
                 _event("evt-00005", "nudge_shown", block_id="b1", package="com.x.y"),
                 _event("evt-00006", "api_error", method="GET", endpoint="/goals", status=500),
+                _event("evt-00009", "nudge_blocked", block_id="b1", package="com.x.y"),
             ]
         },
     )
     summary = authed_client.get(f"/usage/summary?day={_today()}&timezone=UTC").json()
-    assert summary["total_events"] == 3
+    assert summary["total_events"] == 4
     assert summary["app"]["screen_views"] == {"Today": 1}
     assert summary["nudges"]["shown"] == 1
     assert summary["errors"]["total"] == 1
     events = authed_client.get(f"/usage/events?start={_today()}&timezone=UTC").json()
-    assert [e["id"] for e in events["events"]] == ["evt-00004", "evt-00005", "evt-00006"]
+    assert [e["id"] for e in events["events"]] == [
+        "evt-00004",
+        "evt-00005",
+        "evt-00006",
+        "evt-00009",
+    ]
 
 
 def test_other_accounts_are_not_logged(authed_client: TestClient, other_client: TestClient) -> None:

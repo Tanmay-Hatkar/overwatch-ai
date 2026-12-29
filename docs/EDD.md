@@ -23,8 +23,9 @@ Mobile app (React Native + Expo)  ↔  FastAPI backend  ↔  Postgres (Supabase,
 
 `mobile/` is the only client (ADR-0024). It authenticates with a bearer
 JWT obtained via Google sign-in in the system browser, deep-linked back as
-`hyperfocus://auth?token=…`. Due-time reminders and the stale-plan
-notification are scheduled **on the device**; the server's only background
+`hyperfocus://auth?token=…`. Reminders are scheduled **on the device**: on
+Android by the native task nudges (ADR-0044, §3), which also replace the
+stale-plan notification there. The server's only background
 job is the StaleCheckScheduler, which records the one-time check-in as a
 conversation turn. See `HANDBOOK.md` §3–4 for the component map and a
 request walkthrough. A browser build of the same app is deployed by Vercel
@@ -152,6 +153,22 @@ and parser prompts emit `duration_minutes` and `focus` as structured JSON
 fields, and `services/timed_block_fields.py` validates them without failing
 the capture.
 
+### Reminder phrase
+
+`reminder_phrase` is a sentence written for the time the commitment had when
+it was written. `CommitmentService.update` clears it when `due_at` changes and
+the update brings no new phrase (ADR-0045). A recurring commitment moved by
+whole periods (roll-forward, Undo) keeps its clock time and weekday, and so
+its phrase.
+
+### Today's must-do (ADR-0044)
+
+- `must_do` — `BOOLEAN NOT NULL DEFAULT FALSE` (migration 019). At most one
+  per user is meant to be set: `CommitmentService` calls
+  `CommitmentRepository.clear_must_do(user_id, except_id)` whenever a create
+  or `PATCH` sets it. Only the must-do gets the escalating ladder on
+  Android; the edit sheet's "Today's must-do" card sets it.
+
 ### Goal (weekly rate goal, ADR-0026)
 
 The PRD §4.4 shape of a commitment: "do X, N times, this week".
@@ -216,29 +233,136 @@ private usage log does, while it is switched on (ADR-0036).
 - `FocusGuardService` — an AccessibilityService subscribed only to
   `TYPE_WINDOW_STATE_CHANGED`, `canRetrieveWindowContent=false`. It reads
   only the foreground package name and its only action is opening
-  `NudgeActivity`.
+  `NudgeActivity`, which shows the task and when it ends, not its
+  `reminder_phrase` (ADR-0046), in the app's light or dark colours
+  (`res/values*/colors.xml`, copied from `theme.js`).
 - `FocusRules.kt` — a pure port of `focus_rules.py` for `android_package`
   targets: distracting iff the package is a target and now is inside a
   guarded block `[start, end)`. JVM tests mirror the Python tables.
-- `NudgePolicy.kt` — pure quiet windows (launch debounce, re-arm, one
+- `NudgePolicy.kt` — pure quiet windows (debounce, re-arm, one
   5-minute snooze, silence after *Move it*), keyed per block occurrence.
-- `FocusGuardStore` — the cached plan from `GET /focus/today` (set by
+- `NudgeLaunchTracker.kt` (pure, ADR-0047) — a popup is recorded as shown,
+  and its quiet time starts, only when `NudgeActivity` resumes. One that
+  hasn't after 3 seconds, or when Hyperfocus itself comes to the front, was
+  blocked by the phone: `popupBlockedAt` is stored until a popup appears
+  again, and the late screen closes itself.
+- `getServiceStatus` tells the switch in Accessibility (`enabled`) from
+  Android really running the service (`running`). `lib/useGuardService.js`
+  turns these into off / starting / running / stopped / blocked, with a
+  10-second wait before "stopped", for the Today card and the guard screen.
+- `PhoneSettings.kt` and `lib/xiaomi.js` — the settings a Xiaomi, Redmi or
+  POCO phone needs, with a button to each page (`GuardHelp.js`).
+- `FocusGuardStore` — the cached plan (set by
   `mobile/src/lib/focusGuard.js`; cleared on sign-out, and a sync still
-  in flight at that moment is dropped), consent flag, and the queue of
-  answered nudges. JS drains the queue and posts outcome-only
-  `POST /focus/events`, with an offline outbox.
+  in flight at that moment is dropped): today from `GET /focus/today` plus
+  the next seven days, worked out from `GET /commitments` by
+  `lib/guardDays.js` so the popup works on days the app isn't opened
+  (ADR-0046, which lists when it is synced). It also holds the consent flag
+  and the queue of answered nudges. JS drains the queue and posts
+  outcome-only `POST /focus/events`, with an offline outbox.
 - Screens: `FocusDisclosureScreen` (standalone prominent disclosure and
   affirmative consent, versioned) gates enabling the service;
   `FocusGuardScreen` picks distracting apps (`POST/DELETE /focus/targets`
   with `kind=android_package`). Both are hidden routes of the bottom
   tab navigator (no tab, bar hidden while open), opened from the shield
-  icon in Today's header on Android; back returns to Today.
+  icon in Today's header or from `GuardStatusCard` on Android; back returns
+  to Today.
+- `GuardStatusCard` (Today, Android only) lists what still stops the popup
+  (`lib/guardReadiness.js`: consent, chosen apps, accessibility service),
+  one action at a time, including Android's "Allow restricted settings"
+  steps for sideloaded builds. It says "Guard ready" only while the service
+  is running and the latest popup appeared; otherwise it says the guard has
+  stopped or the phone blocked the popup, and what to do (ADR-0047). It
+  offers a seven-app starting list, saved through `POST /focus/targets`, and
+  shrinks to one row once ready, saying when the popup is active
+  today or that no focus block is left. "Test the guard" adds a block to the
+  cached plan on the phone only, until the test popup is answered or 3 minutes pass; its answers go to neither
+  `/focus/events` nor the usage log.
 - Usage log (ADR-0036): while JS has switched it on
   (`setUsageLogEnabled`), the service and nudge also queue
-  `distraction_detected`, `nudge_shown` and `nudge_response` (with the
-  package and time to respond) in `FocusGuardStore`; `UsageEvents.kt`
-  builds the entries (pure, JVM-tested) and JS drains them
-  (`drainUsageEvents`).
+  `distraction_detected`, `nudge_shown`, `nudge_blocked` and
+  `nudge_response` (with the package and time to respond) in
+  `FocusGuardStore`; `UsageEvents.kt` builds the entries (pure,
+  JVM-tested) and JS drains them (`drainUsageEvents`).
+
+### Task nudges and the task timer (ADR-0044, Android)
+
+`mobile/modules/task-nudges` (Kotlin Expo module) plans and posts task
+reminders natively, so they arrive and can be answered without the app.
+
+- `NudgePlanner` (pure, JVM-tested): open commitments + now + settings +
+  state → the next 3 days of `PlannedNudge`s. Own time first; untimed or
+  saved-too-late tasks get a slot (Morning 9:00, After lunch 14:00, Evening
+  19:00, least-used first, a slot near a planned nudge counts as used, daily
+  budget 3, which nudges already sent use up even once answered); carried-over one-offs for 3 days; untimed rest after 7 days;
+  Later replaces the nudge it answers until the task's time is changed (a
+  routine's own nudge after that instant stays); a task's own nudge or a Later missed
+  in the last 2 hours is planned at its past time, so it goes off at once; a nudge
+  at a chosen time is keyed by that instant, so a moved task is nudged again;
+  closed or running tasks are skipped. The
+  newest open `must_do` gets the ladder (`LadderSteps`, per intensity) from
+  its anchor (the day first seen, or the day after an answer; never before
+  its current due day, applied at plan time), unless its own time is after
+  23:00, too late for any step: then it gets the ordinary nudge at that time.
+  After 2 ignored days comes a single "stop?" ask, then a quiet
+  nudge. Keep on the ask ends the ladder (a `keptMustDos` marker, cleared once it's no longer the open must-do or
+  is closed, so later answers don't re-arm it); Drop closes the task (one-offs only).
+- `NudgeEngine`: `replan` (stops a timer whose task is no longer open in
+  the list; load + prune state, plan, `NudgeScheduler` reconciles
+  alarms: alarm-clock alarms for times the user chose, which Android never
+  holds back, and exact ones for the rest (ADR-0047); logs `reminder_scheduled`; a notification-closed task's `closedOn`
+  entry lasts up to 2 days, dropped early only when the worker's list,
+  fetched after the write was sent, shows a one-off open again, or by
+  `taskReopened`), `storeAndReplan` (stores a fetched list; dropped if the
+  user signed out since it was requested, or if a list whose fetch started
+  later was already stored: `FetchOrder` numbers the app's and the worker's
+  fetches; takes down showing nudges of tasks the list closed or moved),
+  `restoreTimer` (silently puts back a swiped-away timer
+  notification, on app foreground, each worker run and each start of the
+  app's process, via `TaskNudgesPackage`), `taskReopened` (JS `reopenTask`
+  bridge: withdraws a queued Done / Drop and clears `closedOn`),
+  `taskClosed` (JS `stopTimer` bridge and notification Done / Drop: stops
+  that task's timer, takes down its nudge and forgets its Later and Keep, and writes `closedOn`,
+  from the app only for a done routine with no time; an
+  edit never stops a timer),
+  `onAlarm` (post,
+  log `reminder_delivered`; ladder steps over 30 min late are skipped; a
+  key is delivered once, so an alarm a re-plan re-armed, or a kept
+  must-do's ladder step or stop question, is dropped unseen),
+  `onAction` (Start / Done / Later → In 1 hr | Tonight | Drop / Keep /
+  timer buttons; logs `reminder_response`).
+- `NudgeNotifier`: channels `task_nudges`, `task_nudges_urgent` (full-screen
+  last call, `NudgeAlertActivity`), `task_timer_live`; one notification per
+  task, one for the timer. The timer is public on the lock screen and asks to
+  be a Live Update (ADR-0045): on Android 16+ it is also a status bar chip
+  with the running clock; older versions show an ordinary ongoing
+  notification. An extra keeps it on MIUI's lock screen (ADR-0047).
+- `NudgeCopy`: a timed nudge's body states the task's current time range from
+  `due_at` + `duration_minutes`, never the stored `reminder_phrase`; an
+  untimed task uses its phrase unless it names a clock time. Clock times
+  follow the phone's 12/24-hour setting, as `clockTime` does in the app
+  (`lib/phoneClock.js`).
+- `TaskTimer` (pure): countdown with planned length or count-up; pause,
+  +30/+15 min, time-up and "Still on it?" alarms. While running it writes a
+  guarded block to `hyperfocus_task_timer` prefs, which `FocusGuardStore`
+  merges into the focus plan. The same file lists tasks closed on a
+  notification, whose cached blocks the guard then skips, so the popup stops
+  without the app running (ADR-0045). `timer_started` / `timer_stopped` carry
+  planned and actual minutes.
+- `NudgeSyncWorker` (WorkManager): hourly fetch of
+  `GET /commitments?status_filter=open` + replan, and a one-off flush of
+  queued `PATCH` status changes from notification buttons. Runs hold the
+  `StatusFlush` lock, so a queued write is not sent by two at once. Token and API
+  base live in `noBackupFilesDir` (`NudgeConfigStore`). Boot, app update and
+  clock/time-zone changes re-plan.
+- JS: `lib/taskNudges.js` (sync, refresh on start/foreground/chat change
+  and after a task is closed, moved or deleted on Today, Reflection or a
+  ring alarm,
+  intensity, full-screen permission check, drains native usage events),
+  `lib/taskNudgesConfig.js` (token hand-off from `lib/auth.js`). On Android
+  `syncCommitmentReminders` hands off to it instead of expo-notifications;
+  ring escalation (ADR-0021) is limited to meetings and events, and never
+  scheduled for a time already gone.
 
 ### Private usage log (ADR-0036)
 
@@ -251,11 +375,12 @@ a daily/weekly review. Our backend only; no third-party analytics.
   `(user_id, occurred_at)`.
 - Event types (`UsageEventType` in `models/usage.py`): `app_opened`,
   `app_backgrounded`, `screen_viewed`, `block_started|ended|completed|moved|
-  skipped|edited`, `distraction_detected`, `nudge_shown`, `nudge_response`,
+  skipped|edited`, `distraction_detected`, `nudge_shown`, `nudge_blocked`, `nudge_response`,
   `plan_created|changed|deleted`, `chat_message_sent` (with `via`
   typed|voice|chip and `read_aloud`, ADR-0039),
-  `day_plan_proposed|confirmed` (ADR-0040), `reminder_delivered`,
-  `reminder_response`, `onboarding_step`, `permission_result`,
+  `day_plan_proposed|confirmed` (ADR-0040), `reminder_scheduled`,
+  `reminder_delivered`, `reminder_response`, `timer_started`,
+  `timer_stopped` (ADR-0044), `onboarding_step`, `permission_result`,
   `client_error`, `api_error`, `native_error`.
 - Properties are short scalars; keys that would carry chat or plan text are
   rejected; only error events may carry a long `message`/`stack`.
@@ -456,7 +581,9 @@ Targets:
   is built once per run from the real migrations and every table is
   truncated before each test (ADR-0038, `backend/tests/pg.py`)
 - Mobile: Jest + React Native Testing Library; the focus guard's pure
-  Kotlin (rules, nudge policy, plan codec) runs as JUnit on a plain JVM via
-  `mobile/modules/focus-guard/scripts/test-jvm.sh` (CI job *Focus guard
+  Kotlin (rules, nudge policy and content, plan codec, usage-log entries)
+  runs as JUnit on a plain JVM via
+  `mobile/modules/focus-guard/scripts/test-jvm.sh`, and the task nudges'
+  via `mobile/modules/task-nudges/scripts/test-jvm.sh` (CI job *Focus guard
   Kotlin tests*)
 - Manual end-to-end verification before marking a slice "done"

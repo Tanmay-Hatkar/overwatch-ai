@@ -65,18 +65,22 @@ class CommitmentService:
         kind, duration, focus = kind_fields(
             payload.kind, payload.due_at is not None, payload.duration_minutes, payload.focus
         )
-        return self._repo.create(
-            user_id=user_id,
-            text=payload.text,
-            due_at=payload.due_at,
-            recurrence=payload.recurrence.value,
-            reminder_lead_minutes=payload.reminder_lead_minutes,
-            reminder_phrase=payload.reminder_phrase,
-            group_name=payload.group_name,
-            duration_minutes=duration,
-            focus=focus,
-            kind=kind.value,
-        )
+        with self._repo.atomic():
+            if payload.must_do:
+                self._repo.clear_must_do(user_id)
+            return self._repo.create(
+                user_id=user_id,
+                text=payload.text,
+                due_at=payload.due_at,
+                recurrence=payload.recurrence.value,
+                reminder_lead_minutes=payload.reminder_lead_minutes,
+                reminder_phrase=payload.reminder_phrase,
+                group_name=payload.group_name,
+                duration_minutes=duration,
+                focus=focus,
+                kind=kind.value,
+                must_do=payload.must_do,
+            )
 
     def get(self, user_id: UUID, commitment_id: UUID) -> CommitmentResponse | None:
         """Fetch a commitment by id, scoped to its owner."""
@@ -129,7 +133,31 @@ class CommitmentService:
                 self._repo.clear_stale_check(user_id, commitment_id)
                 return rolled
 
+        # One must-do at a time (ADR-0044): starring this one unstars the rest,
+        # in the same transaction, and only once it is known to exist.
+        if payload.must_do and self._repo.get(user_id, commitment_id) is None:
+            return None
+        with self._repo.atomic():
+            return self._apply_update(user_id, commitment_id, payload)
+
+    def _apply_update(
+        self, user_id: UUID, commitment_id: UUID, payload: CommitmentUpdate
+    ) -> CommitmentResponse | None:
+        """
+        Write a non-completing partial update (see update()).
+
+        Args:
+            user_id: The owner.
+            commitment_id: The commitment to change.
+            payload: The PATCH body.
+
+        Returns:
+            The updated commitment, or None if it doesn't exist.
+        """
+        if payload.must_do:
+            self._repo.clear_must_do(user_id, except_id=commitment_id)
         clears_due = self._clears_field(payload, "due_at")
+        before = self._repo.get(user_id, commitment_id)
         if payload.kind is not None and not clears_due:
             payload = self._with_kind_fields(user_id, commitment_id, payload)
         updated = self._repo.update(
@@ -145,12 +173,45 @@ class CommitmentService:
             duration_minutes=payload.duration_minutes,
             focus=False if clears_due else payload.focus,
             kind=payload.kind.value if payload.kind is not None else None,
+            must_do=payload.must_do,
         )
         if updated is not None and clears_due:
             updated = self._repo.set_due_at(user_id, commitment_id, None)
         if updated is not None and (clears_due or self._clears_field(payload, "duration_minutes")):
             updated = self._repo.set_duration_minutes(user_id, commitment_id, None)
+        if (
+            before is not None
+            and updated is not None
+            and payload.reminder_phrase is None
+            and self._outdates_phrase(before, updated)
+        ):
+            updated = self._repo.clear_reminder_phrase(user_id, commitment_id)
         return updated
+
+    @staticmethod
+    def _outdates_phrase(before: CommitmentResponse, after: CommitmentResponse) -> bool:
+        """
+        Whether an update moved the commitment away from its phrase's time.
+
+        The phrase is a sentence written for the time the commitment had then
+        ("You said you'd study at 9:15"), so it must not outlive that time. A
+        recurring commitment moved by whole periods (undoing a roll-forward)
+        keeps its time of day and weekday, and so its phrase.
+
+        Args:
+            before: The commitment as it was.
+            after: The commitment as updated.
+
+        Returns:
+            True when the phrase was written for a time that no longer holds.
+        """
+        if before.due_at is None or after.due_at is None:
+            return before.due_at != after.due_at
+        moved_by = after.due_at - before.due_at
+        if before.recurrence == Recurrence.NONE:
+            return moved_by != timedelta(0)
+        period = timedelta(days=7 if before.recurrence == Recurrence.WEEKLY else 1)
+        return moved_by % period != timedelta(0)
 
     def _with_kind_fields(
         self, user_id: UUID, commitment_id: UUID, payload: CommitmentUpdate

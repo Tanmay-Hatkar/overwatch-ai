@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.TimeZone
 
 /**
  * SharedPreferences-backed state for the distraction guard, private to the
@@ -11,10 +12,12 @@ import org.json.JSONObject
  * everything it needs is persisted here:
  *
  *  - the guard switch (on only after the user consented in-app);
- *  - the cached plan (today's guarded blocks + distracting packages);
+ *  - the cached plan (guarded blocks for today and the coming days, ADR-0046,
+ *    + distracting packages);
  *  - per-occurrence nudge memory (snooze used, quiet-until);
  *  - a queue of answered nudges waiting for JS to post them;
- *  - the private usage log's switch and queue (ADR-0036).
+ *  - the private usage log's switch and queue (ADR-0036);
+ *  - when the phone last blocked a nudge, until one appears again (ADR-0047).
  *
  * The answered-nudge queue holds only the block id, the outcome and when it
  * was chosen — the same three fields POST /focus/events accepts (ADR-0029).
@@ -51,19 +54,42 @@ object FocusGuardStore {
 
     // -- plan ---------------------------------------------------------------
 
+    /**
+     * The cached plan without tasks since closed on a notification
+     * (ADR-0045), plus the running task timer's block (ADR-0044) when one runs.
+     */
     @Synchronized
     fun readPlan(context: Context): FocusPlan =
         try {
             FocusPlanCodec.decode(prefs(context).getString(FocusConstants.PREFS_KEY_PLAN, null))
+                .withoutClosed(readClosedOn(context), TimeZone.getDefault())
+                .withBlock(readTimerBlock(context))
         } catch (e: Exception) {
             FocusPlan.EMPTY
         }
 
-    /** Store [plan] and drop nudge memory for occurrences no longer in it. */
+    private fun timerPrefs(context: Context): SharedPreferences =
+        context.getSharedPreferences(FocusConstants.TIMER_BLOCK_PREFS, Context.MODE_PRIVATE)
+
+    private fun readTimerBlock(context: Context): GuardedBlock? =
+        try {
+            FocusPlanCodec.decodeTimerBlock(timerPrefs(context).getString(FocusConstants.TIMER_BLOCK_KEY, null))
+        } catch (e: Exception) {
+            null
+        }
+
+    private fun readClosedOn(context: Context): Map<String, String> =
+        try {
+            FocusPlanCodec.decodeClosedOn(timerPrefs(context).getString(FocusConstants.CLOSED_ON_KEY, null))
+        } catch (e: Exception) {
+            emptyMap()
+        }
+
+    /** Store [plan] and drop nudge memory for occurrences neither in it nor on the running timer. */
     @Synchronized
     fun writePlan(context: Context, plan: FocusPlan) {
         try {
-            val keep = plan.blocks.map { it.key }.toSet()
+            val keep = plan.withBlock(readTimerBlock(context)).blocks.map { it.key }.toSet()
             val states = readStates(context).filterKeys { it in keep }
             prefs(context).edit()
                 .putString(FocusConstants.PREFS_KEY_PLAN, FocusPlanCodec.encode(plan))
@@ -122,6 +148,26 @@ object FocusGuardStore {
             obj.put(key, JSONObject().put("snoozeUsed", s.snoozeUsed).put("quietUntilMillis", s.quietUntilMillis))
         }
         return obj.toString()
+    }
+
+    // -- nudges the phone blocked ----------------------------------------------
+
+    /** When the phone last kept a nudge from appearing (epoch ms); 0 when the latest one appeared. */
+    @Synchronized
+    fun popupBlockedAt(context: Context): Long =
+        try {
+            prefs(context).getLong(FocusConstants.PREFS_KEY_BLOCKED_AT, 0L)
+        } catch (e: Exception) {
+            0L
+        }
+
+    @Synchronized
+    fun setPopupBlockedAt(context: Context, atMillis: Long) {
+        try {
+            prefs(context).edit().putLong(FocusConstants.PREFS_KEY_BLOCKED_AT, atMillis).apply()
+        } catch (e: Exception) {
+            // best-effort
+        }
     }
 
     // -- answered-nudge queue -------------------------------------------------
@@ -185,11 +231,11 @@ object FocusGuardStore {
         }
     }
 
-    /** Queue one usage-log entry (see [UsageEvents]) if the usage log is on. */
+    /** Queue one usage-log entry (see [UsageEvents]) if the usage log is on; guard tests are skipped. */
     @Synchronized
     fun enqueueUsage(context: Context, entry: JSONObject) {
         try {
-            if (!isUsageLogEnabled(context)) return
+            if (!isUsageLogEnabled(context) || UsageEvents.isGuardTest(entry)) return
             val p = prefs(context)
             val queue = UsageEvents.append(
                 p.getString(FocusConstants.PREFS_KEY_USAGE_QUEUE, null),

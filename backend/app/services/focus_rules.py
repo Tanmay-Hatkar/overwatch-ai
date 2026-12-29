@@ -12,6 +12,9 @@ answer comes out every time for the same inputs:
 The server uses (1) to build GET /focus/today. (2) is the reference
 evaluator: clients port the same rule to the device, and the table-driven
 tests here pin its behaviour.
+
+The app also ports (1), for the days after today, in
+mobile/src/lib/guardDays.js (ADR-0046): keep the two in step.
 """
 
 from collections.abc import Iterable

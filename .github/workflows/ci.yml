@@ -136,3 +136,6 @@ jobs:
 
       - name: Run the evaluator, nudge policy and codec tests
         run: bash mobile/modules/focus-guard/scripts/test-jvm.sh "$LIBS_DIR"
+
+      - name: Run the task nudge planner, timer and codec tests (ADR-0044)
+        run: bash mobile/modules/task-nudges/scripts/test-jvm.sh "$LIBS_DIR"

@@ -16,9 +16,12 @@ import ScreenHeader from '../components/ScreenHeader'
 import EmptyState from '../components/EmptyState'
 import ProgressRing from '../components/ProgressRing'
 import PlanCard from '../components/PlanCard'
-import { mergeReceipts, receiptFor } from '../lib/chatReceipts'
+import { changedTasks, mergeReceipts, receiptFor } from '../lib/chatReceipts'
 import { pendingPlanTurn, planUsage } from '../lib/dayPlan'
+import { syncFocusPlan } from '../lib/focusGuard'
 import { track } from '../lib/usageLog'
+import { refreshTaskNudges, reopenTask, stopTaskTimer } from '../lib/taskNudges'
+import QuickPlanChips from '../components/QuickPlanChips'
 import { planProps } from '../lib/usageEvents'
 import { speak, speakableText, stopSpeaking } from '../lib/speech'
 import { readAutoRead, writeAutoRead, AUTO_READ_DEFAULT } from '../lib/voicePrefs'
@@ -275,6 +278,10 @@ export default function ChatScreen({ navigation, route }) {
         .map(({ role, content }) => ({ role, content }))
       const result = await sendChatMessage(trimmed, promptHistory, undefined, planTurn?.plan)
       logChatResult(trimmed.length, Date.now() - sentAt, result, logProps, !!planTurn)
+      stopClosedTimers(result)
+      if (changesPlan(result)) refreshTaskNudges()
+      const receipt = receiptFor(result) ?? undefined
+      if (changedTasks(receipt)) syncFocusPlan()
 
       const assistantTurn = {
         id: makeId(),
@@ -282,7 +289,7 @@ export default function ChatScreen({ navigation, route }) {
         content: result.reply,
         clarifyKind: result.intent === 'clarify' ? result.clarify_kind : undefined,
         clarifyOptions: result.intent === 'clarify' ? result.clarify_options : undefined,
-        receipt: receiptFor(result) ?? undefined,
+        receipt,
         plan: result.intent === 'plan_day' && result.plan?.length ? result.plan : undefined,
       }
       const lockedTurnId = result.intent === 'confirm_plan' && result.locked_in ? planTurn?.id : null
@@ -317,13 +324,16 @@ export default function ChatScreen({ navigation, route }) {
     try {
       const result = await lockDayPlan(turn.plan)
       logPlanLocked(result, 'button')
+      refreshTaskNudges()
+      const receipt = receiptFor({ intent: 'confirm_plan', locked_in: result }) ?? undefined
+      if (changedTasks(receipt)) syncFocusPlan()
       const exchange = [
         { id: makeId(), role: 'user', content: LOCK_IN_MESSAGE },
         {
           id: makeId(),
           role: 'assistant',
           content: result.reply,
-          receipt: receiptFor({ intent: 'confirm_plan', locked_in: result }) ?? undefined,
+          receipt,
         },
       ]
       setHistory((prev) => [...markPlan(prev, turn.id, 'locked'), ...exchange].slice(-MAX_HISTORY_TURNS))
@@ -352,6 +362,7 @@ export default function ChatScreen({ navigation, route }) {
     mark('busy')
     try {
       await undoChanges(receipt.undo)
+      refreshTaskNudges()
       mark('done')
     } catch {
       mark('failed')
@@ -525,23 +536,39 @@ function markPlan(history, turnId, planState) {
  * locked-in day plan ({ ids, unschedule }): its new blocks are deleted and
  * the existing todos it gave a time to are put back to no time, or todos
  * chat closed ({ reopen }, ADR-0043): each is set open again at its old time.
+ * The distraction guard then gets the new plan, also when a later step fails.
  */
 async function undoChanges(undo) {
+  let changed = false
+  const step = async (request) => {
+    const applied = await undoStep(request)
+    changed = changed || applied
+    return applied
+  }
+  try {
+    await undoAll(undo, step)
+  } finally {
+    if (changed) syncFocusPlan()
+  }
+}
+
+async function undoAll(undo, step) {
   const deletes = undo.id ? [undo.id] : undo.ids ?? []
   for (const id of deletes) {
-    if (await undoStep(() => deleteCommitment(id))) {
+    if (await step(() => deleteCommitment(id))) {
       track('plan_deleted', { commitment_id: id, source: 'chat_undo' })
     }
   }
   for (const id of undo.unschedule ?? []) {
-    if (await undoStep(() => updateCommitment(id, { due_at: null }))) {
+    if (await step(() => updateCommitment(id, { due_at: null }))) {
       track('plan_changed', { commitment_id: id, source: 'chat_undo', timed: false })
     }
   }
   for (const { id, due_at: dueAt } of undo.reopen ?? []) {
     // Only a time it had is sent: an explicit null would clear its block length.
     const changes = dueAt ? { status: 'open', due_at: dueAt } : { status: 'open' }
-    if (await undoStep(() => updateCommitment(id, changes))) {
+    if (await step(() => updateCommitment(id, changes))) {
+      await reopenTask(id)
       track('plan_changed', { commitment_id: id, source: 'chat_undo', fields: 'status', status: 'open' })
     }
   }
@@ -615,6 +642,9 @@ function ChatBubble({ turn, isLatest, onChipTap, onUndo, speaking, onReadAloud, 
         />
       )}
       {!!turn.receipt && <Receipt receipt={turn.receipt} onUndo={() => onUndo(turn.receipt)} />}
+      {!!turn.receipt?.quickPlan && turn.receipt.undoState !== 'done' && (
+        <QuickPlanChips plan={turn.receipt.quickPlan} onChanged={replanTask} />
+      )}
       {showChips && (
         <View style={styles.chipRow}>
           {turn.clarifyOptions.map((option) => (
@@ -704,6 +734,30 @@ function logChatResult(length, replyMs, result, voiceProps, hadPendingPlan) {
   if (result.intent === 'modify_commitment') {
     track('plan_changed', { commitment_id: commitment.id, source: 'chat', timed: planProps(commitment).timed })
   }
+}
+
+/**
+ * Whether a chat reply added, changed, closed or locked in commitments, so
+ * the phone's task nudges should re-plan now (ADR-0044) rather than wait for
+ * the next Today load.
+ */
+export function changesPlan(result) {
+  if (!result) return false
+  if (['add_commitment', 'modify_commitment', 'close_commitment'].includes(result.intent)) return true
+  return result.intent === 'confirm_plan' && !!result.locked_in
+}
+
+/** A one-tap When? / How long? moved a task: its nudges and the distraction guard both follow. */
+function replanTask() {
+  syncFocusPlan()
+  refreshTaskNudges()
+}
+
+/** Stop the timer of each task chat finished, dropped or deleted. */
+function stopClosedTimers(result) {
+  if (result?.intent !== 'close_commitment') return
+  const outcome = { done: 'done', deleted: 'deleted' }[result.close_action] ?? 'dropped'
+  for (const c of result.closed ?? []) stopTaskTimer(c.id, outcome)
 }
 
 /** Usage log: each commitment chat finished, dropped or deleted. */

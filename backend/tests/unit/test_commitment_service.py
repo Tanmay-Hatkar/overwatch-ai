@@ -15,6 +15,7 @@ import pytest
 from app.database import Connection
 from app.models.commitment import (
     CommitmentCreate,
+    CommitmentResponse,
     CommitmentStatus,
     CommitmentUpdate,
     Recurrence,
@@ -301,3 +302,163 @@ def test_rolling_forward_a_recurring_block_keeps_its_length_and_guard(
     assert rolled is not None
     assert rolled.duration_minutes == 45
     assert rolled.focus is True
+
+
+# ---------------------------------------------------------------------------
+# must-do (ADR-0044)
+# ---------------------------------------------------------------------------
+
+
+def test_moving_the_star_rolls_back_with_the_transaction_around_it(
+    service: CommitmentService,
+) -> None:
+    """A must-do created inside a failed atomic() block leaves the old star in place."""
+    old = service.create(UID, CommitmentCreate(text="Old must-do", must_do=True))
+
+    with pytest.raises(RuntimeError), service.atomic():
+        service.create(UID, CommitmentCreate(text="New must-do", must_do=True))
+        raise RuntimeError("the rest of the batch failed")
+
+    starred = [c.text for c in service.list(UID) if c.must_do]
+    assert starred == ["Old must-do"]
+    assert service.get(UID, old.id).must_do is True
+
+
+# ---------------------------------------------------------------------------
+# reminder phrase and the time it was written for
+# ---------------------------------------------------------------------------
+
+
+def _study_at_quarter_past(
+    service: CommitmentService, recurrence: Recurrence = Recurrence.NONE
+) -> CommitmentResponse:
+    """A 15 min study task at 21:15 UTC whose phrase names that time."""
+    return service.create(
+        UID,
+        CommitmentCreate(
+            text="Study",
+            due_at=datetime(2026, 12, 23, 21, 15, tzinfo=UTC),
+            duration_minutes=15,
+            recurrence=recurrence,
+            reminder_phrase="You said you'd study at 9:15 — starting?",
+        ),
+    )
+
+
+def test_moving_a_task_by_hand_drops_the_phrase_written_for_the_old_time(
+    service: CommitmentService,
+) -> None:
+    """The owner's case: made for 9:15, moved to 9:05, still said 9:15."""
+    created = _study_at_quarter_past(service)
+    moved_to = datetime(2026, 12, 23, 21, 5, tzinfo=UTC)
+
+    moved = service.update(UID, created.id, CommitmentUpdate(due_at=moved_to))
+
+    assert moved is not None
+    assert moved.due_at == moved_to
+    assert moved.reminder_phrase is None
+
+
+def test_clearing_the_time_drops_the_phrase_written_for_it(service: CommitmentService) -> None:
+    """A task moved to "Anytime" no longer has the time its phrase names."""
+    created = _study_at_quarter_past(service)
+
+    cleared = service.update(UID, created.id, CommitmentUpdate(due_at=None))
+
+    assert cleared is not None
+    assert cleared.due_at is None
+    assert cleared.reminder_phrase is None
+
+
+def test_moving_a_task_with_a_new_phrase_keeps_the_new_one(service: CommitmentService) -> None:
+    """Chat sends the new time and a phrase for it together."""
+    created = _study_at_quarter_past(service)
+
+    moved = service.update(
+        UID,
+        created.id,
+        CommitmentUpdate(
+            due_at=datetime(2026, 12, 23, 21, 5, tzinfo=UTC),
+            reminder_phrase="You said you'd study at 9:05 — starting?",
+        ),
+    )
+
+    assert moved is not None
+    assert moved.reminder_phrase == "You said you'd study at 9:05 — starting?"
+
+
+def test_an_edit_that_leaves_the_time_alone_keeps_the_phrase(service: CommitmentService) -> None:
+    """The edit sheet always sends due_at, also when only the length changed."""
+    created = _study_at_quarter_past(service)
+
+    edited = service.update(
+        UID, created.id, CommitmentUpdate(due_at=created.due_at, duration_minutes=30)
+    )
+
+    assert edited is not None
+    assert edited.reminder_phrase == created.reminder_phrase
+
+
+def test_rolling_a_routine_forward_and_undoing_it_keep_the_phrase(
+    service: CommitmentService,
+) -> None:
+    """The next occurrence, and Undo's move back, are at the same time of day."""
+    created = _study_at_quarter_past(service, Recurrence.DAILY)
+
+    rolled = service.update(UID, created.id, CommitmentUpdate(status=CommitmentStatus.DONE))
+    assert rolled is not None
+    assert rolled.due_at != created.due_at
+    assert rolled.reminder_phrase == created.reminder_phrase
+
+    undone = service.update(
+        UID, created.id, CommitmentUpdate(status=CommitmentStatus.OPEN, due_at=created.due_at)
+    )
+    assert undone is not None
+    assert undone.due_at == created.due_at
+    assert undone.reminder_phrase == created.reminder_phrase
+
+
+def test_moving_a_routine_to_another_time_of_day_drops_the_phrase(
+    service: CommitmentService,
+) -> None:
+    """A routine's phrase survives a new day, not a new clock time."""
+    created = _study_at_quarter_past(service, Recurrence.DAILY)
+
+    moved = service.update(
+        UID, created.id, CommitmentUpdate(due_at=datetime(2026, 12, 24, 21, 5, tzinfo=UTC))
+    )
+
+    assert moved is not None
+    assert moved.reminder_phrase is None
+
+
+def test_moving_a_weekly_routine_to_another_weekday_drops_the_phrase(
+    service: CommitmentService,
+) -> None:
+    """A weekly routine's phrase may name its day, so only whole weeks keep it."""
+    created = _study_at_quarter_past(service, Recurrence.WEEKLY)
+
+    week_later = service.update(
+        UID, created.id, CommitmentUpdate(due_at=datetime(2026, 12, 30, 21, 15, tzinfo=UTC))
+    )
+    assert week_later is not None
+    assert week_later.reminder_phrase == created.reminder_phrase
+
+    next_day = service.update(
+        UID, created.id, CommitmentUpdate(due_at=datetime(2026, 12, 31, 21, 15, tzinfo=UTC))
+    )
+    assert next_day is not None
+    assert next_day.reminder_phrase is None
+
+
+def test_moving_a_task_to_a_time_with_no_offset_works(service: CommitmentService) -> None:
+    """PATCH accepts a due_at without an offset, which the database reads as UTC."""
+    created = _study_at_quarter_past(service)
+
+    same = service.update(UID, created.id, CommitmentUpdate(due_at=datetime(2026, 12, 23, 21, 15)))
+    assert same is not None
+    assert same.reminder_phrase == created.reminder_phrase
+
+    moved = service.update(UID, created.id, CommitmentUpdate(due_at=datetime(2026, 12, 23, 21, 5)))
+    assert moved is not None
+    assert moved.reminder_phrase is None

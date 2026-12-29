@@ -84,50 +84,52 @@ export default function TodoItem({ commitment, onToggle, onPress, onMove, phase 
       accessibilityLabel={`Edit ${commitment.text}`}
       style={({ pressed }) => [styles.row, isNow && styles.rowNow, pressed && styles.rowPressed]}
     >
-      <Pressable
-        onPress={() => onToggle(commitment)}
-        hitSlop={10}
-        style={[styles.checkbox, !!timeChip && styles.checkboxWithChip]}
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked: isDone }}
-        accessibilityLabel={isDone ? `Mark ${commitment.text} not done` : `Mark ${commitment.text} done`}
-      >
-        <View style={[styles.checkboxInner, isDone && styles.checkboxChecked]}>
-          {isDone && <Ionicons name="checkmark" size={15} color={color.background} />}
+      {!!timeChip && (
+        <View style={[styles.chipRow, isDone && styles.faded]}>
+          {timeChip}
+          {hasIcons && <View style={styles.icons}>{icons}</View>}
         </View>
-      </Pressable>
-
-      <View style={[styles.textCol, isDone && styles.faded]}>
-        {!!timeChip && (
-          <View style={styles.chipRow}>
-            {timeChip}
-            {hasIcons && <View style={styles.icons}>{icons}</View>}
+      )}
+      <View style={styles.main}>
+        <Pressable
+          onPress={() => onToggle(commitment)}
+          hitSlop={10}
+          style={styles.checkbox}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: isDone }}
+          accessibilityLabel={isDone ? `Mark ${commitment.text} not done` : `Mark ${commitment.text} done`}
+        >
+          <View style={[styles.checkboxInner, isDone && styles.checkboxChecked]}>
+            {isDone && <Ionicons name="checkmark" size={15} color={color.background} />}
           </View>
-        )}
-        <View style={styles.titleRow}>
-          <Text style={[styles.text, isDone && styles.textDone]} numberOfLines={2}>
-            {commitment.text}
-          </Text>
-          {!!onMove && !isDone && (
-            <IconButton
-              icon="time-outline"
-              label={`Move ${commitment.text} to another time`}
-              tone="plain"
-              onPress={() => onMove(commitment)}
-              style={styles.move}
-            />
+        </Pressable>
+
+        <View style={[styles.textCol, isDone && styles.faded]}>
+          <View style={styles.titleRow}>
+            <Text style={[styles.text, isDone && styles.textDone]} numberOfLines={2}>
+              {commitment.text}
+            </Text>
+            {!!onMove && !isDone && (
+              <IconButton
+                icon="time-outline"
+                label={`Move ${commitment.text} to another time`}
+                tone="plain"
+                onPress={() => onMove(commitment)}
+                style={styles.move}
+              />
+            )}
+          </View>
+
+          {hasMeta && (
+            <View style={styles.metaRow}>
+              {!!dueLabel && (
+                <Text style={[styles.dueLabel, isEarlier && styles.dueLabelEarlier]}>{dueLabel}</Text>
+              )}
+              {hasLength && <Text style={styles.metaText}>{formatDuration(commitment.duration_minutes)}</Text>}
+              {!timeChip && icons}
+            </View>
           )}
         </View>
-
-        {hasMeta && (
-          <View style={styles.metaRow}>
-            {!!dueLabel && (
-              <Text style={[styles.dueLabel, isEarlier && styles.dueLabelEarlier]}>{dueLabel}</Text>
-            )}
-            {hasLength && <Text style={styles.metaText}>{formatDuration(commitment.duration_minutes)}</Text>}
-            {!timeChip && icons}
-          </View>
-        )}
       </View>
     </Pressable>
   )
@@ -167,15 +169,15 @@ function shortDay(date) {
   return date.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })
 }
 
+const CHECKBOX = 22
+
 const useStyles = makeStyles(({ color }) => ({
   row: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.md,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.md,
     borderRadius: radius.md,
   },
+  main: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
   rowNow: {
     backgroundColor: color.background,
     borderLeftWidth: 4,
@@ -185,11 +187,9 @@ const useStyles = makeStyles(({ color }) => ({
   rowPressed: { backgroundColor: color.surfaceMuted },
   faded: { opacity: 0.6 },
   checkbox: { paddingTop: 1 },
-  // Lines the box up with the title under the time chip.
-  checkboxWithChip: { paddingTop: 30 },
   checkboxInner: {
-    width: 22,
-    height: 22,
+    width: CHECKBOX,
+    height: CHECKBOX,
     borderRadius: 7,
     borderWidth: 2,
     borderColor: color.borderStrong,
@@ -201,8 +201,25 @@ const useStyles = makeStyles(({ color }) => ({
   titleRow: { flexDirection: 'row', alignItems: 'flex-start' },
   // The full touch target, on the title's first line, without making the row taller.
   move: { marginVertical: -spacing.md, marginRight: -spacing.md },
-  chipRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, marginBottom: spacing.xs + 2 },
-  icons: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  // Starts where the title does. On a narrow phone the icons wrap under the times.
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    columnGap: spacing.sm,
+    rowGap: spacing.xs,
+    marginLeft: CHECKBOX + spacing.md,
+    marginBottom: spacing.xs + 2,
+  },
+  icons: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    flexShrink: 1,
+    alignItems: 'center',
+    columnGap: spacing.sm,
+    rowGap: spacing.xs,
+  },
   text: { ...type.rowTitle, flex: 1, color: color.textPrimary },
   textDone: { textDecorationLine: 'line-through', color: color.textMuted },
   metaRow: {

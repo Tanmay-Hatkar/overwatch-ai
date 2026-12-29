@@ -44,7 +44,7 @@ export default function ReflectScreen({ navigation, route }) {
         <View style={styles.switch}>
           <SegmentedControl options={OPTIONS} value={mode} onChange={setMode} />
         </View>
-        <Text style={styles.date} numberOfLines={1}>
+        <Text style={styles.date} numberOfLines={2}>
           {new Date().toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}
         </Text>
       </View>

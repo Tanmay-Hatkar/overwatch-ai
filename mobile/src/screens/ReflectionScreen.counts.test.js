@@ -147,15 +147,65 @@ describe('ReflectionScreen — counts', () => {
     expect(screen.getByText('2 done')).toBeTruthy()
   })
 
-  it('does not bring back an item moved while an older list was loading', async () => {
+  it('keeps a moved item off and still shows a Done when both overlap a list load', async () => {
     const screen = await renderReflection()
     const slow = deferred()
     listCommitments.mockReturnValueOnce(slow.promise)
     await taskChanged()
+    const momDone = { ...mom, status: 'done' }
+    listCommitments.mockResolvedValue([{ ...invoice, due_at: day(1) }, momDone, plants, dentist])
     await press(screen.getByLabelText('Move Send invoice to tomorrow'))
-    await act(async () => { slow.resolve([invoice, mom, plants, dentist]) })
+    await act(async () => { slow.resolve([invoice, momDone, plants, dentist]) })
     expect(screen.queryByText('Send invoice')).toBeNull()
-    expect(screen.getByText('2 still open')).toBeTruthy()
+    expect(screen.queryByText('Call mom')).toBeNull()
+    expect(screen.getByText('1 still open')).toBeTruthy()
+  })
+
+  it.each([
+    ['saved', () => Promise.resolve({}), 1],
+    ['refused', () => Promise.reject(new TypeError('Network request failed')), 0],
+  ])('counts a Done whose note was loading when a let go was %s', async (_, answer, letGo) => {
+    const screen = await renderReflection()
+    const slow = deferred()
+    getEveningReflection.mockReturnValueOnce(slow.promise)
+    await taskChanged()
+    getEveningReflection.mockResolvedValue({ content: 'Mom called.', done_count: 2, open_count: 1, abandoned_count: letGo })
+    updateCommitment.mockImplementation(answer)
+    await press(screen.getByLabelText('Let Send invoice go'))
+    await press(screen.getByRole('button', { name: 'Let it go' }))
+    await act(async () => { slow.resolve({ content: 'Before.', done_count: 2, open_count: 2, abandoned_count: 0 }) })
+    expect(screen.getByText('Mom called.')).toBeTruthy()
+    expect(screen.getByText('2 done')).toBeTruthy()
+    expect(screen.queryAllByText('1 let go')).toHaveLength(letGo)
+  })
+
+  it('waits for every change to save before reloading what they overlapped', async () => {
+    const screen = await renderReflection()
+    let server = [invoice, mom, plants, dentist]
+    listCommitments.mockImplementation(async () => server)
+    const saves = { a: deferred(), b: deferred() }
+    updateCommitment.mockImplementation((id) => saves[id].promise)
+    const save = (id) => act(async () => {
+      server = server.map((c) => (c.id === id ? { ...c, due_at: day(1) } : c))
+      saves[id].resolve({})
+    })
+    await press(screen.getByLabelText('Move Send invoice to tomorrow'))
+    await press(screen.getByLabelText('Move Call mom to tomorrow'))
+    await taskChanged()
+    await save('a')
+    expect(screen.getByText('1 still open')).toBeTruthy()
+    server = server.map((c) => (c.id === 'c' ? { ...c, status: 'done' } : c))
+    await save('b')
+    expect(screen.queryByText(/still open/)).toBeNull()
+  })
+
+  it('does not reload after a change when nothing was loading', async () => {
+    const screen = await renderReflection()
+    await press(screen.getByLabelText('Move Send invoice to tomorrow'))
+    await press(screen.getByLabelText('Let Call mom go'))
+    await press(screen.getByRole('button', { name: 'Let it go' }))
+    expect(getEveningReflection).toHaveBeenCalledTimes(1)
+    expect(listCommitments).toHaveBeenCalledTimes(1)
   })
 
   it("falls back to the note's number when the list can't load", async () => {

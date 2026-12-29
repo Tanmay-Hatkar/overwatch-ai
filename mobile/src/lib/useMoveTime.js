@@ -44,7 +44,7 @@ export function useMoveTime({ save, putBack }) {
 
   async function undo() {
     setSaving(true)
-    if (await putBack(moved.before, moved.changes)) forget()
+    if (await putBack(moved.before, moved.changes)) setMoved((current) => (current === moved ? null : current))
     setSaving(false)
   }
 

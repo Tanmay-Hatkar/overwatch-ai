@@ -89,6 +89,29 @@ describe('TodayScreen — Move it', () => {
     expect(updateCommitment).toHaveBeenLastCalledWith('plants', { due_at: null })
   })
 
+  it.each(['before', 'after'])('keeps the Undo of a move saved %s an earlier undo finishes', async (when) => {
+    const screen = await renderToday()
+    await press(screen.getByLabelText('Move Interview prep'))
+    await press(screen.getByLabelText(/^Tomorrow, /))
+
+    const saveNow = updateCommitment.getMockImplementation()
+    const finish = {}
+    updateCommitment.mockImplementation(async (id, changes) => {
+      await new Promise((resolve) => { finish[id] = resolve })
+      return saveNow(id, changes)
+    })
+    await press(screen.getByLabelText('Undo'))
+    await press(screen.getByLabelText('Move Water plants to another time'))
+    await press(screen.getByLabelText(/^Tomorrow, /))
+    for (const id of when === 'before' ? ['plants', 'prep'] : ['prep', 'plants']) {
+      await act(async () => { finish[id]() })
+    }
+
+    updateCommitment.mockImplementation(saveNow)
+    await press(screen.getByLabelText('Undo'))
+    expect(rows).toEqual([prep, plants])
+  })
+
   it('opens the edit sheet for Pick a time', async () => {
     const screen = await renderToday()
     await press(screen.getByLabelText('Move Interview prep'))

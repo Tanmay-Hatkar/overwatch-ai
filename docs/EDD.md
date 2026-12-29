@@ -169,9 +169,15 @@ A task can belong to a day without having a time, and can repeat every N days:
   moves the same row to N days after the user's local day it was done, at the
   same local time if it has one. Daily and weekly items keep their rhythm.
 - `times_done` — how often a repeating item has been finished.
-- `last_done_on` — the user's local day an every-N-days item was last finished.
+- `last_done_on` — the user's local day a repeating item was last finished.
   Done sets it, Undo puts it back (an explicit `null` clears it), and the
-  evening reflection counts the item as done only on that day.
+  evening reflection counts the item as done only on that day (ADR-0052).
+
+A `PATCH` with `status: done` may carry `occurrence_due_at`, the `due_at` of the
+occurrence being finished. The server ignores it when a repeating item is
+already due later, so a Done the phone's queue sends again after a lost reply
+doesn't skip a day (ADR-0052). `NudgeSyncWorker` always sends it for a timed
+task.
 
 A `follow_up` or every-N-days item with no time always gets a day: one
 interval from today for a repeating follow-up, else today; clearing its time

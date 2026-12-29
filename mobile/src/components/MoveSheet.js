@@ -1,6 +1,7 @@
 import { Pressable, Text, View } from 'react-native'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
 import Sheet from './Sheet'
+import { clockTime } from '../lib/today'
 import { moveOptions, repeatNote, whenLabel } from '../lib/moveTime'
 import { font, makeStyles, radius, spacing, type, useTheme, weight } from '../theme'
 
@@ -35,7 +36,7 @@ export default function MoveSheet({ commitment, commitments, events, now, onMove
                 key={key}
                 icon={ICONS[key]}
                 label={label}
-                when={changes.due_at ? whenLabel(changes, now) : null}
+                when={timeShown(key, changes, now)}
                 onPress={() => onMove(changes)}
               />
             ))}
@@ -45,6 +46,12 @@ export default function MoveSheet({ commitment, commitments, events, now, onMove
       )}
     </Sheet>
   )
+}
+
+/** The time beside a choice; "Tomorrow" already names the day. A day task has none. */
+function timeShown(key, changes, now) {
+  if (!changes.due_at) return null
+  return key === 'tomorrow' ? clockTime(new Date(changes.due_at)) : whenLabel(changes, now)
 }
 
 function Choice({ icon, label, when = null, onPress }) {

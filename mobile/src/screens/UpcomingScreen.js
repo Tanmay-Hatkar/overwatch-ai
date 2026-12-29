@@ -18,6 +18,7 @@ import { useNow } from '../lib/useNow'
 import { contentMaxWidth, makeStyles, radius, spacing, type, useTheme } from '../theme'
 
 const EMPTY = { [-1]: 'Nothing to show from last week.', 0: 'Nothing planned this week.', 1: 'Nothing planned next week.' }
+const EMPTY_BESIDES_DAILY = { 0: 'Nothing else planned this week.', 1: 'Nothing else planned next week.' }
 
 /**
  * UpcomingScreen — looking around beyond today (ADR-0051): last week, this
@@ -51,6 +52,7 @@ export default function UpcomingScreen() {
   const days = useMemo(() => planWeek(commitments, week, now, events), [commitments, week, now, events])
   const dayless = week === 0 ? needsDay(commitments) : []
   const routines = week >= 0 ? dailyRoutines(commitments) : []
+  const emptyLine = routines.length > 0 ? EMPTY_BESIDES_DAILY[week] : EMPTY[week]
   const mayMissFinishes = week < 0 && commitments.some((c) => c.status !== 'abandoned' && repeatLabel(c))
   const forgetUndo = useCallback(() => setUndoable(null), [])
 
@@ -145,7 +147,7 @@ export default function UpcomingScreen() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={color.accent} />}
         >
           {routines.length > 0 && <Text style={styles.line}>Every day: {routines.map((c) => c.text).join(' · ')}</Text>}
-          {days.length === 0 && <Text style={styles.line}>{EMPTY[week]}</Text>}
+          {days.length === 0 && <Text style={styles.line}>{emptyLine}</Text>}
           {days.map((day) => (
             <DayCard key={day.key} day={day} now={now} actions={actions} />
           ))}

@@ -77,6 +77,20 @@ describe('UpcomingScreen', () => {
     expect(screen.getByText('Jan 4 – Jan 10')).toBeTruthy()
   })
 
+  it('says nothing else is planned when a week has only a daily task', async () => {
+    const screen = await open([task('r', 'Morning run', { recurrence: 'daily' })])
+    expect(screen.getByText('Every day: Morning run')).toBeTruthy()
+    expect(screen.getByText('Nothing else planned this week.')).toBeTruthy()
+    expect(screen.queryByText('Nothing planned this week.')).toBeNull()
+    await press(screen.getByText('Next week'))
+    expect(screen.getByText('Every day: Morning run')).toBeTruthy()
+    expect(screen.getByText('Nothing else planned next week.')).toBeTruthy()
+    expect(screen.queryByText('Nothing planned next week.')).toBeNull()
+    await press(screen.getByText('Last week'))
+    expect(screen.queryByText('Every day: Morning run')).toBeNull()
+    expect(screen.getByText('Nothing to show from last week.')).toBeTruthy()
+  })
+
   const MAY_MISS = 'Finished repeating tasks may not be listed here yet.'
   it.each([
     ['daily', { due_at: at(31, 7), recurrence: 'daily' }],

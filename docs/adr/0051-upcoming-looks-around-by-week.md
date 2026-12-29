@@ -33,7 +33,8 @@ list. Both reasons still hold: this must not become another calendar or tracker.
    as in the evening reflection, so it still has a reminder. The Undo bar says
    the time, and says so when a weekly task now repeats on another weekday.
 4. **Repeats:** an open weekly task also shows on its later weeks. Daily ones are
-   named once in a line, since they would fill every day. An every-N-days one
+   named once in a line, since they would fill every day; a week with only those
+   says nothing else is planned. An every-N-days one
    shows only its next day, because the one after depends on when it is done.
    Ticking a repeating task moves it on at once, so the same 10-second Undo puts
    it back. There is one Undo at a time, for the latest move or tick.

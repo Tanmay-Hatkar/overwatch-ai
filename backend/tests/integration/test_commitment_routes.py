@@ -168,3 +168,25 @@ def test_delete_returns_404_for_missing(authed_client: TestClient) -> None:
     """DELETE on a missing id returns 404."""
     response = authed_client.delete(f"/commitments/{uuid4()}")
     assert response.status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# A Done sent again after a lost reply (ADR-0052)
+# ---------------------------------------------------------------------------
+
+
+def test_patch_done_twice_for_one_occurrence_rolls_forward_once(authed_client: TestClient) -> None:
+    """The phone's queue sends the same Done again; the next day must survive."""
+    created = authed_client.post(
+        "/commitments",
+        json={"text": "Gym", "due_at": "2099-01-05T14:00:00Z", "recurrence": "daily"},
+    ).json()
+    done = {"status": "done", "occurrence_due_at": "2099-01-05T14:00:00Z"}
+
+    first = authed_client.patch(f"/commitments/{created['id']}", json=done)
+    again = authed_client.patch(f"/commitments/{created['id']}", json=done)
+
+    assert first.status_code == again.status_code == 200
+    assert first.json()["due_at"].startswith("2099-01-06T14:00")
+    assert again.json()["due_at"] == first.json()["due_at"]
+    assert again.json()["times_done"] == 1

@@ -5,7 +5,7 @@
  *
  *   logToggle()  marked done, or reopened
  *   logDelete()  deleted
- *   logEdit()    saved from the edit sheet, or moved to another day
+ *   logEdit()    saved from the edit sheet, or moved to another day or time
  */
 import { track } from './usageLog'
 import { changedFields, isTimedBlock, minutesMoved, planProps } from './usageEvents'

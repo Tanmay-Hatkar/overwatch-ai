@@ -462,3 +462,88 @@ def test_moving_a_task_to_a_time_with_no_offset_works(service: CommitmentService
     moved = service.update(UID, created.id, CommitmentUpdate(due_at=datetime(2026, 12, 23, 21, 5)))
     assert moved is not None
     assert moved.reminder_phrase is None
+
+
+# ---------------------------------------------------------------------------
+# a Done sent again after a lost reply (ADR-0052)
+# ---------------------------------------------------------------------------
+
+REPEATS = [
+    (Recurrence.DAILY, None, timedelta(days=1)),
+    (Recurrence.WEEKLY, None, timedelta(days=7)),
+    (Recurrence.EVERY_N_DAYS, 3, timedelta(days=3)),
+]
+
+
+def _routine_due_now(
+    service: CommitmentService, recurrence: Recurrence, every: int | None
+) -> CommitmentResponse:
+    """A repeating commitment due a moment ago, with microseconds in its time."""
+    due = datetime.now(UTC).replace(microsecond=123456) - timedelta(seconds=2)
+    return service.create(
+        UID,
+        CommitmentCreate(text="Gym", due_at=due, recurrence=recurrence, repeat_every_days=every),
+    )
+
+
+def _done(occurrence: datetime | None) -> CommitmentUpdate:
+    return CommitmentUpdate(status=CommitmentStatus.DONE, occurrence_due_at=occurrence)
+
+
+@pytest.mark.parametrize(("recurrence", "every", "step"), REPEATS)
+def test_a_done_sent_again_for_the_same_occurrence_changes_nothing(
+    service: CommitmentService, recurrence: Recurrence, every: int | None, step: timedelta
+) -> None:
+    """The reply was lost, so the phone sends the same Done again."""
+    created = _routine_due_now(service, recurrence, every)
+    # The phone keeps times in whole milliseconds.
+    sent = created.due_at.replace(microsecond=123000)
+
+    first = service.update(UID, created.id, _done(sent))
+    again = service.update(UID, created.id, _done(sent))
+
+    assert first.due_at - created.due_at == step
+    assert again == first
+    assert again.times_done == 1
+
+
+@pytest.mark.parametrize(("recurrence", "every", "step"), REPEATS)
+def test_the_next_occurrence_can_still_be_done(
+    service: CommitmentService, recurrence: Recurrence, every: int | None, step: timedelta
+) -> None:
+    created = _routine_due_now(service, recurrence, every)
+    first = service.update(UID, created.id, _done(created.due_at))
+    second = service.update(UID, created.id, _done(first.due_at))
+    assert second.times_done == 2
+
+
+def test_a_done_with_no_occurrence_works_as_before(service: CommitmentService) -> None:
+    """Clients that don't send the occurrence keep working, repeats and all."""
+    created = _routine_due_now(service, Recurrence.DAILY, None)
+    service.update(UID, created.id, _done(None))
+    assert service.update(UID, created.id, _done(None)).times_done == 2
+
+
+def test_a_done_for_a_later_day_of_an_overdue_routine_counts(service: CommitmentService) -> None:
+    """The phone answers today's nudge while the server still has yesterday's time."""
+    created = _routine_due_now(service, Recurrence.DAILY, None)
+    updated = service.update(UID, created.id, _done(created.due_at + timedelta(days=1)))
+    assert updated.times_done == 1
+
+
+def test_undo_then_done_again_counts(service: CommitmentService) -> None:
+    """Undo puts the occurrence back, so finishing it a second time is real."""
+    created = _routine_due_now(service, Recurrence.DAILY, None)
+    service.update(UID, created.id, _done(created.due_at))
+    undo = CommitmentUpdate(status=CommitmentStatus.OPEN, due_at=created.due_at, times_done=0)
+    service.update(UID, created.id, undo)
+    assert service.update(UID, created.id, _done(created.due_at)).times_done == 1
+
+
+def test_a_one_off_ignores_the_occurrence(service: CommitmentService) -> None:
+    """Closing a one-off twice is harmless, so its time never blocks a Done."""
+    created = service.create(
+        UID, CommitmentCreate(text="Call mom", due_at=datetime.now(UTC) + timedelta(hours=1))
+    )
+    updated = service.update(UID, created.id, _done(created.due_at - timedelta(hours=1)))
+    assert updated.status == CommitmentStatus.DONE

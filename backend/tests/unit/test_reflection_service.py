@@ -10,7 +10,7 @@ import site in reflection_service. Tests cover:
   - Caching (hit/miss, strict `>` freshness, force_regenerate)
 """
 
-from datetime import UTC, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -177,6 +177,86 @@ def test_untouched_recurring_commitment_stays_open(
 
     assert result.open_count == 1
     assert result.done_count == 0
+
+
+def _counts(reflection_service: ReflectionService) -> tuple[int, int, int]:
+    """(done, still open, let go) as tonight's reflection counts them."""
+    with patch(LLM_PATCH_TARGET, return_value="ok"):
+        result = reflection_service.get_today(UID, force_regenerate=True)
+    return result.done_count, result.open_count, result.abandoned_count
+
+
+def test_still_open_counts_what_the_evening_list_shows(
+    reflection_service: ReflectionService, service: CommitmentService
+) -> None:
+    """Earlier, today's and untimed items are still open; later ones are not."""
+    noon = _today_at_noon_utc()
+    today: date = noon.date()
+    for text, fields in {
+        "Yesterday": {"due_at": noon - timedelta(days=1)},
+        "Today": {"due_at": noon},
+        "Untimed": {},
+        "Day task from yesterday": {"due_on": today - timedelta(days=1)},
+        "Day task today": {"due_on": today},
+        "Tomorrow": {"due_at": noon + timedelta(days=1)},
+        "Next week": {"due_at": noon + timedelta(days=7)},
+        "Day task tomorrow": {"due_on": today + timedelta(days=1)},
+    }.items():
+        service.create(UID, CommitmentCreate(text=text, **fields))
+
+    with patch(LLM_PATCH_TARGET, return_value="ok") as mock:
+        result = reflection_service.get_today(UID)
+
+    assert result.open_count == 5
+    assert "Next week" not in mock.call_args.kwargs["user_prompt"]
+
+
+def test_still_open_goes_down_when_an_item_moves_to_tomorrow(
+    reflection_service: ReflectionService, service: CommitmentService
+) -> None:
+    """Moving an item off today clears it, without counting it as done or let go."""
+    noon = _today_at_noon_utc()
+    c = service.create(UID, CommitmentCreate(text="Send invoice", due_at=noon))
+    assert _counts(reflection_service) == (0, 1, 0)
+    service.update(UID, c.id, CommitmentUpdate(due_at=noon + timedelta(days=1)))
+    assert _counts(reflection_service) == (0, 0, 0)
+
+
+@pytest.mark.parametrize("recurrence", [Recurrence.DAILY, Recurrence.WEEKLY])
+def test_moving_or_renaming_a_routine_is_not_finishing_it(
+    reflection_service: ReflectionService, service: CommitmentService, recurrence: Recurrence
+) -> None:
+    """Only a Done counts as done, not an edit that leaves it due on a later day."""
+    noon = _today_at_noon_utc()
+    c = service.create(UID, CommitmentCreate(text="Gym", due_at=noon, recurrence=recurrence))
+    service.update(UID, c.id, CommitmentUpdate(due_at=noon + timedelta(days=1)))
+    service.update(UID, c.id, CommitmentUpdate(text="Gym, legs"))
+    assert _counts(reflection_service) == (0, 0, 0)
+
+
+def test_an_untimed_routine_done_today_is_done_and_not_still_open(
+    reflection_service: ReflectionService, service: CommitmentService
+) -> None:
+    """It stays on the list with no time to move on, so its done day says it."""
+    c = service.create(UID, CommitmentCreate(text="Stretch", recurrence=Recurrence.DAILY))
+    assert _counts(reflection_service) == (0, 1, 0)
+    service.update(UID, c.id, CommitmentUpdate(status=CommitmentStatus.DONE))
+    assert _counts(reflection_service) == (1, 0, 0)
+
+
+def test_undoing_a_routines_done_takes_it_off_the_done_count(
+    reflection_service: ReflectionService, service: CommitmentService
+) -> None:
+    """Undo puts back the time and the day it was last done, and so the counts."""
+    noon = _today_at_noon_utc()
+    c = service.create(UID, CommitmentCreate(text="Gym", due_at=noon, recurrence=Recurrence.DAILY))
+    service.update(UID, c.id, CommitmentUpdate(status=CommitmentStatus.DONE))
+    assert _counts(reflection_service) == (1, 0, 0)
+    undo = CommitmentUpdate(
+        status=CommitmentStatus.OPEN, due_at=noon, times_done=0, last_done_on=None
+    )
+    service.update(UID, c.id, undo)
+    assert _counts(reflection_service) == (0, 1, 0)
 
 
 # ---------------------------------------------------------------------------

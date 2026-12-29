@@ -4,7 +4,9 @@ package expo.modules.tasknudges
  * Sends the queued Done / Drop writes, one flush at a time (ADR-0044).
  *
  * The server rolls a routine forward on every Done, so a write sent twice
- * skips a day. The lock is held from reading the queue until each sent write
+ * could skip a day. A Done names its occurrence so the server ignores a second
+ * one (ADR-0052); this keeps a second one from being sent at all when runs
+ * overlap. The lock is held from reading the queue until each sent write
  * is removed, so an overlapping run finds it gone. Pure: the caller supplies
  * the queue and the network call.
  */
@@ -17,8 +19,8 @@ object StatusFlush {
      * Send every queued write that is still queued when its turn comes.
      *
      * Args:
-     *   read: the queue now, as (commitment id, status) pairs.
-     *   send: write one status to the server.
+     *   read: the queue now.
+     *   send: send one write to the server.
      *   remove: drop one sent write from the queue.
      *
      * Returns:
@@ -27,14 +29,14 @@ object StatusFlush {
      */
     @Synchronized
     fun run(
-        read: () -> List<Pair<String, String>>,
-        send: (String, String) -> Outcome,
-        remove: (Pair<String, String>) -> Unit,
+        read: () -> List<StatusOp>,
+        send: (StatusOp) -> Outcome,
+        remove: (StatusOp) -> Unit,
     ): Boolean {
         var ok = true
         for (op in read()) {
             if (op !in read()) continue
-            when (send(op.first, op.second)) {
+            when (send(op)) {
                 Outcome.SENT -> remove(op)
                 Outcome.SIGNED_OUT -> return true
                 Outcome.FAILED -> ok = false

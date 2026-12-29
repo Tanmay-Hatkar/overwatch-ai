@@ -7,6 +7,7 @@ import { daySummary, pickNowNext, planToday, todaySections } from '../lib/today'
 import { formatDuration } from '../lib/duration'
 import { useNow } from '../lib/useNow'
 import { useCommitments } from '../lib/useCommitments'
+import { useMoveTime } from '../lib/useMoveTime'
 import { trackOnce } from '../lib/usageLog'
 import { blockPhaseEvents } from '../lib/usageEvents'
 import {
@@ -22,6 +23,8 @@ import GuardStatusCard from '../components/GuardStatusCard'
 import NowNextCard from '../components/NowNextCard'
 import AddEditTodoModal from '../components/AddEditTodoModal'
 import ConfirmModal from '../components/ConfirmModal'
+import MoveSheet from '../components/MoveSheet'
+import UndoBar from '../components/UndoBar'
 import FollowUpQuestion from '../components/FollowUpQuestion'
 import OnboardingModal from '../components/OnboardingModal'
 import ScreenHeader from '../components/ScreenHeader'
@@ -57,6 +60,9 @@ const DAILY_NOTE_SHORTCUT = {
  * Finishing a follow-up can bring up one question on a card above the chat bar
  * (ADR-0049): its next day is a Sunday, or the third had no reply.
  *
+ * "Move it" on the Now card and on each open row offers a few times to move to
+ * in one tap, with an Undo above the chat bar (ADR-0053).
+ *
  * A new device gets a short walkthrough of the core loop on top of this
  * screen once; "How it works" in the header replays it (ADR-0032).
  */
@@ -66,8 +72,9 @@ export default function TodayScreen({ navigation }) {
   const { user, preview } = useAuth()
   const onboarding = useOnboarding()
   const now = useNow()
-  const { commitments, events, loading, refreshing, asking, load, refresh, toggle, remove, save, stopAsking } =
+  const { commitments, events, loading, refreshing, asking, load, refresh, toggle, remove, save, putBack, stopAsking } =
     useCommitments('today')
+  const moveTime = useMoveTime({ save, putBack })
   const [modalVisible, setModalVisible] = useState(false)
   const [editing, setEditing] = useState(null) // commitment being edited, or null for "new"
   const [pendingDelete, setPendingDelete] = useState(null) // commitment awaiting delete confirmation
@@ -112,8 +119,13 @@ export default function TodayScreen({ navigation }) {
     setPendingDelete(commitment)
   }
 
+  async function handleToggle(commitment) {
+    moveTime.forget()
+    await toggle(commitment)
+  }
+
   async function handleDone(commitment) {
-    if (commitment.status !== 'done') await toggle(commitment)
+    if (commitment.status !== 'done') await handleToggle(commitment)
   }
 
   async function confirmDelete() {
@@ -129,9 +141,16 @@ export default function TodayScreen({ navigation }) {
   }
 
   function openEdit(commitment, source = 'manual') {
+    moveTime.forget()
     setEditing(commitment)
     setEditSource(source)
     setModalVisible(true)
+  }
+
+  function pickTime(commitment) {
+    const { source } = moveTime
+    moveTime.cancel()
+    openEdit(commitment, source)
   }
 
   function tryExample(message) {
@@ -161,18 +180,20 @@ export default function TodayScreen({ navigation }) {
     )
   }
 
+  const moveFromRow = (commitment) => moveTime.ask(commitment, 'row')
+
   function renderRow(item, index, section) {
     const edges = { isFirst: index === 0, isLast: index === section.data.length - 1 }
     if (item.kind === 'now-line') return <NowLine key={item.key} now={now} />
     if (item.kind === 'event') return <TimelineEvent key={item.key} entry={item.entry} {...edges} />
     if (item.kind === 'all-day') return <AllDayEvent key={item.key} event={item.event} {...edges} />
     if (item.kind === 'block') {
-      return <TimelineBlock key={item.key} block={item.block} onToggle={toggle} onPress={(c) => openEdit(c)} {...edges} />
+      return <TimelineBlock key={item.key} block={item.block} onToggle={handleToggle} onPress={(c) => openEdit(c)} onMove={moveFromRow} {...edges} />
     }
     const { commitment } = item
     return (
-      <SwipeRow key={item.key} done={commitment.status === 'done'} onComplete={() => toggle(commitment)}>
-        <TodoItem commitment={commitment} onToggle={toggle} onPress={(c) => openEdit(c)} />
+      <SwipeRow key={item.key} done={commitment.status === 'done'} onComplete={() => handleToggle(commitment)}>
+        <TodoItem commitment={commitment} onToggle={handleToggle} onPress={(c) => openEdit(c)} onMove={moveFromRow} />
       </SwipeRow>
     )
   }
@@ -204,7 +225,7 @@ export default function TodayScreen({ navigation }) {
             focus={focus}
             now={now}
             onDone={handleDone}
-            onMove={(c) => openEdit(c, 'now_card')}
+            onMove={(c) => moveTime.ask(c, 'now_card')}
             onTalk={() => navigation.navigate('Chat')}
           />
         )}
@@ -244,6 +265,17 @@ export default function TodayScreen({ navigation }) {
             </View>
           </View>
         )}
+        {moveTime.moved && (
+          <View style={styles.askingWrap}>
+            <UndoBar
+              key={moveTime.moved.key}
+              message={moveTime.moved.message}
+              disabled={moveTime.saving}
+              onUndo={moveTime.undo}
+              onExpire={moveTime.forget}
+            />
+          </View>
+        )}
         <View style={styles.captureBar}>
           <Pressable
             style={({ pressed }) => [styles.captureInput, pressed && styles.capturePressed]}
@@ -269,6 +301,16 @@ export default function TodayScreen({ navigation }) {
           </Pressable>
         </View>
       </View>
+
+      <MoveSheet
+        commitment={moveTime.moving}
+        commitments={commitments}
+        events={events}
+        now={now}
+        onMove={moveTime.move}
+        onPickTime={pickTime}
+        onCancel={moveTime.cancel}
+      />
 
       <AddEditTodoModal
         visible={modalVisible}

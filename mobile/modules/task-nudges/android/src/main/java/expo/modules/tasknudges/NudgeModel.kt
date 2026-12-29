@@ -73,6 +73,13 @@ data class PlannedNudge(
     val atChosenTime: Boolean = false,
 )
 
+/**
+ * A Done / Drop waiting to reach the server. [occurrenceMillis] is the due time
+ * of the occurrence a Done finished, so the server can tell the same Done sent
+ * again after a lost reply from the next one (ADR-0052); null when it has none.
+ */
+data class StatusOp(val commitmentId: String, val status: String, val occurrenceMillis: Long? = null)
+
 /** Later on a nudge: remind at [atMillis], while the task still has the [dueAtMillis] it had then. */
 data class Deferral(val atMillis: Long, val dueAtMillis: Long?)
 

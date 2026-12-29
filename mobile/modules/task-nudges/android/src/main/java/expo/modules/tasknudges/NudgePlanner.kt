@@ -248,6 +248,19 @@ object NudgePlanner {
     }
 
     /**
+     * The due time of the occurrence a Done given for [day] finished, sent so
+     * the server applies that Done once (ADR-0052). For a routine last seen on
+     * an earlier day it is that day's own time, not the old one. Null when the
+     * task has no time.
+     */
+    fun finishedOccurrence(item: TaskItem?, day: LocalDate, zone: ZoneId): Long? {
+        val due = item?.dueAtMillis ?: return null
+        val dueDay = localDate(due, zone)
+        val comesUp = item.recurrence == "daily" || (item.recurrence == "weekly" && dueDay.dayOfWeek == day.dayOfWeek)
+        return if (comesUp && day.isAfter(dueDay)) sameClockOn(due, day, zone) else due
+    }
+
+    /**
      * The local day a task closed in the app with [outcome] stays quiet for, or
      * null when the server's list shows it closed. Only a done routine with no
      * time needs one: it stays open, with no due time to move on.

@@ -103,6 +103,14 @@ describe('planWeek', () => {
     expect(rowsOf(days, '2027-01-02')).toEqual(['todo:acme'])
   })
 
+  it('shows a weekly task as done where it was last done, but not a daily one', () => {
+    const done = { due_at: at(12, 30, 9), last_done_on: '2026-12-23' }
+    const wasDone = (recurrence) =>
+      planWeek([task('x', { ...done, recurrence })], -1, NOW).flatMap((d) => d.rows.map((r) => `${d.key} ${r.kind}`))
+    expect(wasDone('weekly')).toEqual(['2026-12-23 was-done'])
+    expect(wasDone('daily')).toEqual([])
+  })
+
   it('shows a finished task with no day on the day it was finished', () => {
     const list = [task('flights', { status: 'done', updated_at: at(12, 24, 22) })]
     expect(rowsOf(planWeek(list, -1, NOW), '2026-12-24')).toEqual(['todo:flights'])

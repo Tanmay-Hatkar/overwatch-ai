@@ -35,6 +35,9 @@ from app.services.timezone_utils import resolve_timezone, to_user_date
 
 logger = logging.getLogger(__name__)
 
+# The phone keeps times in whole milliseconds, the database in microseconds.
+_CLIENT_TIME_PRECISION = timedelta(milliseconds=1)
+
 
 def _utc_now() -> datetime:
     """The current moment, tz-aware in UTC."""
@@ -186,6 +189,9 @@ class CommitmentService:
         if payload.status == CommitmentStatus.DONE:
             existing = self._repo.get(user_id, commitment_id)
             if existing is not None and existing.recurrence != Recurrence.NONE:
+                if self._already_finished(existing, payload.occurrence_due_at):
+                    logger.info("Ignoring a repeated Done for commitment %s", commitment_id)
+                    return existing
                 return self._roll_forward(user_id, existing, tz)
 
         # One must-do at a time (ADR-0044): starring this one unstars the rest,
@@ -260,6 +266,23 @@ class CommitmentService:
             updated = self._repo.clear_reminder_phrase(user_id, commitment_id)
         return updated
 
+    @staticmethod
+    def _already_finished(existing: CommitmentResponse, occurrence: datetime | None) -> bool:
+        """
+        Whether a repeating commitment is already past the occurrence a Done
+        is for: that Done was applied before and its reply was lost (ADR-0052).
+
+        Args:
+            existing: The commitment as it is now.
+            occurrence: The due_at the client finished, or None if it didn't say.
+
+        Returns:
+            True when the Done must be ignored.
+        """
+        if occurrence is None or existing.due_at is None:
+            return False
+        return existing.due_at - occurrence >= _CLIENT_TIME_PRECISION
+
     def _roll_forward(
         self, user_id: UUID, existing: CommitmentResponse, tz: ZoneInfo
     ) -> CommitmentResponse | None:
@@ -269,8 +292,7 @@ class CommitmentService:
         """
         due_at, due_on = None, None
         today = self._today(tz)
-        every_n_days = existing.recurrence is Recurrence.EVERY_N_DAYS
-        if every_n_days or existing.due_on is not None:
+        if existing.recurrence is Recurrence.EVERY_N_DAYS or existing.due_on is not None:
             due_at, due_on = next_due(existing, today, tz)
         elif existing.due_at is not None:
             due_at = self._next_occurrence(existing.due_at, existing.recurrence)
@@ -282,7 +304,7 @@ class CommitmentService:
             due_on=due_on,
             status=CommitmentStatus.OPEN,
             times_done=existing.times_done + 1,
-            last_done_on=today if every_n_days else None,
+            last_done_on=today,
         )
         # A rolled-forward occurrence is a new instance, not the same
         # dormant plan — clear any stale-check state so the new

@@ -6,6 +6,7 @@ import { movesOnWhenDone, reopenChanges } from './dayTasks'
 import { syncFocusPlan } from './focusGuard'
 import { syncCommitmentReminders } from './notifications'
 import { logDelete, logEdit, logToggle } from './planLog'
+import { undoMove } from './moveDay'
 import { reconcileRingAlarms } from './ringAlarm'
 import { onTaskNudgesChanged, refreshTaskNudges, reopenTask, stopTaskTimer } from './taskNudges'
 import { startNudgeFetch } from './taskNudgesConfig'
@@ -33,6 +34,8 @@ import { track } from './usageLog'
  *       updated_at change here; load() shows a repeating task's next day,
  *     save(editing, fields, source): create (editing null) or update;
  *       resolves true once saved,
+ *     putBack(before, changes): undo a move that saved `changes`; resolves
+ *       true once `before` is fully restored,
  *     stopAsking(id),
  *   }
  *   Every change shows an alert if it fails, and none of them throws.
@@ -148,5 +151,14 @@ export function useCommitments(screen) {
     }
   }
 
-  return { commitments, events, loading, refreshing, asking, load, refresh, toggle, remove, save, stopAsking }
+  async function putBack(before, changes) {
+    let current = { ...before, ...changes }
+    for (const step of undoMove(before)) {
+      if (!(await save(current, step, 'undo'))) return false
+      current = { ...current, ...step }
+    }
+    return true
+  }
+
+  return { commitments, events, loading, refreshing, asking, load, refresh, toggle, remove, save, putBack, stopAsking }
 }

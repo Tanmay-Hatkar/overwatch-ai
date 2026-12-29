@@ -1,5 +1,6 @@
 package expo.modules.tasknudges
 
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -111,5 +112,20 @@ class NudgeCopyAndCodecTest {
         assertEquals("Until 9:48 AM · tap Done when you finish", text)
         val late = java.time.LocalDateTime.of(2026, 12, 21, 21, 48).atZone(zone).toInstant().toEpochMilli()
         assertEquals("Until 21:48 · tap Done when you finish", NudgeCopy.countdownBody(late, zone, true, java.util.Locale.US))
+    }
+
+    @Test
+    fun `queued writes survive a restart, with and without an occurrence`() {
+        val ops = listOf(StatusOp("a", "done", 1_798_000_000_123L), StatusOp("b", "abandoned"))
+        assertEquals(ops, NudgeCodec.decodeOps(NudgeCodec.encodeOps(ops)))
+        assertEquals(listOf(StatusOp("old", "done")), NudgeCodec.decodeOps("""[{"id":"old","status":"done"}]"""))
+        assertEquals(emptyList<StatusOp>(), NudgeCodec.decodeOps("not json"))
+    }
+
+    @Test
+    fun `a Done sends the time it finished, and a Drop only its status`() {
+        val done = JSONObject(NudgeCodec.encodeStatusChange(StatusOp("a", "done", 0L)))
+        assertEquals("1970-01-01T00:00:00Z", done.getString("occurrence_due_at"))
+        assertEquals("""{"status":"abandoned"}""", NudgeCodec.encodeStatusChange(StatusOp("b", "abandoned")))
     }
 }

@@ -19,6 +19,7 @@ jest.mock('../api', () => ({
   updateCommitment: jest.fn(() => Promise.resolve({})),
 }))
 jest.mock('../lib/taskNudges', () => ({
+  onTaskNudgesChanged: jest.fn(() => () => {}),
   refreshTaskNudges: jest.fn(() => Promise.resolve([])),
   stopTaskTimer: jest.fn(() => Promise.resolve()),
 }))

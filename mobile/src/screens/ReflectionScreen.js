@@ -5,9 +5,9 @@ import { Ionicons } from '@react-native-vector-icons/ionicons'
 import { getEveningReflection, listCommitments, updateCommitment } from '../api'
 import DailyNote, { statsFor } from '../components/DailyNote'
 import ConfirmModal from '../components/ConfirmModal'
-import { refreshTaskNudges, stopTaskTimer } from '../lib/taskNudges'
+import { onTaskNudgesChanged, refreshTaskNudges, stopTaskTimer } from '../lib/taskNudges'
 import { syncFocusPlan } from '../lib/focusGuard'
-import { planToday } from '../lib/today'
+import { stillOpen } from '../lib/today'
 import { localDay } from '../lib/dayTasks'
 import { tomorrowFor } from '../lib/when'
 import { contentMaxWidth, font, makeStyles, radius, spacing, type, useTheme, weight } from '../theme'
@@ -29,12 +29,16 @@ export const OPEN_ITEMS_LIMIT = 5
  * marks it abandoned after a confirm — a choice, never a failure
  * (PRD §5 principle 3). Recurring items are listed without those two
  * choices: they roll forward on their own.
+ *
+ * The "still open" tile is the length of that list, so it always agrees with
+ * it and goes down as items are finished, moved or let go (ADR-0052). The
+ * number saved with the note is used only when the list can't load.
  */
 export default function ReflectionScreen({ navigation }) {
   const styles = useStyles()
   const { color } = useTheme()
   const [reflection, setReflection] = useState(null)
-  const [openItems, setOpenItems] = useState([])
+  const [openItems, setOpenItems] = useState(null) // null until the list has loaded
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState(null)
@@ -42,9 +46,7 @@ export default function ReflectionScreen({ navigation }) {
 
   const loadOpenItems = useCallback(async () => {
     try {
-      const plan = planToday(await listCommitments(), new Date())
-      const today = plan.timeline.filter((b) => b.commitment.status === 'open').map((b) => b.commitment)
-      setOpenItems([...plan.earlier, ...today, ...plan.untimed])
+      setOpenItems(stillOpen(await listCommitments(), new Date()))
     } catch {
       // Best-effort: the reflection still shows; pull-to-refresh retries.
     }
@@ -70,6 +72,8 @@ export default function ReflectionScreen({ navigation }) {
   useFocusEffect(
     useCallback(() => {
       load()
+      // A task finished from its notification while this is on screen.
+      return onTaskNudgesChanged(() => load())
     }, [load]),
   )
 
@@ -79,15 +83,23 @@ export default function ReflectionScreen({ navigation }) {
   }
 
   async function change(commitment, fields) {
+    const letGo = fields.status === 'abandoned'
     setOpenItems((prev) => prev.filter((c) => c.id !== commitment.id))
+    if (letGo) countLetGo(1)
     try {
       await updateCommitment(commitment.id, fields)
-      if (fields.status === 'abandoned') stopTaskTimer(commitment.id, 'dropped')
+      if (letGo) stopTaskTimer(commitment.id, 'dropped')
       refreshTaskNudges()
       syncFocusPlan()
     } catch {
+      setOpenItems((prev) => (prev.some((c) => c.id === commitment.id) ? prev : [commitment, ...prev]))
+      if (letGo) countLetGo(-1)
       loadOpenItems()
     }
+  }
+
+  function countLetGo(by) {
+    setReflection((prev) => prev && { ...prev, abandoned_count: (prev.abandoned_count ?? 0) + by })
   }
 
   function moveToTomorrow(commitment) {
@@ -101,6 +113,8 @@ export default function ReflectionScreen({ navigation }) {
     setLettingGo(null)
     if (commitment) change(commitment, { status: 'abandoned' })
   }
+
+  const counts = openItems ? { ...reflection, open_count: openItems.length } : reflection
 
   return (
     <View style={styles.container}>
@@ -120,11 +134,11 @@ export default function ReflectionScreen({ navigation }) {
               icon="moon-outline"
               label="Evening note"
               content={reflection?.content}
-              stats={statsFor(reflection, [['done_count', 'done'], ['open_count', 'still open'], ['abandoned_count', 'let go']])}
+              stats={statsFor(counts, [['done_count', 'done'], ['open_count', 'still open'], ['abandoned_count', 'let go']])}
               actionLabel="Renegotiate in chat"
               onAction={() => navigation.navigate('Chat')}
             >
-              {openItems.length > 0 && (
+              {openItems?.length > 0 && (
                 <OpenItems items={openItems} onMove={moveToTomorrow} onLetGo={setLettingGo} />
               )}
             </DailyNote>

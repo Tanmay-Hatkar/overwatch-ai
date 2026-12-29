@@ -21,12 +21,12 @@ class ReflectionResponse(BaseModel):
     done_count: int = Field(
         ...,
         ge=0,
-        description="Commitments completed today (includes the recurring roll-forward heuristic).",
+        description="Commitments completed today, including repeating ones that rolled forward.",
     )
     open_count: int = Field(
         ...,
         ge=0,
-        description="Commitments still open at reflection time.",
+        description="Open commitments from today, earlier days, or with no day.",
     )
     abandoned_count: int = Field(
         ...,

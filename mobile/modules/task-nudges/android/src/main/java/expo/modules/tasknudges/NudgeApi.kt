@@ -38,13 +38,13 @@ class NudgeApi(private val config: NudgeConfigStore.Config) {
     fun fetchOpenCommitments(): Result<String> = call(request("/commitments?status_filter=open").get().build())
 
     /**
-     * PATCH /commitments/{id} {"status": status}. The timezone tells the server
-     * which local day a task that repeats every N days was done on (ADR-0049).
+     * PATCH /commitments/{id} with one queued Done / Drop. The timezone tells the
+     * server which local day a repeating task was done on (ADR-0049).
      */
-    fun setStatus(commitmentId: String, status: String): Result<String> {
-        val body = JSONObject().put("status", status).toString().toRequestBody("application/json".toMediaType())
+    fun setStatus(op: StatusOp): Result<String> {
+        val body = NudgeCodec.encodeStatusChange(op).toRequestBody("application/json".toMediaType())
         val zone = URLEncoder.encode(ZoneId.systemDefault().id, "UTF-8")
-        return call(request("/commitments/$commitmentId?timezone=$zone").patch(body).build())
+        return call(request("/commitments/${op.commitmentId}?timezone=$zone").patch(body).build())
     }
 
     private fun call(request: okhttp3.Request): Result<String> =

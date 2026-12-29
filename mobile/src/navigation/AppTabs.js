@@ -33,7 +33,7 @@ const HIDDEN = [
   ['Settings', SettingsScreen],
 ]
 // Five labels share a 360dp bar: past this, large system text would cut "Upcoming" short.
-const LABEL_MAX_SCALE = 1.1
+const LABEL_MAX_SCALE = 1.05
 const ICONS = Object.fromEntries(TABS.map(([name, icon, iconFocused]) => [name, { icon, iconFocused }]))
 
 /**
@@ -131,7 +131,7 @@ const useStyles = makeStyles(({ color, scheme }) => ({
       ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.border }
       : { boxShadow: '0px -4px 16px rgba(17, 17, 17, 0.06)' }),
   },
-  row: { flexDirection: 'row', justifyContent: 'space-around', gap: spacing.xs, width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
+  row: { flexDirection: 'row', justifyContent: 'space-around', gap: spacing.xxs, width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
   item: {
     flex: 1,
     maxWidth: 96,

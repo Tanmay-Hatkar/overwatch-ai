@@ -40,8 +40,8 @@ export default function MoveChoices({ commitment, now, disabled = false, onMove,
 }
 
 const useStyles = makeStyles(({ color }) => ({
-  // Lines up with the task's text, past its checkbox.
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingLeft: spacing.sm + 22 + spacing.md, paddingBottom: spacing.md },
+  // Starts under the checkbox, so all three fit on one line at 360dp.
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs + 2, paddingLeft: spacing.sm, paddingBottom: spacing.md },
   choice: {
     minHeight: touchTarget,
     justifyContent: 'center',

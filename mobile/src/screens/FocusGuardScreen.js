@@ -47,10 +47,10 @@ const STATUS = {
  * FocusGuardScreen — pick the apps that distract you (ADR-0034).
  *
  * Shows whether Android is running the accessibility service (with a shortcut
- * to its settings) and whether the phone blocked its latest popup, then every launchable app with a switch. A switch
- * writes an android_package target through the focus targets API
- * (ADR-0029) and re-syncs the plan the native guard evaluates. Reached
- * only after the disclosure was accepted; without consent it hands over
+ * to its settings) and whether the phone blocked its latest popup, then every
+ * launchable app with a switch. A switch writes an android_package target
+ * through the focus targets API (ADR-0029) and re-syncs the plan the
+ * native guard evaluates. Reached only after the disclosure was accepted; without consent it hands over
  * to FocusDisclosureScreen.
  */
 export default function FocusGuardScreen({ navigation }) {

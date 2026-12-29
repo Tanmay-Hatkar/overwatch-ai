@@ -272,18 +272,18 @@ private usage log does, while it is switched on (ADR-0036).
   one action at a time, including Android's "Allow restricted settings"
   steps for sideloaded builds. It says "Guard ready" only while the service
   is running and the latest popup appeared; otherwise it says the guard has
-  stopped or the phone blocked the popup, and what to do (ADR-0047). It offers a seven-app starting list, saved
-  through `POST /focus/targets`, and shrinks to one row once ready, saying
-  when the popup is active today or that no focus block is left. "Test
-  the guard" adds a block to the cached plan on the phone only, until the
-  test popup is answered or 3 minutes pass; its answers go to neither
+  stopped or the phone blocked the popup, and what to do (ADR-0047). It
+  offers a seven-app starting list, saved through `POST /focus/targets`, and
+  shrinks to one row once ready, saying when the popup is active
+  today or that no focus block is left. "Test the guard" adds a block to the
+  cached plan on the phone only, until the test popup is answered or 3 minutes pass; its answers go to neither
   `/focus/events` nor the usage log.
 - Usage log (ADR-0036): while JS has switched it on
   (`setUsageLogEnabled`), the service and nudge also queue
   `distraction_detected`, `nudge_shown`, `nudge_blocked` and
-  `nudge_response` (with the package and time to respond) in `FocusGuardStore`; `UsageEvents.kt`
-  builds the entries (pure, JVM-tested) and JS drains them
-  (`drainUsageEvents`).
+  `nudge_response` (with the package and time to respond) in
+  `FocusGuardStore`; `UsageEvents.kt` builds the entries (pure,
+  JVM-tested) and JS drains them (`drainUsageEvents`).
 
 ### Task nudges and the task timer (ADR-0044, Android)
 
@@ -302,9 +302,10 @@ reminders natively, so they arrive and can be answered without the app.
   closed or running tasks are skipped. The
   newest open `must_do` gets the ladder (`LadderSteps`, per intensity) from
   its anchor (the day first seen, or the day after an answer; never before
-  its current due day, applied at plan time), then after 2 ignored days a
-  single "stop?" ask, then a quiet nudge. Keep on the ask ends the ladder
-  (a `keptMustDos` marker, cleared once it's no longer the open must-do or
+  its current due day, applied at plan time), unless its own time is after
+  23:00, too late for any step: then it gets the ordinary nudge at that time.
+  After 2 ignored days comes a single "stop?" ask, then a quiet
+  nudge. Keep on the ask ends the ladder (a `keptMustDos` marker, cleared once it's no longer the open must-do or
   is closed, so later answers don't re-arm it); Drop closes the task (one-offs only).
 - `NudgeEngine`: `replan` (stops a timer whose task is no longer open in
   the list; load + prune state, plan, `NudgeScheduler` reconciles

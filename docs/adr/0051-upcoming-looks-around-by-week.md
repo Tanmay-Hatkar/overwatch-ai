@@ -38,7 +38,8 @@ list. Both reasons still hold: this must not become another calendar or tracker.
    shows only its next day, because the one after depends on when it is done.
    Ticking a repeating task moves it on at once, so the same 10-second Undo puts
    it back. There is one Undo at a time, for the latest move or tick.
-5. **No server change.** It reads `GET /commitments` and `GET /calendar/today`.
+5. **No server change.** It reads `GET /commitments`, `GET /calendar/today`
+   and `GET /calendar/connection`.
 6. **Today and Upcoming share one hook, `useCommitments`,** so ticking, editing
    and moving do the same thing on both.
 

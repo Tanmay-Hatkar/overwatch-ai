@@ -181,6 +181,46 @@ describe('commitmentDetail', () => {
   })
 })
 
+describe('day tasks (ADR-0049)', () => {
+  const now = new Date(2026, 11, 28, 10, 0)
+  const followUp = {
+    id: 'f1',
+    text: 'Follow up with Acme',
+    kind: 'follow_up',
+    due_at: null,
+    due_on: '2027-01-01',
+    repeat_every_days: 4,
+    times_done: 2,
+    last_done_on: '2026-12-28',
+  }
+
+  it('says the day and how often, with no clock time', () => {
+    const receipt = receiptFor({ intent: 'add_commitment', commitment: followUp }, now)
+    expect(receipt.title).toBe('Added a follow-up: Follow up with Acme')
+    expect(receipt.detail).toMatch(/Jan 1.* · every 4 days$/)
+    expect(receipt.detail).not.toMatch(/\d:\d/)
+  })
+
+  it('undoing a finish puts back the count of a timed weekly one, and a one-off is unchanged', () => {
+    const due = new Date(2027, 0, 4, 10, 0).toISOString()
+    const weekly = { id: 'w1', text: 'x', due_at: due, due_on: null, recurrence: 'weekly', times_done: 0, last_done_on: null }
+    const oneOff = { ...weekly, id: 'o1', recurrence: 'none' }
+    const closed = [weekly, oneOff]
+    const receipt = receiptFor({ intent: 'close_commitment', close_action: 'done', closed }, now)
+    expect(receipt.undo.reopen).toEqual([
+      { id: 'w1', due_at: due, due_on: null, times_done: 0, last_done_on: null },
+      { id: 'o1', due_at: due },
+    ])
+  })
+
+  it('undoing a close puts back the day and the count', () => {
+    const receipt = receiptFor({ intent: 'close_commitment', close_action: 'abandoned', closed: [followUp] }, now)
+    expect(receipt.undo).toEqual({
+      reopen: [{ id: 'f1', due_at: null, due_on: '2027-01-01', times_done: 2, last_done_on: '2026-12-28' }],
+    })
+  })
+})
+
 describe('quickPlanFor (ADR-0044)', () => {
   const NOW = new Date(2026, 11, 21, 15, 0)
 
@@ -206,6 +246,10 @@ describe('quickPlanFor (ADR-0044)', () => {
     const sixPm = new Date(2026, 11, 21, 18, 0).toISOString()
     expect(quickPlanFor({ id: 'c1', due_at: sixPm, duration_minutes: 30 }, NOW)).toBeNull()
     expect(quickPlanFor({ id: 'c1', due_at: null, recurrence: 'daily' }, NOW)).toBeNull()
+  })
+
+  it('asks nothing for a follow-up on a day (ADR-0049)', () => {
+    expect(quickPlanFor({ id: 'c1', kind: 'follow_up', due_at: null, due_on: '2026-12-25' }, NOW)).toBeNull()
   })
 
   it('rides on the added receipt', () => {

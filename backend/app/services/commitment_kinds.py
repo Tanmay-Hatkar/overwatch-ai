@@ -1,7 +1,7 @@
 """
 commitment_kinds.py — What a commitment's kind implies (ADR-0041).
 
-A kind (todo, meeting, event, reminder, focus, routine) comes from chat,
+A kind (todo, meeting, event, reminder, focus, routine, follow_up) comes from chat,
 the planner or the edit form. These pure rules turn it into consistent
 fields, so every path that saves a commitment gets the same defaults:
 
@@ -19,7 +19,12 @@ from app.config import settings
 from app.models.commitment import CommitmentKind
 
 # Kinds that sit at a fixed time with other people or places: never guarded.
-_UNGUARDED = {CommitmentKind.MEETING, CommitmentKind.EVENT, CommitmentKind.REMINDER}
+_UNGUARDED = {
+    CommitmentKind.MEETING,
+    CommitmentKind.EVENT,
+    CommitmentKind.REMINDER,
+    CommitmentKind.FOLLOW_UP,
+}
 
 _NOUNS = {
     CommitmentKind.TODO: "a todo",
@@ -28,6 +33,7 @@ _NOUNS = {
     CommitmentKind.REMINDER: "a reminder",
     CommitmentKind.FOCUS: "a focus block",
     CommitmentKind.ROUTINE: "a routine",
+    CommitmentKind.FOLLOW_UP: "a follow-up",
 }
 
 
@@ -85,7 +91,7 @@ def kind_fields(
     """
     The fields a kind implies.
 
-    A timed focus block is guarded; a meeting, event or reminder never is. A
+    A timed focus block is guarded; a meeting, event, reminder or follow-up never is. A
     timed meeting, event or focus block with no length gets the default
     length for its kind. Todos and routines keep what they were given.
 

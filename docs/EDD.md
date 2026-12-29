@@ -133,13 +133,14 @@ A commitment with a `due_at` can also be a **timed block**:
 
 ### Commitment kinds (ADR-0041)
 
-- `kind` — `todo | meeting | event | reminder | focus | routine`, `NOT NULL`
+- `kind` — `todo | meeting | event | reminder | focus | routine | follow_up`
+  (the last added by migration 020, ADR-0049), `NOT NULL`
   default `todo` (migration 018 back-filled: focus → focus, a length →
   event, else todo). `services/commitment_kinds.py` holds the rules that
   `CommitmentService` applies on create and on a kind change: a timed
   meeting/event/focus block with no length gets
-  `KIND_{MEETING,EVENT,FOCUS}_DEFAULT_MINUTES`; meetings, events and
-  reminders are never guarded; a timed focus block always is. A create with
+  `KIND_{MEETING,EVENT,FOCUS}_DEFAULT_MINUTES`; meetings, events,
+  reminders and follow-ups are never guarded; a timed focus block always is. A create with
   no kind infers one. Chat (`kind` in the intent JSON), the planner
   (`item_kind` per block) and the edit sheet set it; mobile shows it via
   `lib/kinds.js`.
@@ -152,6 +153,41 @@ needs a start, also clears `duration_minutes` and sets `focus` false. The chat
 and parser prompts emit `duration_minutes` and `focus` as structured JSON
 fields, and `services/timed_block_fields.py` validates them without failing
 the capture.
+
+### Day tasks and follow-ups (ADR-0049)
+
+A task can belong to a day without having a time, and can repeat every N days:
+
+- `due_on` — a local calendar day (`DATE`), for a task with no clock time. A
+  commitment has `due_at` or `due_on`, never both (a CHECK; setting one clears
+  the other). **Nothing buzzes for a `due_on` task**: everything that schedules
+  works from `due_at`, the Android nudge planner leaves out tasks with a
+  `due_on` (`TaskItem.isDayTask`), and the stale-plan check-in (server and
+  phone) skips it. In chat, naming only a new day keeps an item's time; the
+  LLM's `clear_time` flag removes it from a follow-up or every-N-days item.
+- `recurrence = 'every_n_days'` with `repeat_every_days` (2..60). Finishing one
+  moves the same row to N days after the user's local day it was done, at the
+  same local time if it has one. Daily and weekly items keep their rhythm.
+- `times_done` — how often a repeating item has been finished.
+- `last_done_on` — the user's local day an every-N-days item was last finished.
+  Done sets it, Undo puts it back (an explicit `null` clears it), and the
+  evening reflection counts the item as done only on that day.
+
+A `follow_up` or every-N-days item with no time always gets a day: one
+interval from today for a repeating follow-up, else today; clearing its time
+keeps the day it was on. "Today" comes from the client's timezone
+(`?timezone=` on `POST`/`PATCH /commitments`, the body's `timezone` in chat).
+
+`services/follow_up_rules.py` holds the pure rules, including the two
+questions: the counted day is a Sunday, and the `FOLLOW_UP_ASK_AFTER`-th
+(3rd) one was finished. They come back once, as `follow_up_questions` on the
+commitment in the response that added or finished it (and as `follow_ups` on
+`POST /chat`, whose reply ends with the first one). Each answer carries the
+PATCH body it stands for; `components/FollowUpQuestion.js` sends it if the
+user picks it. They aren't stored: unanswered, nothing changes.
+
+"Acme replied" ends the series through `close_commitment` (`abandoned`), with
+the usual Undo. The day planner never schedules a day task.
 
 ### Reminder phrase
 
@@ -197,7 +233,8 @@ While a day plan is pending, a drop or delete aimed at one of its task
 blocks (or at nothing on the list) becomes `plan_day` instead. The response
 carries `closed` and `close_action`; the mobile receipt (`closeReceipt` in
 `lib/chatReceipts.js`) offers Undo for done/abandoned, which reopens each at
-its old `due_at`, and none for a delete.
+its old time or day (and puts back `times_done` and `last_done_on` if it
+repeats), and none for a delete.
 
 ### Focus rules (ADR-0029)
 
@@ -217,7 +254,7 @@ on the device. The server stores only the user's target list and the outcomes.
 clock, no LLM). `guarded_blocks_for_day` returns the open `focus` blocks
 with a `due_at` and a `duration_minutes` that overlap the user's local day.
 Daily and weekly blocks are projected onto the day at their usual local
-time, and a block that started yesterday and runs past midnight is
+time (an every-N-days one counts only on its set date), and a block that started yesterday and runs past midnight is
 included. `is_distracting(kind, observed, at, plan)` is true only while a
 guarded block runs (`[start, end)`) and a target covers the observation.
 
@@ -471,7 +508,7 @@ Chat (ADR-0008, day planner ADR-0040):
 
 | Method | Path | Purpose |
 |---|---|---|
-| POST | `/chat` | `{message, history, timezone, pending_plan?}` → `{reply, intent, commitment, goal, plan, locked_in, clarify_kind, clarify_options}` |
+| POST | `/chat` | `{message, history, timezone, pending_plan?}` → `{reply, intent, commitment, follow_ups, goal, plan, locked_in, clarify_kind, clarify_options}` |
 | POST | `/chat/plan/lock` | `{blocks, timezone}` → `{reply, created, scheduled, skipped}`; saves the plan's task blocks, no LLM call |
 | GET | `/chat/history` | recent conversation turns |
 | DELETE | `/chat/history` | clear the conversation |

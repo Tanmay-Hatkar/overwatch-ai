@@ -47,6 +47,7 @@ object NudgeCodec {
             mustDo = obj.optBoolean("must_do", false),
             createdAtMillis = timestamp(obj, "created_at"),
             updatedAtMillis = timestamp(obj, "updated_at"),
+            dueOn = if (obj.isNull("due_on")) null else obj.optString("due_on", "").ifBlank { null },
         )
     }
 

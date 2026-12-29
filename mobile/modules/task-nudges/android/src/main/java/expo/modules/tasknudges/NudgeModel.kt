@@ -21,8 +21,11 @@ data class TaskItem(
     val mustDo: Boolean,
     val createdAtMillis: Long?,
     val updatedAtMillis: Long?,
+    val dueOn: String? = null,
 ) {
     val isOpen: Boolean get() = status == "open"
+    /** Has a day and no time (a follow-up, ADR-0049): it is on the list that day and never nudges. */
+    val isDayTask: Boolean get() = dueOn != null
     val isRecurring: Boolean get() = recurrence == "daily" || recurrence == "weekly"
 }
 

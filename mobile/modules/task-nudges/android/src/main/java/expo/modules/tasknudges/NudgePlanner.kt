@@ -55,7 +55,8 @@ object NudgePlanner {
      * Every nudge still to come, soonest first.
      *
      * Args:
-     *   items: the user's commitments (any status; only open ones count).
+     *   items: the user's commitments (any status; only open ones count, and
+     *     a day task never nudges: no slot, carry-over, Later or ladder).
      *   nowMillis: the current instant.
      *   zone: the device's time zone; days and slots are local.
      *   settings: intensity and daily budget.
@@ -75,7 +76,7 @@ object NudgePlanner {
         is24Hour: Boolean,
     ): List<PlannedNudge> {
         val today = localDate(nowMillis, zone)
-        val open = items.filter { it.isOpen && it.id != state.timerCommitmentId }
+        val open = items.filter { it.isOpen && !it.isDayTask && it.id != state.timerCommitmentId }
         val mustDo = open.filter { it.mustDo }.maxByOrNull { it.updatedAtMillis ?: 0L }
         val ctx = Context(nowMillis, zone, today, settings, state, mustDo, is24Hour)
         return (0 until NudgeConstants.HORIZON_DAYS)

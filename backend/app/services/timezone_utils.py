@@ -47,3 +47,18 @@ def to_user_date(dt: datetime, user_tz: ZoneInfo) -> date:
     """
     aware = dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
     return aware.astimezone(user_tz).date()
+
+
+def commitment_day(due_at: datetime | None, due_on: date | None, user_tz: ZoneInfo) -> date | None:
+    """
+    The local day a commitment belongs to.
+
+    Args:
+        due_at: Its time, if it has one.
+        due_on: Its day, if it is a day task with no time (ADR-0049).
+        user_tz: The user's timezone.
+
+    Returns:
+        The day, or None when it has neither.
+    """
+    return to_user_date(due_at, user_tz) if due_at is not None else due_on

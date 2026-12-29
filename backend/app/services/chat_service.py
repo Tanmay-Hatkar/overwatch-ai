@@ -33,6 +33,12 @@ through GoalService. When the action can't be applied (no goal service,
 unknown id), the reply is replaced with an honest one rather than letting
 the LLM's "Logged" stand for something that didn't happen.
 
+Follow-ups (ADR-0049) are day tasks: _draft_to_create gives them a day and
+no time unless the user said one. When one is added or finished, the reply
+names its next day, and any question (the next lands on a Sunday, the third
+had no reply) ends the reply and goes back in `follow_ups`. Those questions
+come from plain rules (follow_up_rules), never from the LLM.
+
 Failure handling: if the LLM returns invalid JSON or is unavailable,
 raise ChatError. The route turns this into a 503 with a user-readable
 message.
@@ -87,9 +93,16 @@ from app.services.commitment_kinds import parse_kind
 from app.services.commitment_service import CommitmentService
 from app.services.date_resolution import plan_target_date, roll_to_upcoming
 from app.services.day_plan_service import DayPlanError, DayPlanService
+from app.services.day_task_fields import (
+    is_follow_up,
+    is_unasked_time,
+    parse_due_on,
+    parse_repeat_days,
+)
+from app.services.follow_up_rules import at_same_time, day_label
 from app.services.goal_service import GoalService
 from app.services.timed_block_fields import parse_duration_minutes, parse_focus
-from app.services.timezone_utils import resolve_timezone, to_user_date
+from app.services.timezone_utils import commitment_day, resolve_timezone, to_user_date
 
 logger = logging.getLogger(__name__)
 
@@ -196,18 +209,20 @@ class ChatService:
         result = self._parse_json(raw)
 
         commitment: CommitmentResponse | None = None
+        touched: list[CommitmentResponse] = []  # added or finished, as they are now
         if result.intent == "add_commitment":
-            created = self._create_commitments(user_id, result, user_tz)
+            created = self._create_commitments(user_id, result, user_tz, request.message)
+            touched = created
             # Return the first created record for the UI's toast; the client
             # refreshes its list afterward, so all created items appear.
             commitment = created[0] if created else None
         elif result.intent == "modify_commitment":
-            commitment = self._modify_commitment(user_id, result, user_tz)
+            commitment = self._modify_commitment(user_id, result, user_tz, request.message)
 
         # Before the plan step: a drop aimed at the pending plan becomes plan_day.
         closed: list[CommitmentResponse] | None = None
         if result.intent == "close_commitment":
-            closed = self._apply_close_intent(user_id, request, result)
+            closed, touched = self._apply_close_intent(user_id, request, result, user_tz)
 
         goal: GoalResponse | None = None
         if result.intent in ("add_goal", "log_goal"):
@@ -216,6 +231,9 @@ class ChatService:
                 result.reply = self._goal_fallback_reply(result.intent)
 
         plan, locked_in = self._apply_plan_intent(user_id, request, result, history, now_local)
+
+        follow_ups = [c for c in touched if c.follow_up_questions]
+        result.reply = self._with_next_days(result.reply, touched, follow_ups, user_tz)
 
         # Persist this exchange so it's part of future context.
         if self._conversation is not None:
@@ -226,6 +244,7 @@ class ChatService:
             reply=result.reply,
             intent=result.intent,
             commitment=commitment,
+            follow_ups=follow_ups,
             goal=goal,
             closed=closed,
             close_action=result.close_action if closed else None,
@@ -387,10 +406,12 @@ class ChatService:
         # timezone (to_user_date), not the server's/UTC — same reasoning as
         # BriefingService._bucket_commitments (ADR-0023 follow-up).
         today_open = [
-            c for c in open_items if c.due_at and to_user_date(c.due_at, user_tz) == today_date
+            c for c in open_items if commitment_day(c.due_at, c.due_on, user_tz) == today_date
         ]
         overdue = [
-            c for c in open_items if c.due_at and to_user_date(c.due_at, user_tz) < today_date
+            c
+            for c in open_items
+            if (day := commitment_day(c.due_at, c.due_on, user_tz)) and day < today_date
         ]
 
         open_list = self._format_commitment_list(today_open, user_tz) if today_open else "  (none)"
@@ -475,7 +496,7 @@ class ChatService:
         (ADR-0041), so "cancel my meeting with Sam" can find the meeting."""
         lines = []
         for c in commitments:
-            rec = f", recurrence={c.recurrence.value}" if c.recurrence.value != "none" else ""
+            rec = ChatService._repeat_suffix(c)
             kind = f", kind={c.kind.value}" if c.kind != CommitmentKind.TODO else ""
             if c.due_at:
                 dt_str = c.due_at.astimezone(user_tz).strftime("%Y-%m-%dT%H:%M:%S")
@@ -483,9 +504,25 @@ class ChatService:
                     f'  - id={c.id} "{c.text}" due {dt_str}'
                     f"{ChatService._block_suffix(c)}{rec}{kind}"
                 )
+            elif c.due_on:
+                lines.append(
+                    f'  - id={c.id} "{c.text}" on {c.due_on.isoformat()} (a day, no time){rec}{kind}'
+                )
             else:
                 lines.append(f'  - id={c.id} "{c.text}" (no due date){rec}{kind}')
         return "\n".join(lines)
+
+    @staticmethod
+    def _repeat_suffix(commitment: CommitmentResponse) -> str:
+        """ ", repeat_every_days=4, done 2 times"-style suffix; '' for a one-off."""
+        if commitment.repeat_every_days is not None:
+            return (
+                f", repeat_every_days={commitment.repeat_every_days}"
+                f", done {commitment.times_done} times"
+            )
+        if commitment.recurrence is Recurrence.NONE:
+            return ""
+        return f", recurrence={commitment.recurrence.value}"
 
     def _format_goals(self, user_id: UUID, user_tz: ZoneInfo) -> str:
         """Active weekly goals with ids and this week's progress, for the prompt."""
@@ -732,7 +769,7 @@ class ChatService:
             raise ChatError(f"stale-check LLM output missing required fields: {e}") from e
 
     def _create_commitments(
-        self, user_id: UUID, result: _ChatIntentResult, user_tz: ZoneInfo
+        self, user_id: UUID, result: _ChatIntentResult, user_tz: ZoneInfo, message: str
     ) -> list[CommitmentResponse]:
         """
         For add_commitment intents, persist one OR many commitments.
@@ -752,6 +789,8 @@ class ChatService:
                     text=result.text,
                     due_at=result.due_at,
                     recurrence=result.recurrence,
+                    due_on=result.due_on,
+                    repeat_every_days=result.repeat_every_days,
                     reminder_lead_minutes=result.reminder_lead_minutes or 0,
                     reminder_phrase=result.reminder_phrase,
                     duration_minutes=result.duration_minutes,
@@ -765,20 +804,24 @@ class ChatService:
 
         created: list[CommitmentResponse] = []
         for draft in drafts:
-            payload = self._draft_to_create(draft, user_tz)
+            payload = self._draft_to_create(draft, user_tz, message)
             if payload is not None:
-                created.append(self._service.create(user_id, payload))
+                created.append(self._service.create(user_id, payload, user_tz))
         return created
 
     def _draft_to_create(
-        self, draft: CommitmentDraft, user_tz: ZoneInfo
+        self, draft: CommitmentDraft, user_tz: ZoneInfo, message: str
     ) -> CommitmentCreate | None:
         """
         Validate one LLM draft into a CommitmentCreate, or None if unusable.
 
+        A follow-up, or anything every N days, keeps a time only if the user gave one (ADR-0049), so the
+        9am the LLM fills in for a bare date becomes just the day.
+
         Args:
             draft: One extracted commitment (single add or an `items` entry).
             user_tz: The user's timezone, for resolving the naive due_at.
+            message: What the user said.
 
         Returns:
             The create payload, or None when the draft has no text.
@@ -786,22 +829,34 @@ class ChatService:
         text = (draft.text or "").strip()
         if not text:
             return None
+        kind = parse_kind(draft.kind)
+        today = self._clock().astimezone(user_tz).date()
+        due_on = parse_due_on(draft.due_on, today)
         due_at = self._parse_due_at(draft.due_at, user_tz)
+        repeat_days = parse_repeat_days(draft.repeat_every_days)
+        if is_follow_up(text, kind):
+            kind = CommitmentKind.FOLLOW_UP
+        if kind is CommitmentKind.FOLLOW_UP or repeat_days is not None:
+            unasked_day = self._unasked_day(draft.due_at, message, user_tz)
+            if unasked_day is not None:
+                due_on, due_at = due_on or unasked_day, None
         # A lead time only makes sense with a due time; clamp to 0..1440.
         lead = max(0, min(1440, int(draft.reminder_lead_minutes or 0))) if due_at else 0
         return CommitmentCreate(
             text=text,
             due_at=due_at,
+            due_on=due_on,
             recurrence=self._parse_recurrence(draft.recurrence),
+            repeat_every_days=repeat_days,
             reminder_lead_minutes=lead,
             reminder_phrase=(draft.reminder_phrase or "").strip() or None,
             duration_minutes=parse_duration_minutes(draft.duration_minutes, due_at),
             focus=parse_focus(draft.focus),
-            kind=parse_kind(draft.kind),
+            kind=kind,
         )
 
     def _modify_commitment(
-        self, user_id: UUID, result: _ChatIntentResult, user_tz: ZoneInfo
+        self, user_id: UUID, result: _ChatIntentResult, user_tz: ZoneInfo, message: str
     ) -> CommitmentResponse | None:
         """
         For modify_commitment intents, apply only the field(s) the LLM
@@ -831,10 +886,11 @@ class ChatService:
         changes: dict = {}
         if result.text:
             changes["text"] = result.text.strip()
-        new_due = self._parse_due_at(result.due_at, user_tz)
-        if new_due is not None:
-            changes["due_at"] = new_due
-        if result.recurrence:
+        changes.update(self._when_changes(result, existing, user_tz, message))
+        repeat_days = parse_repeat_days(result.repeat_every_days)
+        if repeat_days is not None:
+            changes["repeat_every_days"] = repeat_days
+        elif result.recurrence:
             changes["recurrence"] = self._parse_recurrence(result.recurrence)
         if result.reminder_lead_minutes is not None and (result.due_at or existing.due_at):
             changes["reminder_lead_minutes"] = max(0, min(1440, int(result.reminder_lead_minutes)))
@@ -846,7 +902,59 @@ class ChatService:
             logger.warning(f"modify_commitment for {target_id} had no fields to change; skipping")
             return existing
 
-        return self._service.update(user_id, target_id, CommitmentUpdate(**changes))
+        return self._service.update(user_id, target_id, CommitmentUpdate(**changes), user_tz)
+
+    def _when_changes(
+        self,
+        result: _ChatIntentResult,
+        existing: CommitmentResponse,
+        user_tz: ZoneInfo,
+        message: str,
+    ) -> dict:
+        """
+        The new time or day a modify_commitment asks for.
+
+        Naming only a day moves the item to that day: one with a time keeps
+        its local clock time, and a day task, or what this edit makes one,
+        has none (ADR-0049). clear_time drops the time of a follow-up or
+        every-N-days item, which stays on the day named or the one it had.
+
+        Args:
+            result: The parsed LLM result.
+            existing: The commitment before the edit.
+            user_tz: The user's timezone.
+            message: What the user said.
+
+        Returns:
+            {"due_at": ...}, {"due_on": ...}, or {} when neither changes.
+        """
+        day = None
+        today = self._clock().astimezone(user_tz).date()
+        belongs_to_day = (
+            existing.due_on is not None
+            or existing.kind is CommitmentKind.FOLLOW_UP
+            or existing.repeat_every_days is not None
+            or parse_kind(result.kind) is CommitmentKind.FOLLOW_UP
+            or parse_repeat_days(result.repeat_every_days) is not None
+        )
+        if belongs_to_day and result.clear_time is True:
+            due_at = self._parse_due_at(result.due_at, user_tz) or existing.due_at
+            day = parse_due_on(result.due_on, today) or (
+                to_user_date(due_at, user_tz) if due_at is not None else existing.due_on
+            )
+            return {"due_on": day} if day is not None else {}
+        if belongs_to_day:
+            day = self._unasked_day(result.due_at, message, user_tz, current=existing.due_at)
+        if day is None:
+            new_due = self._parse_due_at(result.due_at, user_tz)
+            if new_due is not None:
+                return {"due_at": new_due}
+            day = parse_due_on(result.due_on, today)
+        if day is None:
+            return {}
+        if existing.due_at is not None:
+            return {"due_at": max(at_same_time(existing.due_at, day, user_tz), self._clock())}
+        return {"due_on": day}
 
     @staticmethod
     def _block_changes(
@@ -885,8 +993,12 @@ class ChatService:
     # ------------------------------------------------------------------
 
     def _apply_close_intent(
-        self, user_id: UUID, request: ChatRequest, result: _ChatIntentResult
-    ) -> list[CommitmentResponse] | None:
+        self,
+        user_id: UUID,
+        request: ChatRequest,
+        result: _ChatIntentResult,
+        user_tz: ZoneInfo,
+    ) -> tuple[list[CommitmentResponse] | None, list[CommitmentResponse]]:
         """
         Mark done, abandon, or hard-delete the commitments the LLM named.
 
@@ -901,24 +1013,33 @@ class ChatService:
             request: The chat request, for its pending plan.
             result: Parsed LLM output with target id(s) and close_action.
                 Its intent and reply may be rewritten.
+            user_tz: The user's timezone, for the day it was done on.
 
         Returns:
-            Each commitment that was closed, as it was before the change,
-            or None when nothing was closed.
+            (closed, updated): each commitment that was closed, as it was
+            before the change (None when nothing was), and those that still
+            exist as they are after it.
         """
         result.close_action = action = self._close_action(result.close_action)
         targets = self._close_targets(user_id, result)
         if self._is_plan_adjustment(request.pending_plan, action, targets):
             logger.info("close_commitment while a plan is pending; adjusting the plan instead")
             result.intent, result.plan_date = "plan_day", None
-            return None
+            return None, []
         if action is None:
             logger.warning("close_commitment intent had no close_action; skipping")
-        closed = [c for c in targets if action and self._apply_close(user_id, c.id, action)]
+        closed: list[CommitmentResponse] = []
+        updated: list[CommitmentResponse] = []
+        for target in targets if action else []:
+            changed, after = self._apply_close(user_id, target.id, action, user_tz)
+            if changed:
+                closed.append(target)
+            if after is not None:
+                updated.append(after)
         if not closed:
             result.reply = self._close_fallback_reply()
-            return None
-        return closed
+            return None, []
+        return closed, updated
 
     def _close_targets(self, user_id: UUID, result: _ChatIntentResult) -> list[CommitmentResponse]:
         """
@@ -1019,7 +1140,9 @@ class ChatService:
             logger.warning("close_commitment named %d targets; capping", len(ids))
         return ids[: settings.chat_max_close_targets]
 
-    def _apply_close(self, user_id: UUID, commitment_id: UUID, action: CloseAction) -> bool:
+    def _apply_close(
+        self, user_id: UUID, commitment_id: UUID, action: CloseAction, user_tz: ZoneInfo
+    ) -> tuple[bool, CommitmentResponse | None]:
         """
         Apply one close action.
 
@@ -1027,15 +1150,61 @@ class ChatService:
             user_id: Owner of the commitment.
             commitment_id: The open commitment to close.
             action: done / abandoned (status change) or deleted (hard delete).
+            user_tz: The user's timezone, for the day it was done on.
 
         Returns:
-            True if the commitment changed.
+            (changed, after): whether the commitment changed, and it as it
+            is now (None once deleted).
         """
         if action == "deleted":
-            return self._service.delete(user_id, commitment_id)
+            return self._service.delete(user_id, commitment_id), None
         status = CommitmentStatus.DONE if action == "done" else CommitmentStatus.ABANDONED
-        updated = self._service.update(user_id, commitment_id, CommitmentUpdate(status=status))
-        return updated is not None
+        updated = self._service.update(
+            user_id, commitment_id, CommitmentUpdate(status=status), user_tz
+        )
+        return updated is not None, updated
+
+    # ------------------------------------------------------------------
+    # Follow-ups (ADR-0049)
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _with_next_days(
+        reply: str,
+        touched: list[CommitmentResponse],
+        follow_ups: list[CommitmentResponse],
+        user_tz: ZoneInfo,
+    ) -> str:
+        """
+        The reply, ending with when each every-N-days task is next and the
+        first thing to ask. The server works the day out, so it says it.
+
+        Args:
+            reply: The LLM's reply.
+            touched: What this turn added or finished, as it is now.
+            follow_ups: Those with a question to ask.
+            user_tz: The user's timezone.
+
+        Returns:
+            The reply to show, store and read aloud.
+        """
+        parts = [reply.strip()]
+        for c in touched:
+            day = commitment_day(c.due_at, c.due_on, user_tz)
+            if c.status != CommitmentStatus.OPEN or not c.repeat_every_days or day is None:
+                continue
+            if (
+                follow_ups
+                and follow_ups[0].id == c.id
+                and c.follow_up_questions[0].kind == "sunday"
+            ):
+                continue  # the question below names the day
+            which = "Next" if c.times_done else "First"
+            name = f"{which} one" if len(touched) == 1 else f"{which} “{c.text}”"
+            parts.append(f"{name}: {day_label(day)}.")
+        if follow_ups:
+            parts.append(follow_ups[0].follow_up_questions[0].text)
+        return " ".join(p for p in parts if p)
 
     @staticmethod
     def _close_fallback_reply() -> str:
@@ -1066,23 +1235,45 @@ class ChatService:
         except ValueError:
             return Recurrence.NONE
 
-    @staticmethod
-    def _parse_due_at(due_str: str | None, user_tz: ZoneInfo) -> datetime | None:
+    def _unasked_day(
+        self,
+        due_str: str | None,
+        message: str,
+        user_tz: ZoneInfo,
+        current: datetime | None = None,
+    ) -> date | None:
         """
-        Convert an LLM-emitted due_at string to a tz-aware UTC datetime.
+        The day of an LLM due_at whose time is only its 9am default.
+
+        Args:
+            due_str: The due_at the LLM returned.
+            message: What the user said.
+            user_tz: The user's timezone.
+            current: The time the item being moved has now, if any. A 9am on
+                that same day changes its time, so it is not the default.
+
+        Returns:
+            The local day, moved up to today if it has passed; None when
+            there is no due_at or the user did give its time.
+        """
+        resolved = self._resolve_due_at(due_str, user_tz)
+        if resolved is None or not is_unasked_time(resolved, message, user_tz):
+            return None
+        day = to_user_date(resolved, user_tz)
+        if current is not None and day == to_user_date(current, user_tz):
+            return None
+        return max(day, self._clock().astimezone(user_tz).date())
+
+    @staticmethod
+    def _resolve_due_at(due_str: str | None, user_tz: ZoneInfo) -> datetime | None:
+        """
+        Convert an LLM-emitted due_at string to a tz-aware UTC datetime,
+        which may be in the past.
 
         The LLM emits a naive wall-clock time (no offset), meaning the time in
         the USER'S timezone. We attach the user's timezone, then convert to UTC
         so reminders fire at the right absolute instant and every device renders
         it in its own local time. Invalid values are dropped (returns None).
-
-        A same-day relative phrase ("tonight", "in an hour") can resolve to an
-        instant that's already passed by the time it gets here — e.g. no
-        explicit rule for what "tonight" defaults to, or a plain LLM mistake.
-        Since this product's whole model is a reminder firing at a real future
-        moment, a past due_at is never useful and just leaves a commitment
-        permanently "overdue" from the instant it's created. Clamp forward to
-        "now" rather than silently accept it.
         """
         if not due_str:
             return None
@@ -1094,9 +1285,25 @@ class ChatService:
         except (ValueError, TypeError):
             logger.warning(f"chat: invalid due_at dropped: {due_str!r}")
             return None
+        return ChatService._roll_past_year(resolved, datetime.now(UTC), user_tz)
 
+    @staticmethod
+    def _parse_due_at(due_str: str | None, user_tz: ZoneInfo) -> datetime | None:
+        """
+        An LLM-emitted due_at as a UTC datetime that is never in the past.
+
+        A same-day relative phrase ("tonight", "in an hour") can resolve to an
+        instant that's already passed by the time it gets here — e.g. no
+        explicit rule for what "tonight" defaults to, or a plain LLM mistake.
+        Since this product's whole model is a reminder firing at a real future
+        moment, a past due_at is never useful and just leaves a commitment
+        permanently "overdue" from the instant it's created. Clamp forward to
+        "now" rather than silently accept it.
+        """
+        resolved = ChatService._resolve_due_at(due_str, user_tz)
+        if resolved is None:
+            return None
         now = datetime.now(UTC)
-        resolved = ChatService._roll_past_year(resolved, now, user_tz)
         if resolved < now:
             logger.warning(
                 f"chat: due_at {due_str!r} resolved to the past ({resolved.isoformat()}); "

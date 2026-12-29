@@ -18,8 +18,9 @@ are different because the server fills in fields the client never sends
 (id, created_at, etc.).
 """
 
-from datetime import datetime
+from datetime import date, datetime
 from enum import Enum
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -27,6 +28,11 @@ from pydantic import BaseModel, ConfigDict, Field
 # Upper bound on a single block's length: one day. Longer plans are not a
 # block the app can meaningfully guard.
 MAX_DURATION_MINUTES = 1440
+
+# "Every N days" (ADR-0049): 1 is daily, and past two months it isn't a rhythm.
+# Migration 020 has the same limits.
+MIN_REPEAT_DAYS = 2
+MAX_REPEAT_DAYS = 60
 
 
 class CommitmentStatus(str, Enum):
@@ -43,6 +49,7 @@ class Recurrence(str, Enum):
     NONE = "none"
     DAILY = "daily"
     WEEKLY = "weekly"
+    EVERY_N_DAYS = "every_n_days"  # N is repeat_every_days, counted from when it was done
 
 
 class CommitmentKind(str, Enum):
@@ -57,6 +64,7 @@ class CommitmentKind(str, Enum):
     REMINDER = "reminder"  # a nudge at a moment, no length
     FOCUS = "focus"  # a guarded deep-work block
     ROUTINE = "routine"  # a recurring personal habit: gym, nap, meals
+    FOLLOW_UP = "follow_up"  # chase a reply; a task for a day, no reminder (ADR-0049)
 
 
 class CommitmentBase(BaseModel):
@@ -76,6 +84,20 @@ class CommitmentBase(BaseModel):
     due_at: datetime | None = Field(
         default=None,
         description="Optional timestamp for when the commitment is due.",
+    )
+    due_on: date | None = Field(
+        default=None,
+        description=(
+            "The local day this belongs to when it has no clock time (ADR-0049). "
+            "It shows on Today that day and nothing buzzes for it. Never set "
+            "together with due_at, which wins."
+        ),
+    )
+    repeat_every_days: int | None = Field(
+        default=None,
+        ge=MIN_REPEAT_DAYS,
+        le=MAX_REPEAT_DAYS,
+        description="N, when it repeats every N days (sets recurrence to every_n_days).",
     )
     recurrence: Recurrence = Field(
         default=Recurrence.NONE,
@@ -174,6 +196,11 @@ class CommitmentUpdate(BaseModel):
 
     text: str | None = Field(default=None, min_length=1, max_length=500)
     due_at: datetime | None = None
+    due_on: date | None = None  # moves it to that day, with no time (ADR-0049)
+    repeat_every_days: int | None = Field(default=None, ge=MIN_REPEAT_DAYS, le=MAX_REPEAT_DAYS)
+    times_done: int | None = Field(default=None, ge=0)  # put back by an Undo
+    # Put back by an Undo too; an explicit null CLEARS it (it was never done before).
+    last_done_on: date | None = None
     status: CommitmentStatus | None = None
     recurrence: Recurrence | None = None
     reminder_lead_minutes: int | None = Field(default=None, ge=0, le=1440)
@@ -188,6 +215,24 @@ class CommitmentUpdate(BaseModel):
     must_do: bool | None = None
 
 
+class FollowUpAnswer(BaseModel):
+    """One tap-able answer to a FollowUpQuestion."""
+
+    label: str
+    changes: dict[str, str] | None = Field(
+        default=None,
+        description="The PATCH /commitments/{id} body this answer stands for. None = no change.",
+    )
+
+
+class FollowUpQuestion(BaseModel):
+    """Something odd about a follow-up, for the user to decide (ADR-0049)."""
+
+    kind: Literal["no_reply", "sunday"]
+    text: str
+    answers: list[FollowUpAnswer]
+
+
 class CommitmentResponse(CommitmentBase):
     """
     Schema for API responses. Adds server-managed fields on top of the base.
@@ -198,6 +243,18 @@ class CommitmentResponse(CommitmentBase):
     id: UUID
     status: CommitmentStatus
     kind: CommitmentKind = CommitmentKind.TODO
+    times_done: int = 0
+    last_done_on: date | None = Field(
+        default=None,
+        description="The user's local day an every-N-days item was last finished (ADR-0049).",
+    )
+    follow_up_questions: list[FollowUpQuestion] = Field(
+        default_factory=list,
+        description=(
+            "What to ask now, set only in the response to the request that "
+            "added or finished a follow-up, so each is asked once (ADR-0049)."
+        ),
+    )
     created_at: datetime
     updated_at: datetime
     stale_check_sent_at: datetime | None = Field(

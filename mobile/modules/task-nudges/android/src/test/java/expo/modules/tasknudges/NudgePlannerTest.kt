@@ -34,6 +34,7 @@ class NudgePlannerTest {
         duration: Int? = null,
         status: String = "open",
         phrase: String? = null,
+        dueOn: LocalDate? = null,
     ) = TaskItem(
         id = id,
         text = "Task $id",
@@ -46,6 +47,7 @@ class NudgePlannerTest {
         mustDo = mustDo,
         createdAtMillis = created,
         updatedAtMillis = updated,
+        dueOn = dueOn?.toString(),
     )
 
     private fun plan(
@@ -57,6 +59,33 @@ class NudgePlannerTest {
     ) = NudgePlanner.plan(items, now, zone, settings, state, is24Hour)
 
     private fun List<PlannedNudge>.on(day: LocalDate) = filter { NudgePlanner.localDate(it.fireAtMillis, zone) == day }
+
+    // -- Day tasks: follow-ups with a day and no time (ADR-0049) --------------------
+
+    @Test
+    fun `a follow-up with no time never nudges, on its day, before it or after it`() {
+        for (day in listOf(today, today.minusDays(1), today.plusDays(1))) {
+            for (repeat in listOf("none", "every_n_days", "weekly", "daily")) {
+                val followUp = item("f", dueOn = day, recurrence = repeat)
+                assertEquals("$day $repeat", emptyList<PlannedNudge>(), plan(listOf(followUp), now = at(8)))
+            }
+        }
+    }
+
+    @Test
+    fun `neither an earlier Later nor a star makes one nudge`() {
+        val deferred = PlannerState(deferred = mapOf("f" to Deferral(at(16), null)))
+        assertEquals(emptyList<PlannedNudge>(), plan(listOf(item("f", dueOn = today)), now = at(8), state = deferred))
+        assertEquals(emptyList<PlannedNudge>(), plan(listOf(item("f", dueOn = today, mustDo = true)), now = at(8)))
+    }
+
+    @Test
+    fun `a follow-up with a time still nudges at that time, and other untimed tasks keep their slot`() {
+        val timed = item("timed", dueAt = at(14), recurrence = "every_n_days")
+        val nudges = plan(listOf(timed, item("day", dueOn = today), item("untimed")), now = at(8)).on(today)
+        assertEquals(setOf("timed", "untimed"), nudges.map { it.commitmentId }.toSet())
+        assertEquals(at(14), nudges.single { it.commitmentId == "timed" }.fireAtMillis)
+    }
 
     // -- On time, on the phone's clock (ADR-0047) ----------------------------------
 

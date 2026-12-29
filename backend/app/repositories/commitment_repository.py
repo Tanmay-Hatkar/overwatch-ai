@@ -88,6 +88,8 @@ class CommitmentRepository:
         duration_minutes: int | None = None,
         focus: bool = False,
         kind: str = "todo",
+        due_on: date | None = None,
+        repeat_every_days: int | None = None,
         must_do: bool = False,
     ) -> CommitmentResponse:
         """
@@ -97,7 +99,7 @@ class CommitmentRepository:
             user_id: Owner of the commitment.
             text: The commitment statement.
             due_at: Optional due timestamp.
-            recurrence: 'none' | 'daily' | 'weekly'.
+            recurrence: 'none' | 'daily' | 'weekly' | 'every_n_days'.
             reminder_lead_minutes: Minutes before due_at to nudge (0 = exact).
             reminder_phrase: Optional natural check-in phrasing for reminder
                 delivery (None = not generated; callers fall back to a template).
@@ -105,6 +107,8 @@ class CommitmentRepository:
             duration_minutes: Block length from due_at (None = no length).
             focus: Whether the block is guarded against distractions.
             kind: What sort of item it is (ADR-0041), e.g. 'todo', 'meeting'.
+            due_on: Its day, when it has no due_at (ADR-0049).
+            repeat_every_days: N for recurrence 'every_n_days', else None.
             must_do: Whether it is the user's starred must-do (ADR-0044).
 
         Returns:
@@ -118,9 +122,9 @@ class CommitmentRepository:
             """
             INSERT INTO commitments
                 (id, user_id, text, due_at, status, recurrence, reminder_lead_minutes,
-                 reminder_phrase, group_name, duration_minutes, focus, kind, must_do,
-                 created_at, updated_at)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                 reminder_phrase, group_name, duration_minutes, focus, kind,
+                 due_on, repeat_every_days, must_do, created_at, updated_at)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """,
             (
                 new_id,
@@ -135,6 +139,8 @@ class CommitmentRepository:
                 duration_minutes,
                 focus,
                 kind,
+                due_on,
+                repeat_every_days,
                 must_do,
                 now,
                 now,
@@ -195,13 +201,20 @@ class CommitmentRepository:
         duration_minutes: int | None = None,
         focus: bool | None = None,
         kind: str | None = None,
+        due_on: date | None = None,
+        repeat_every_days: int | None = None,
+        times_done: int | None = None,
+        last_done_on: date | None = None,
         must_do: bool | None = None,
     ) -> CommitmentResponse | None:
         """
         Partial update of a commitment, scoped to its owner.
 
-        Only non-None fields are changed. To explicitly clear a due date or
-        a duration, use set_due_at() / set_duration_minutes().
+        Only non-None fields are changed. To explicitly clear a due date,
+        a duration or a last-done day, use set_due_at() /
+        set_duration_minutes() / clear_last_done_on(). A time and a
+        day replace each other (ADR-0049; due_at wins if both are given), and
+        any other recurrence clears repeat_every_days.
 
         Returns:
             The updated commitment, or None if no such commitment for this user.
@@ -215,10 +228,19 @@ class CommitmentRepository:
             updates["text"] = text
         if due_at is not None:
             updates["due_at"] = due_at
+            updates["due_on"] = None
+        elif due_on is not None:
+            updates["due_on"] = due_on
+            updates["due_at"] = None
         if status is not None:
             updates["status"] = status.value
         if recurrence is not None:
             updates["recurrence"] = recurrence
+            updates["repeat_every_days"] = repeat_every_days
+        if times_done is not None:
+            updates["times_done"] = times_done
+        if last_done_on is not None:
+            updates["last_done_on"] = last_done_on
         if reminder_lead_minutes is not None:
             updates["reminder_lead_minutes"] = reminder_lead_minutes
         if reminder_phrase is not None:
@@ -279,8 +301,10 @@ class CommitmentRepository:
             return None
         now = datetime.now(UTC)
         self._conn.execute(
-            "UPDATE commitments SET due_at = %s, updated_at = %s WHERE id = %s AND user_id = %s",
-            (due_at, now, commitment_id, user_id),
+            "UPDATE commitments SET due_at = %s, updated_at = %s, "
+            "due_on = CASE WHEN %s THEN NULL ELSE due_on END "
+            "WHERE id = %s AND user_id = %s",
+            (due_at, now, due_at is not None, commitment_id, user_id),
         )
         self._commit()
         return self.get(user_id, commitment_id)
@@ -309,6 +333,25 @@ class CommitmentRepository:
             "UPDATE commitments SET duration_minutes = %s, updated_at = %s "
             "WHERE id = %s AND user_id = %s",
             (duration_minutes, now, commitment_id, user_id),
+        )
+        self._commit()
+        return self.get(user_id, commitment_id)
+
+    def clear_last_done_on(self, user_id: UUID, commitment_id: UUID) -> CommitmentResponse | None:
+        """
+        Forget the day it was last finished: its only finish was undone.
+
+        Args:
+            user_id: Owner of the commitment.
+            commitment_id: The commitment to change.
+
+        Returns:
+            The updated commitment, or None if no such commitment for this user.
+        """
+        self._conn.execute(
+            "UPDATE commitments SET last_done_on = NULL, updated_at = %s "
+            "WHERE id = %s AND user_id = %s",
+            (datetime.now(UTC), commitment_id, user_id),
         )
         self._commit()
         return self.get(user_id, commitment_id)
@@ -378,6 +421,7 @@ class CommitmentRepository:
           - has no due date, OR its due date is today or earlier (a plan
             for next week isn't stale yet — only ones whose moment has
             arrived, or has none, qualify)
+          - is not a day task (due_on): those never buzz (ADR-0049)
 
         Args:
             user_id: Owner to scope the search to.
@@ -396,6 +440,7 @@ class CommitmentRepository:
                AND status = %s
                AND stale_check_sent_at IS NULL
                AND updated_at <= %s
+               AND due_on IS NULL
                AND (due_at IS NULL OR (due_at AT TIME ZONE 'UTC')::date <= %s)
              ORDER BY updated_at DESC
             """,
@@ -488,6 +533,10 @@ class CommitmentRepository:
             duration_minutes=row["duration_minutes"],
             focus=row["focus"],
             kind=CommitmentKind(row["kind"] or "todo"),
+            due_on=row["due_on"],
+            repeat_every_days=row["repeat_every_days"],
+            times_done=row["times_done"],
+            last_done_on=row["last_done_on"],
             must_do=bool(row.get("must_do", False)),
             stale_check_sent_at=row["stale_check_sent_at"],
             created_at=row["created_at"],

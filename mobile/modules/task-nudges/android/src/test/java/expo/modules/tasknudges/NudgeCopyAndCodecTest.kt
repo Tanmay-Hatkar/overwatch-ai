@@ -72,6 +72,14 @@ class NudgeCopyAndCodecTest {
     }
 
     @Test
+    fun `a follow-up's day is read, and null or missing is no day (ADR-0049)`() {
+        val json = """[{"id":"f","text":"Follow up","due_at":null,"due_on":"2027-01-01"},
+          {"id":"a","text":"Null day","due_on":null},{"id":"b","text":"No day"}]"""
+        assertEquals(listOf("2027-01-01", null, null), NudgeCodec.decodeItems(json).map { it.dueOn })
+        assertEquals(listOf(true, false, false), NudgeCodec.decodeItems(json).map { it.isDayTask })
+    }
+
+    @Test
     fun `a naive timestamp is read as UTC`() {
         assertEquals(1_797_863_400_000L, NudgeCodec.parseTimestamp("2026-12-21T14:30:00"))
     }

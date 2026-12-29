@@ -14,7 +14,7 @@ import { blockSpan } from './today'
 export const BLOCK_PHASE_LOOKBACK_MS = 24 * 60 * 60_000
 
 /** Fields an edit sheet can change that are worth naming. */
-const EDITABLE_FIELDS = ['text', 'due_at', 'duration_minutes', 'focus', 'status', 'reminder_lead_minutes']
+const EDITABLE_FIELDS = ['text', 'due_at', 'due_on', 'duration_minutes', 'focus', 'status', 'reminder_lead_minutes']
 
 /** A timed block: a start and a length (ADR-0027). */
 export function isTimedBlock(commitment) {

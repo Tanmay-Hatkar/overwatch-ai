@@ -337,6 +337,13 @@ def run_case(case: dict[str, Any]) -> CaseResult:
                 checks.append(f"FAIL recurrence: expected {expect['recurrence']}, got {got}")
                 ok = False
 
+        for field in ("repeat_every_days", "kind"):
+            if field in expect:
+                got = getattr(commitment, field) if commitment else None
+                passed = got == expect[field]
+                checks.append(f"{'PASS' if passed else 'FAIL'} {field}: {got}")
+                ok = ok and passed
+
         return CaseResult(case["id"], case["category"], pipeline, ok, checks)
 
     raise ValueError(f"unknown pipeline: {pipeline!r}")

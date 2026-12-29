@@ -143,6 +143,11 @@ where it's deliberately headed next, not the original MVP guess.
   each item as a todo, meeting, event, reminder, focus block or routine,
   with sensible defaults (a meeting's length, a focus block's guard) and a
   small icon on Today
+- Follow-ups as tasks (ADR-0049): "Applied to Acme, follow up every 4 days"
+  puts "Follow up with Acme" on that day's list, with no reminder. Doing it
+  sets the next one; "Acme replied" ends it. It asks, and the user decides,
+  when the next one lands on a Sunday or the third gets no reply. Not a job
+  tracker, and mail isn't read: the user says when someone replies
 - Morning brief, evening reflection — the daily bookending ritual
 - Rate-goal tracking with agency-preserving renegotiation — shipped as
   weekly goals (ADR-0026): chat or one-tap +1 logging, Monday reset, and a

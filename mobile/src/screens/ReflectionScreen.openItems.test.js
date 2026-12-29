@@ -45,6 +45,7 @@ describe('ReflectionScreen — still open', () => {
       { id: 'a', text: 'Send invoice', status: 'open', due_at: at(16, 30, -1) },
       { id: 'b', text: 'Call mom', status: 'open', due_at: at(18) },
       { id: 'c', text: 'Run', status: 'done', due_at: at(7) },
+      { id: 'e', text: 'Follow up with Acme', status: 'open', kind: 'follow_up', due_at: null, due_on: '2026-10-09' },
       { id: 'd', text: 'Stretch', status: 'open', due_at: at(8), recurrence: 'daily' },
     ])
     const screen = await render(
@@ -69,6 +70,12 @@ describe('ReflectionScreen — still open', () => {
     // Moving it is an edit, not a close: a running timer keeps going.
     expect(stopTaskTimer).not.toHaveBeenCalled()
 
+    // A follow-up moves to the day only, so it gets no time and no reminder (ADR-0049).
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText('Move Follow up with Acme to tomorrow'))
+    })
+    expect(updateCommitment).toHaveBeenCalledWith('e', { due_on: '2026-10-10' })
+
     await act(async () => {
       fireEvent.press(screen.getByLabelText('Let Call mom go'))
     })
@@ -78,7 +85,7 @@ describe('ReflectionScreen — still open', () => {
       fireEvent.press(screen.getByRole('button', { name: 'Let it go' }))
     })
     expect(updateCommitment).toHaveBeenCalledWith('b', { status: 'abandoned' })
-    expect(refreshTaskNudges).toHaveBeenCalledTimes(2)
+    expect(refreshTaskNudges).toHaveBeenCalledTimes(3) // once per change above
     expect(stopTaskTimer).toHaveBeenCalledWith('b', 'dropped')
   })
 })

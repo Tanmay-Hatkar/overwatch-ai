@@ -9,6 +9,7 @@ import { DURATION_PRESETS, formatDuration, parseDurationInput } from '../lib/dur
 import { defaultWhen, presetTime, WHEN_PRESETS } from '../lib/when'
 import { is24HourClock } from '../lib/phoneClock'
 import { clockTime } from '../lib/today'
+import { dayStart, localDay } from '../lib/dayTasks'
 import { guardForKind, kindMeta, KINDS } from '../lib/kinds'
 
 // The date/time picker and the focus guard are native-only; the web preview
@@ -25,9 +26,14 @@ const IS_WEB = Platform.OS === 'web'
  * shape (text, due_at, duration_minutes, focus, kind) from
  * backend/app/models/commitment.py.
  *
+ * A follow-up (ADR-0049) is for a day: with no time picked, the date button
+ * stays and the time button reads "Any time", and it saves as `due_on`.
+ * Tomorrow then means the day; the other quick picks and the time button
+ * give it a time, and with it a reminder.
+ *
  * Kind (ADR-0041): a "What is it?" chip row — Todo, Meeting, Event,
  * Reminder, Focus, Routine. Picking Focus turns the guard on; Meeting,
- * Event and Reminder turn it off (the server applies the same rule).
+ * Event, Reminder and Follow-up turn it off (the server applies the same rule).
  *
  * Timed blocks (ADR-0027): once a due time is set, the item can get a
  * length (minutes field + quick-pick chips) and a "Guard this block" toggle
@@ -68,6 +74,7 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
   const [durationText, setDurationText] = useState('')
   const [focus, setFocus] = useState(false)
   const [preset, setPreset] = useState(null) // the quick pick in use, if any
+  const [isSuggestedWhen, setIsSuggestedWhen] = useState(false) // a new task's slot, not picked yet
   const [kind, setKind] = useState('todo')
   const [mustDo, setMustDo] = useState(false)
 
@@ -76,10 +83,11 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
     if (initial) {
       setText(initial.text)
       setHasDueDate(!!initial.due_at)
-      setDueAt(initial.due_at ? new Date(initial.due_at) : new Date())
+      setDueAt(initial.due_at ? new Date(initial.due_at) : (dayStart(initial.due_on) ?? new Date()))
       setDurationText(initial.duration_minutes ? String(initial.duration_minutes) : '')
       setFocus(!!initial.focus)
       setPreset(null)
+      setIsSuggestedWhen(false)
       setKind(kindMeta(initial.kind).value)
       setMustDo(!!initial.must_do)
     } else {
@@ -93,30 +101,47 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
       setDurationText('')
       setFocus(false)
       setPreset(when)
+      setIsSuggestedWhen(true)
       setKind('todo')
       setMustDo(false)
     }
   }, [visible, initial])
 
+  // With no time picked, this one belongs to a day (ADR-0049).
+  const isDayKind = (value) => value === 'follow_up' || !!initial?.due_on
+  const isDayTask = isDayKind(kind)
+  const isUntimedDayTask = isDayTask && !hasDueDate
+
   function pickKind(value) {
     setKind(value)
     const guard = guardForKind(value)
     if (guard !== null) setFocus(guard)
+    // "Tomorrow" is a day for a day task and 9 AM for anything else. So is the
+    // slot a new task starts with: nobody picked that time (ADR-0049).
+    if (preset === 'tomorrow' || isSuggestedWhen) setHasDueDate(!isDayKind(value))
+  }
+
+  function isWhenActive(key) {
+    if (key === 'anytime') return !hasDueDate && preset !== 'tomorrow'
+    if (key === 'pick') return hasDueDate && preset === null
+    return preset === key && (hasDueDate || key === 'tomorrow')
   }
 
   function pickWhen(key) {
+    setIsSuggestedWhen(false)
     if (key === 'anytime') {
       setHasDueDate(false)
       setPreset(null)
       return
     }
     if (key === 'pick') {
-      setHasDueDate(true)
+      // A day task gets its time once one is picked, not when the picker opens.
+      if (!isDayTask) setHasDueDate(true)
       setPreset(null)
       if (!IS_WEB) setPickerMode('time')
       return
     }
-    setHasDueDate(true)
+    setHasDueDate(!(isDayTask && key === 'tomorrow'))
     setDueAt(presetTime(key, new Date()))
     setPreset(key)
   }
@@ -130,7 +155,8 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
       duration_minutes: hasDueDate ? parseDurationInput(durationText) : null,
       focus: hasDueDate && focus,
       kind,
-      must_do: mustDo,
+      ...(isUntimedDayTask ? { due_on: localDay(dueAt) } : {}),
+      must_do: mustDo && !isUntimedDayTask,
     })
   }
 
@@ -146,9 +172,11 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
       next.setFullYear(selected.getFullYear(), selected.getMonth(), selected.getDate())
     } else {
       next.setHours(selected.getHours(), selected.getMinutes())
+      setHasDueDate(true)
     }
     setDueAt(next)
     setPreset(null)
+    setIsSuggestedWhen(false)
   }
 
   const canSave = !!text.trim() && !durationInvalid
@@ -185,13 +213,13 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
           <Chip
             key={key}
             label={label}
-            active={key === 'anytime' ? !hasDueDate : key === 'pick' ? hasDueDate && preset === null : hasDueDate && preset === key}
+            active={isWhenActive(key)}
             onPress={() => pickWhen(key)}
           />
         ))}
       </View>
 
-      {hasDueDate && (
+      {(hasDueDate || isDayTask) && (
         <View style={styles.dueButtons}>
           <Pressable
             style={({ pressed }) => [styles.dueBtn, pressed && styles.dueBtnPressed]}
@@ -213,11 +241,11 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
             accessibilityLabel="Pick the time"
           >
             <Ionicons name="time-outline" size={16} color={color.textSecondary} />
-            <Text style={styles.dueBtnText}>{clockTime(dueAt)}</Text>
+            <Text style={styles.dueBtnText}>{hasDueDate ? clockTime(dueAt) : 'Any time'}</Text>
           </Pressable>
         </View>
       )}
-      {hasDueDate && IS_WEB && <Text style={styles.note}>Picking an exact date and time is in the Android app.</Text>}
+      {(hasDueDate || isDayTask) && IS_WEB && <Text style={styles.note}>Picking an exact date and time is in the Android app.</Text>}
 
       {hasDueDate && (
         <>
@@ -275,31 +303,34 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
         </>
       )}
 
-      {/* The whole card toggles it (found on the emulator: taps on the words did nothing). */}
-      <Pressable
-        style={styles.mustDo}
-        onPress={() => setMustDo((on) => !on)}
-        accessibilityRole="switch"
-        accessibilityState={{ checked: mustDo }}
-        accessibilityHint="Star this as today's one must-do"
-        testID="must-do-card"
-      >
-        <Ionicons name={mustDo ? 'star' : 'star-outline'} size={20} color={mustDo ? color.accent : color.textMuted} />
-        <View style={styles.guardText}>
-          <Text style={styles.mustDoTitle}>Today's must-do</Text>
-          <Text style={styles.mustDoBody}>
-            {mustDo ? 'I’ll keep nudging until it’s done. Only one at a time.' : 'Other tasks get one quiet nudge.'}
-          </Text>
-        </View>
-        <Switch
-          value={mustDo}
-          onValueChange={setMustDo}
-          trackColor={{ true: color.accent, false: color.nowTrack }}
-          thumbColor={color.thumbOff}
-          activeThumbColor={color.thumbOff}
-          accessibilityLabel="Today's must-do"
-        />
-      </Pressable>
+      {/* The whole card toggles it (found on the emulator: taps on the words did nothing).
+          A day task never nudges, so it has no must-do to offer (ADR-0049). */}
+      {!isUntimedDayTask && (
+        <Pressable
+          style={styles.mustDo}
+          onPress={() => setMustDo((on) => !on)}
+          accessibilityRole="switch"
+          accessibilityState={{ checked: mustDo }}
+          accessibilityHint="Star this as today's one must-do"
+          testID="must-do-card"
+        >
+          <Ionicons name={mustDo ? 'star' : 'star-outline'} size={20} color={mustDo ? color.accent : color.textMuted} />
+          <View style={styles.guardText}>
+            <Text style={styles.mustDoTitle}>Today's must-do</Text>
+            <Text style={styles.mustDoBody}>
+              {mustDo ? 'I’ll keep nudging until it’s done. Only one at a time.' : 'Other tasks get one quiet nudge.'}
+            </Text>
+          </View>
+          <Switch
+            value={mustDo}
+            onValueChange={setMustDo}
+            trackColor={{ true: color.accent, false: color.nowTrack }}
+            thumbColor={color.thumbOff}
+            activeThumbColor={color.thumbOff}
+            accessibilityLabel="Today's must-do"
+          />
+        </Pressable>
+      )}
 
       {pickerMode && !IS_WEB && (
         <DateTimePicker

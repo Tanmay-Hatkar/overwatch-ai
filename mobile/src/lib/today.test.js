@@ -381,3 +381,26 @@ describe('todaySections with calendar events', () => {
     expect(timeline.data.map((r) => r.kind)).toEqual(['all-day'])
   })
 })
+
+describe('day tasks (ADR-0049)', () => {
+  it('shows one on its day only: later before it, carried over after it', () => {
+    const plan = planToday(
+      [
+        c('today', { due_on: '2026-10-09' }),
+        c('tomorrow', { due_on: '2026-10-10' }),
+        c('yesterday', { due_on: '2026-10-08' }),
+        c('tonight-tomorrow', { due_at: at(23, 0, 1) }),
+        c('anytime'),
+      ],
+      NOW,
+    )
+    expect(ids(plan.untimed)).toEqual(['today', 'anytime'])
+    expect(ids(plan.later)).toEqual(['tomorrow', 'tonight-tomorrow'])
+    expect(ids(plan.earlier)).toEqual(['yesterday'])
+    expect(plan.timeline).toEqual([])
+  })
+
+  it('is never a block, so Now/Next ignores it', () => {
+    expect(pickNowNext([c('f', { due_on: '2026-10-09' })], NOW)).toBeNull()
+  })
+})

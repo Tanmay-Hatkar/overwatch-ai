@@ -6,6 +6,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+import java.net.URLEncoder
+import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
 /**
@@ -35,10 +37,14 @@ class NudgeApi(private val config: NudgeConfigStore.Config) {
     /** GET /commitments?status_filter=open, as the raw JSON array body. */
     fun fetchOpenCommitments(): Result<String> = call(request("/commitments?status_filter=open").get().build())
 
-    /** PATCH /commitments/{id} {"status": status}. */
+    /**
+     * PATCH /commitments/{id} {"status": status}. The timezone tells the server
+     * which local day a task that repeats every N days was done on (ADR-0049).
+     */
     fun setStatus(commitmentId: String, status: String): Result<String> {
         val body = JSONObject().put("status", status).toString().toRequestBody("application/json".toMediaType())
-        return call(request("/commitments/$commitmentId").patch(body).build())
+        val zone = URLEncoder.encode(ZoneId.systemDefault().id, "UTF-8")
+        return call(request("/commitments/$commitmentId?timezone=$zone").patch(body).build())
     }
 
     private fun call(request: okhttp3.Request): Result<String> =

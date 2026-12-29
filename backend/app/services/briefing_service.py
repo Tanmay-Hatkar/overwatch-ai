@@ -32,7 +32,7 @@ from app.prompts.morning_briefing import SYSTEM_PROMPT, USER_TEMPLATE
 from app.repositories.briefing_repository import BriefingRepository
 from app.services.calendar_service import CalendarService
 from app.services.commitment_service import CommitmentService
-from app.services.timezone_utils import resolve_timezone, to_user_date
+from app.services.timezone_utils import commitment_day, resolve_timezone
 
 logger = logging.getLogger(__name__)
 
@@ -181,6 +181,7 @@ class BriefingService:
                   converted before comparison; a commitment due this
                   evening shouldn't fall out of "today" just because it's
                   already tomorrow in UTC).
+                  A day task (due_on, ADR-0049) goes by its day.
         Overdue:  open commitments with due_at before today.
         Floating: open commitments with no due_at at all — today's list,
                   written down without a clock time (ADR-0023). These used
@@ -196,10 +197,10 @@ class BriefingService:
         floating_bucket: list[CommitmentResponse] = []
 
         for c in all_open:
-            if c.due_at is None:
+            due_date = commitment_day(c.due_at, c.due_on, user_tz)
+            if due_date is None:
                 floating_bucket.append(c)
                 continue
-            due_date = to_user_date(c.due_at, user_tz)
             if due_date == today:
                 today_bucket.append(c)
             elif due_date < today:

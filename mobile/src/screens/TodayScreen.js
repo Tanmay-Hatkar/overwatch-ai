@@ -10,6 +10,7 @@ import {
   updateCommitment,
 } from '../api'
 import { useAuth } from '../contexts/AuthContext'
+import { movesOnWhenDone, reopenChanges } from '../lib/dayTasks'
 import { dailyNoteFor, firstNameOf, greetingFor } from '../lib/focus'
 import { daySummary, pickNowNext, planToday, todaySections } from '../lib/today'
 import { formatDuration } from '../lib/duration'
@@ -34,6 +35,7 @@ import GuardStatusCard from '../components/GuardStatusCard'
 import NowNextCard from '../components/NowNextCard'
 import AddEditTodoModal from '../components/AddEditTodoModal'
 import ConfirmModal from '../components/ConfirmModal'
+import FollowUpQuestion from '../components/FollowUpQuestion'
 import OnboardingModal from '../components/OnboardingModal'
 import ScreenHeader from '../components/ScreenHeader'
 import IconButton from '../components/IconButton'
@@ -65,6 +67,9 @@ const DAILY_NOTE_SHORTCUT = {
  * are tabs of their own (ADR-0033); a card under the greeting opens the
  * morning brief or evening reflection, whichever fits the time of day.
  *
+ * Finishing a follow-up can bring up one question on a card above the chat bar
+ * (ADR-0049): its next day is a Sunday, or the third had no reply.
+ *
  * A new device gets a short walkthrough of the core loop on top of this
  * screen once; "How it works" in the header replays it (ADR-0032).
  */
@@ -82,6 +87,7 @@ export default function TodayScreen({ navigation }) {
   const [editing, setEditing] = useState(null) // commitment being edited, or null for "new"
   const [pendingDelete, setPendingDelete] = useState(null) // commitment awaiting delete confirmation
   const [moveRequest, setMoveRequest] = useState(null) // block id from the nudge's "Move it"
+  const [asking, setAsking] = useState([]) // follow-ups just finished that have a question
   const [editSource, setEditSource] = useState('manual') // where the edit sheet was opened from (usage log)
 
   // Calendar events are context, not the plan: a failure (offline, Google
@@ -169,8 +175,12 @@ export default function TodayScreen({ navigation }) {
     setCommitments((prev) =>
       prev.map((c) => (c.id === commitment.id ? { ...c, status: newStatus } : c)),
     )
+    // Finishing a day task or a repeating one moved it on (ADR-0049), so unticking puts it back.
+    const changes = newStatus === 'open' && movesOnWhenDone(commitment) ? reopenChanges(commitment) : { status: newStatus }
+    stopAsking(commitment.id)
     try {
-      await updateCommitment(commitment.id, { status: newStatus })
+      const updated = await updateCommitment(commitment.id, changes)
+      if (updated?.follow_up_questions?.length) setAsking((prev) => [...prev, updated])
       if (newStatus === 'done') stopTaskTimer(commitment.id, 'done')
       else await reopenTask(commitment.id)
       refreshTaskNudges()
@@ -179,6 +189,10 @@ export default function TodayScreen({ navigation }) {
       Alert.alert("Couldn't update", err.message || 'Try again.')
       load()
     }
+  }
+
+  function stopAsking(id) {
+    setAsking((prev) => prev.filter((c) => c.id !== id))
   }
 
   function handleDelete(commitment) {
@@ -194,6 +208,7 @@ export default function TodayScreen({ navigation }) {
     const commitment = pendingDelete
     setPendingDelete(null)
     if (!commitment) return
+    stopAsking(commitment.id)
     setCommitments((prev) => prev.filter((c) => c.id !== commitment.id))
     logDelete(commitment, now)
     try {
@@ -328,6 +343,18 @@ export default function TodayScreen({ navigation }) {
       </ScrollView>
 
       <View style={styles.captureWrap}>
+        {asking.length > 0 && (
+          <View style={styles.askingWrap}>
+            <View style={styles.asking}>
+              <FollowUpQuestion
+                key={asking[0].id}
+                commitments={[asking[0]]}
+                onAnswered={load}
+                onFinished={() => stopAsking(asking[0].id)}
+              />
+            </View>
+          </View>
+        )}
         <View style={styles.captureBar}>
           <Pressable
             style={({ pressed }) => [styles.captureInput, pressed && styles.capturePressed]}
@@ -495,6 +522,23 @@ const useStyles = makeStyles(({ color, elevation, scheme }) => ({
     overflow: 'hidden',
   },
   summaryFill: { height: '100%', borderRadius: radius.pill, backgroundColor: color.accent },
+  askingWrap: {
+    width: '100%',
+    maxWidth: contentMaxWidth,
+    paddingHorizontal: spacing.xl,
+    paddingBottom: spacing.md,
+    pointerEvents: 'box-none',
+  },
+  asking: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.lg,
+    borderRadius: radius.xl,
+    borderLeftWidth: 4,
+    borderLeftColor: color.accent,
+    backgroundColor: color.surface,
+    ...elevation.card,
+  },
   section: {
     marginTop: spacing.xxl,
     paddingHorizontal: spacing.lg,

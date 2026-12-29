@@ -36,8 +36,9 @@ This replaces point 6 of ADR-0047. The rest of ADR-0047 stands.
 5. **Nothing else branches on brand.** The native module tries a maker's page
    first and falls back to Android's.
 6. **Where Android reports that reminders, the must-do last call or the timer
-   are off, silent or hidden on the lock screen, the help names which.** Otherwise it stays a step to check, because a
-   maker's own switches may not show in what Android reports.
+   are off, silent or hidden on the lock screen, the help names which.**
+   Otherwise it stays a step to check, because a maker's own switches may not
+   show in what Android reports.
 
 ## Consequences
 
@@ -45,7 +46,8 @@ This replaces point 6 of ADR-0047. The rest of ADR-0047 stands.
   steps are untested, and a setting with an unusual name is only hinted at.
 - Settings are no longer listed before something goes wrong, so a timer hidden
   on the lock screen by default is only explained once a popup was blocked or
-  the guard stopped: the app can't detect the hidden timer itself.
+  the guard stopped: a maker's own switch may hide it without Android
+  reporting it.
 
 ## Alternatives considered
 

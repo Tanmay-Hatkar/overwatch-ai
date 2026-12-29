@@ -253,7 +253,9 @@ private usage log does, while it is switched on (ADR-0036).
 - `PhoneSettings.kt` and `lib/phoneSettings.js` (ADR-0048) — the settings to
   change when a popup was blocked, the guard stopped or its switch is refused,
   with a button to each page (`PhoneHelp.js`). The same steps on every Android
-  phone; one table adds names and steps known for a maker.
+  phone; one table adds names and steps known for a maker. The notification
+  step names what Android reports as off, silent or hidden on the lock screen
+  (`notificationLimits` in `modules/task-nudges`).
 - `FocusGuardStore` — the cached plan (set by
   `mobile/src/lib/focusGuard.js`; cleared on sign-out, and a sync still
   in flight at that moment is dropped): today from `GET /focus/today` plus

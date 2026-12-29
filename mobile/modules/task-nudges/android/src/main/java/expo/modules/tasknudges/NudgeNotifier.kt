@@ -290,8 +290,8 @@ object NudgeNotifier {
      * request and show the ordinary ongoing notification. PUBLIC, so the lock
      * screen shows the task and its clock even when the phone hides sensitive
      * notification content there. MIUI also hides a notification from the lock
-     * screen once it was seen unlocked, unless it carries MIUI's own "kept"
-     * extra (ADR-0047); other phones ignore it.
+     * screen once it was seen unlocked; MIUI's own "kept" extra is meant to
+     * prevent that (ADR-0047, not yet confirmed). Other phones ignore it.
      */
     private fun NotificationCompat.Builder.asLiveTimer(): NotificationCompat.Builder =
         setOngoing(true)

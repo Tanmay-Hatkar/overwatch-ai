@@ -113,8 +113,8 @@ def update_commitment(
     Partially update a commitment (text, due_at, status, duration, focus...).
 
     An explicit `"duration_minutes": null` clears the block length (ADR-0027).
-    `?timezone=` (IANA name) decides the local day an every-N-days item was
-    finished on (ADR-0049).
+    `?timezone=` (IANA name) decides the local day a repeating item was
+    finished on (ADR-0052).
     """
     commitment = service.update(user.id, commitment_id, payload, resolve_timezone(timezone))
     if commitment is None:

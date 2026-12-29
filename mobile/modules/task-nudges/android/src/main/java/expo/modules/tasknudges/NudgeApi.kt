@@ -39,7 +39,7 @@ class NudgeApi(private val config: NudgeConfigStore.Config) {
 
     /**
      * PATCH /commitments/{id} with one queued Done / Drop. The timezone tells the
-     * server which local day a repeating task was done on (ADR-0049).
+     * server which local day a repeating task was done on (ADR-0052).
      */
     fun setStatus(op: StatusOp): Result<String> {
         val body = NudgeCodec.encodeStatusChange(op).toRequestBody("application/json".toMediaType())

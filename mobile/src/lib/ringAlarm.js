@@ -58,18 +58,20 @@ export async function setRingEscalationEnabled(enabled) {
   }
 }
 
-async function getScheduledIds() {
+/** Rings set so far: {ring id: epoch ms}, or null for the time when an older version only kept ids. */
+async function getScheduled() {
   try {
     const raw = await SecureStore.getItemAsync(SCHEDULED_IDS_KEY)
-    return raw ? JSON.parse(raw) : []
+    const saved = raw ? JSON.parse(raw) : {}
+    return Array.isArray(saved) ? Object.fromEntries(saved.map((id) => [id, null])) : saved
   } catch {
-    return []
+    return {}
   }
 }
 
-async function setScheduledIds(ids) {
+async function setScheduled(scheduled) {
   try {
-    await SecureStore.setItemAsync(SCHEDULED_IDS_KEY, JSON.stringify(ids))
+    await SecureStore.setItemAsync(SCHEDULED_IDS_KEY, JSON.stringify(scheduled))
   } catch {
     // ignore -- worst case we re-cancel a stale id next sync, which is harmless
   }
@@ -150,16 +152,21 @@ function ringBody({ text, due_at: dueAt, duration_minutes: minutes }) {
  * kinds outside RING_KINDS.
  * AlarmManager has no "list what's pending" API reachable from here (unlike
  * expo-notifications' getAllScheduledNotificationsAsync, which Tier 1
- * uses), so previously scheduled ids are tracked in SecureStore and
- * anything not in the new set gets cancelled.
+ * uses), so previously scheduled ids and times are tracked in SecureStore
+ * and anything not in the new set gets cancelled.
+ *
+ * A ring time that has already passed is never scheduled: Android would ring
+ * at once, for something the app only just heard of. A ring that already
+ * went off at that time is left alone, so it isn't cut short.
  *
  * @param {Array<{id: string, status: string, due_at: string|null, text: string, duration_minutes?: number|null}>} commitments
+ * @param {number} [now] epoch ms
  */
-export async function reconcileRingAlarms(commitments) {
+export async function reconcileRingAlarms(commitments, now = Date.now()) {
   if (!isSupported()) return
   try {
     const enabled = await isRingEscalationEnabled()
-    const previous = await getScheduledIds()
+    const previous = await getScheduled()
 
     const open = commitments.filter((c) => c.status === 'open' && c.due_at && RING_KINDS.has(c.kind))
     const nextEntries = enabled
@@ -171,16 +178,20 @@ export async function reconcileRingAlarms(commitments) {
           atMillis: new Date(c.due_at).getTime() + ESCALATE_AFTER_MINUTES * 60_000,
         }))
       : []
-    const nextIds = nextEntries.map((e) => e.id)
+    const upcoming = nextEntries.filter((e) => e.atMillis > now)
+    const wentOff = nextEntries.filter(
+      (e) => e.atMillis <= now && [e.atMillis, null].includes(previous[e.id]),
+    )
+    const next = Object.fromEntries([...upcoming, ...wentOff].map((e) => [e.id, e.atMillis]))
 
-    const toCancel = previous.filter((id) => !nextIds.includes(id))
+    const toCancel = Object.keys(previous).filter((id) => !(id in next))
     for (const id of toCancel) {
-      await cancelRing(id)
+      await cancelRing(Number(id))
     }
-    for (const e of nextEntries) {
+    for (const e of upcoming) {
       await scheduleRing(e.id, e.commitmentId, e.title, e.body, e.atMillis)
     }
-    await setScheduledIds(nextIds)
+    await setScheduled(next)
   } catch {
     // best-effort -- never let ring scheduling break the app
   }

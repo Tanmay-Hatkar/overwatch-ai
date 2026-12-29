@@ -3,6 +3,7 @@ import { Ionicons } from '@react-native-vector-icons/ionicons'
 import { font, makeStyles, radius, spacing, type, useTheme, weight } from '../theme'
 import { formatDuration } from '../lib/duration'
 import { kindMeta } from '../lib/kinds'
+import { clockTime } from '../lib/today'
 
 /**
  * Single commitment row: checkbox, text, and a quiet meta line (time and
@@ -132,7 +133,7 @@ function formatDueAt(dueAt, isDone) {
     due.getMonth() === now.getMonth() &&
     due.getDate() === now.getDate()
 
-  const time = due.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  const time = clockTime(due)
   if (earlier) return { label: sameDay ? `from earlier · ${time}` : `from ${shortDay(due)}`, earlier }
   if (sameDay) return { label: `today · ${time}`, earlier }
   return { label: `${shortDay(due)} · ${time}`, earlier }

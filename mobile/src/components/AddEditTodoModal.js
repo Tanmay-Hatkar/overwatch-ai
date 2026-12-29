@@ -7,6 +7,7 @@ import Button from './Button'
 import { font, makeStyles, radius, spacing, type, useTheme, weight } from '../theme'
 import { DURATION_PRESETS, formatDuration, parseDurationInput } from '../lib/duration'
 import { defaultWhen, presetTime, WHEN_PRESETS } from '../lib/when'
+import { is24HourClock } from '../lib/phoneClock'
 import { clockTime } from '../lib/today'
 import { guardForKind, kindMeta, KINDS } from '../lib/kinds'
 
@@ -304,7 +305,7 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
         <DateTimePicker
           value={dueAt}
           mode={pickerMode}
-          is24Hour={false}
+          is24Hour={is24HourClock() ?? false}
           display={Platform.OS === 'ios' ? 'spinner' : 'default'}
           onChange={onPickerChange}
         />

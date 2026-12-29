@@ -6,6 +6,7 @@
  */
 import { beforeEach, describe, it, expect, jest } from '@jest/globals'
 
+jest.mock('./phoneClock', () => ({ is24HourClock: jest.fn(() => null) }))
 jest.mock('react-native', () => ({ Platform: { OS: 'android' } }))
 jest.mock('expo-notifications', () => ({
   scheduleNotificationAsync: jest.fn(() => Promise.resolve('id')),

@@ -5,7 +5,8 @@
  */
 import { describe, it, expect, jest, beforeAll, afterAll, beforeEach } from '@jest/globals'
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native'
-import { NavigationContainer } from '@react-navigation/native'
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs'
+import { createNavigationContainerRef, NavigationContainer } from '@react-navigation/native'
 
 let mockTasks = []
 jest.mock('../api', () => ({
@@ -130,6 +131,75 @@ describe('UpcomingScreen', () => {
     await press(screen.getByText('Cancel'))
     await press(screen.getByLabelText('Mark Send invoice done'))
     expect(updateCommitment).toHaveBeenLastCalledWith('m', { status: 'done' })
+  })
+
+  it('shows a ticked weekly task again on next week, where the server moved it', async () => {
+    const screen = await open([task('w', 'Water plants', { due_at: at(30, 16), recurrence: 'weekly' })])
+    updateCommitment.mockImplementationOnce(() => {
+      mockTasks = [{ ...mockTasks[0], due_at: new Date(2027, 0, 6, 16).toISOString() }]
+      return Promise.resolve(mockTasks[0])
+    })
+    await press(screen.getByLabelText('Mark Water plants done'))
+    await press(screen.getByText('Next week'))
+    expect(screen.getByText('Water plants')).toBeTruthy()
+    expect(screen.getByText('Wednesday')).toBeTruthy()
+  })
+
+  it('shows a ticked every-N-days task as done today and open on its next day', async () => {
+    const screen = await open([task('f', 'Call Acme', { due_on: '2026-12-30', recurrence: 'every_n_days', repeat_every_days: 3, last_done_on: null })])
+    updateCommitment.mockImplementationOnce(() => {
+      mockTasks = [{ ...mockTasks[0], due_on: '2027-01-02', last_done_on: '2026-12-30' }]
+      return Promise.resolve(mockTasks[0])
+    })
+    await press(screen.getByLabelText('Mark Call Acme done'))
+    expect(screen.getByLabelText('Edit Call Acme, done this day')).toBeTruthy()
+    expect(screen.getByText('Saturday')).toBeTruthy()
+    expect(screen.getByLabelText('Mark Call Acme done')).toBeTruthy()
+  })
+
+  it('keeps an old task with no day on today once ticked, even before the save lands', async () => {
+    const screen = await open([task('l', 'Fix the bike', { updated_at: at(10, 9) })])
+    let finishSave
+    updateCommitment.mockReturnValueOnce(new Promise((resolve) => (finishSave = resolve)))
+    const ticked = fireEvent.press(screen.getByLabelText('Mark Fix the bike done'))
+    await waitFor(() => expect(screen.queryByText('Needs a day')).toBeNull())
+    expect(screen.getByText('Today')).toBeTruthy()
+    expect(screen.getByText('Fix the bike')).toBeTruthy()
+
+    mockTasks = [{ ...mockTasks[0], status: 'done', updated_at: NOW.toISOString() }]
+    await act(async () => {
+      finishSave(mockTasks[0])
+      await ticked
+    })
+    expect(screen.getByText('Today')).toBeTruthy()
+    expect(screen.getByText('Fix the bike')).toBeTruthy()
+  })
+
+  it('checks the calendar connection each time the tab is opened', async () => {
+    const NOTE = 'Google Calendar events show for today only.'
+    const Tab = createBottomTabNavigator()
+    const nav = createNavigationContainerRef()
+    mockTasks = []
+    const screen = await render(
+      <NavigationContainer ref={nav}>
+        <Tab.Navigator screenOptions={{ headerShown: false }}>
+          <Tab.Screen name="Upcoming" component={UpcomingScreen} />
+          <Tab.Screen name="Elsewhere">{() => null}</Tab.Screen>
+        </Tab.Navigator>
+      </NavigationContainer>,
+    )
+    await waitFor(() => screen.getByText('Nothing planned this week.'))
+    expect(screen.queryByText(NOTE)).toBeNull()
+
+    async function leaveAndReturn(connected) {
+      await act(async () => nav.navigate('Elsewhere'))
+      getCalendarConnection.mockResolvedValueOnce({ connected })
+      await act(async () => nav.navigate('Upcoming'))
+    }
+    await leaveAndReturn(true)
+    expect(screen.getByText(NOTE)).toBeTruthy()
+    await leaveAndReturn(false)
+    expect(screen.queryByText(NOTE)).toBeNull()
   })
 
   it('shows calendar events read-only on today, and says they stop there', async () => {

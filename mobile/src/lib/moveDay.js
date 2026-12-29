@@ -26,7 +26,8 @@ import { defaultWhen, presetTime, tomorrowFor } from './when'
  *
  * Returns:
  *   { due_on } for a day task, else { due_at }. Moved to today when its time
- *   has already gone, it takes the next slot today, or now late in the evening.
+ *   has already gone, it takes the next slot today, or the next 5-minute mark
+ *   late in the evening.
  */
 export function moveChanges(commitment, day, now = new Date()) {
   if (commitment.due_on) return { due_on: localDay(day) }
@@ -36,12 +37,15 @@ export function moveChanges(commitment, day, now = new Date()) {
   return { due_at: (at > now ? at : nextToday(now)).toISOString() }
 }
 
-/** The next slot left today, or now (to 5 minutes) once they have all gone; never past midnight. */
+/** The next slot left today, or the next 5-minute mark once they have all gone; after `now`, never past midnight. */
 function nextToday(now) {
   const slot = presetTime(defaultWhen(now), now)
   if (isSameDay(slot, now)) return slot
-  const soon = presetTime('now', now)
-  return isSameDay(soon, now) ? soon : new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59)
+  const soon = presetTime('now', new Date(now.getTime() + 60_000))
+  if (isSameDay(soon, now)) return soon
+  const last = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59)
+  if (last <= now) last.setSeconds(59, 999)
+  return last
 }
 
 /**

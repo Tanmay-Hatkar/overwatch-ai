@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { ActivityIndicator, RefreshControl, ScrollView, Text, View } from 'react-native'
+import { useFocusEffect } from '@react-navigation/native'
 import { getCalendarConnection } from '../api'
 import AddEditTodoModal from '../components/AddEditTodoModal'
 import ConfirmModal from '../components/ConfirmModal'
@@ -50,6 +51,7 @@ export default function UpcomingScreen() {
   const forgetMove = useCallback(() => setMoved(null), [])
 
   async function handleMove(commitment, day) {
+    if (!commitment) return
     setPicking(null)
     forgetMove()
     setMovingId(commitment.id)
@@ -73,9 +75,9 @@ export default function UpcomingScreen() {
     setMovingId(null)
   }
 
-  function handleToggle(commitment) {
+  async function handleToggle(commitment) {
     forgetMove()
-    toggle(commitment)
+    if (await toggle(commitment)) await load()
   }
 
   function handleEdit(commitment) {
@@ -85,7 +87,7 @@ export default function UpcomingScreen() {
 
   async function handleSave(fields) {
     setEditing(null)
-    await save(editing, fields, 'upcoming')
+    if (editing) await save(editing, fields, 'upcoming')
   }
 
   function handleDelete(commitment) {
@@ -95,7 +97,7 @@ export default function UpcomingScreen() {
 
   async function confirmDelete() {
     setPendingDelete(null)
-    await remove(pendingDelete, now)
+    if (pendingDelete) await remove(pendingDelete, now)
   }
 
   const actions = { onToggle: handleToggle, onEdit: handleEdit, onMove: handleMove, onPickDay: setPicking, movingId }
@@ -161,24 +163,26 @@ export default function UpcomingScreen() {
   )
 }
 
-/** Whether a Google Calendar is connected; false until known, or if that can't be read. */
+/** Whether a Google Calendar is connected, checked on every focus; false until known. */
 function useHasCalendar() {
   const [connected, setConnected] = useState(false)
-  useEffect(() => {
-    let live = true
-    async function check() {
-      try {
-        const status = await getCalendarConnection()
-        if (live) setConnected(!!status?.connected)
-      } catch {
-        // Only a footnote depends on it.
+  useFocusEffect(
+    useCallback(() => {
+      let live = true
+      async function check() {
+        try {
+          const status = await getCalendarConnection()
+          if (live) setConnected(!!status?.connected)
+        } catch {
+          // Only a footnote depends on it.
+        }
       }
-    }
-    check()
-    return () => {
-      live = false
-    }
-  }, [])
+      check()
+      return () => {
+        live = false
+      }
+    }, []),
+  )
   return connected
 }
 

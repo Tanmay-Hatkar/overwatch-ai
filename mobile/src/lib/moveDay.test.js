@@ -31,6 +31,17 @@ describe('moveChanges', () => {
   ])('moved to today after its time, takes %s', (_, now, expected) => {
     expect(moveChanges({ due_at: at(22, 9) }, TODAY, now)).toEqual({ due_at: expected })
   })
+
+  it.each([
+    ['seconds past a 5-minute mark', new Date(2026, 11, 30, 21, 5, 30)],
+    ['exactly on a 5-minute mark', new Date(2026, 11, 30, 21, 5)],
+    ['at the start of the last minute', new Date(2026, 11, 30, 23, 59)],
+    ['inside the last minute', new Date(2026, 11, 30, 23, 59, 30)],
+  ])('moved to today %s, is still ahead and still today', (_, now) => {
+    const moved = new Date(moveChanges({ due_at: at(22, 9) }, TODAY, now).due_at)
+    expect(moved.getTime()).toBeGreaterThan(now.getTime())
+    expect(moved.getTime()).toBeLessThan(new Date(2026, 11, 31).getTime())
+  })
 })
 
 describe('movedMessage', () => {

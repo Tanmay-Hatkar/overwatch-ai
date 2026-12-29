@@ -28,7 +28,9 @@ import { track } from './usageLog'
  *   {
  *     commitments, events, loading, refreshing,
  *     asking: follow-ups just finished that have a question (ADR-0049),
- *     load(), refresh(), toggle(commitment), remove(commitment, now),
+ *     load(), refresh(), remove(commitment, now),
+ *     toggle(commitment): resolves true once saved. Only the status and
+ *       updated_at change here; load() shows a repeating task's next day,
  *     save(editing, fields, source): create (editing null) or update;
  *       resolves true once saved,
  *     stopAsking(id),
@@ -95,7 +97,7 @@ export function useCommitments(screen) {
   async function toggle(commitment) {
     const newStatus = commitment.status === 'done' ? 'open' : 'done'
     logToggle(commitment, newStatus, screen)
-    setCommitments((prev) => prev.map((c) => (c.id === commitment.id ? { ...c, status: newStatus } : c)))
+    setCommitments((prev) => prev.map((c) => (c.id === commitment.id ? { ...c, status: newStatus, updated_at: new Date().toISOString() } : c)))
     // Finishing a day task or a repeating one moved it on (ADR-0049), so unticking puts it back.
     const changes = newStatus === 'open' && movesOnWhenDone(commitment) ? reopenChanges(commitment) : { status: newStatus }
     stopAsking(commitment.id)
@@ -106,9 +108,11 @@ export function useCommitments(screen) {
       else await reopenTask(commitment.id)
       refreshTaskNudges()
       syncFocusPlan()
+      return true
     } catch (err) {
       Alert.alert("Couldn't update", err.message || 'Try again.')
       load()
+      return false
     }
   }
 

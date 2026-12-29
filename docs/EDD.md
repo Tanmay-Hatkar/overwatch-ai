@@ -163,7 +163,8 @@ A task can belong to a day without having a time, and can repeat every N days:
   the other). **Nothing buzzes for a `due_on` task**: everything that schedules
   works from `due_at`, the Android nudge planner leaves out tasks with a
   `due_on` (`TaskItem.isDayTask`), and the stale-plan check-in (server and
-  phone) skips it.
+  phone) skips it. In chat, naming only a new day keeps an item's time; the
+  LLM's `clear_time` flag removes it from a follow-up or every-N-days item.
 - `recurrence = 'every_n_days'` with `repeat_every_days` (2..60). Finishing one
   moves the same row to N days after the user's local day it was done, at the
   same local time if it has one. Daily and weekly items keep their rhythm.

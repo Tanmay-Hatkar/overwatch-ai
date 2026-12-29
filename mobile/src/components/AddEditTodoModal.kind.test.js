@@ -114,6 +114,27 @@ describe('AddEditTodoModal (kind)', () => {
     expect(new Date(onSave.mock.calls.at(-1)[0].due_at).getHours()).toBe(SLOT_HOURS.evening)
   })
 
+  it('does not carry a new task\'s suggested time into the next task edited', async () => {
+    const onSave = jest.fn()
+    const sheet = (props) => <AddEditTodoModal initial={null} onSave={onSave} onCancel={jest.fn()} {...props} />
+    const screen = await render(sheet({ visible: true }))
+
+    const anytime = { id: 't1', text: 'Email Sam', kind: 'todo', due_at: null }
+    await screen.rerender(sheet({ visible: false }))
+    await screen.rerender(sheet({ visible: true, initial: anytime }))
+    await fireEvent.press(screen.getByLabelText('Kind: Routine'))
+    await fireEvent.press(screen.getByText('Save'))
+    expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'routine', due_at: null }))
+
+    await screen.rerender(sheet({ visible: false }))
+    await screen.rerender(sheet({ visible: true }))
+    await screen.rerender(sheet({ visible: false }))
+    await screen.rerender(sheet({ visible: true, initial: MEETING }))
+    await fireEvent.press(screen.getByLabelText('Kind: Follow-up'))
+    await fireEvent.press(screen.getByText('Save'))
+    expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'follow_up', due_at: MEETING.due_at }))
+  })
+
   it('opening "Pick time" and backing out gives a follow-up no time (ADR-0049)', async () => {
     const onSave = jest.fn()
     const initial = { id: 'f1', text: 'Follow up with Acme', kind: 'follow_up', due_at: null, due_on: '2027-01-01' }

@@ -16,6 +16,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from app.models.commitment import MAX_REPEAT_DAYS, MIN_REPEAT_DAYS, CommitmentKind
+from app.services.date_resolution import roll_to_upcoming
 
 logger = logging.getLogger(__name__)
 
@@ -61,8 +62,8 @@ def parse_due_on(raw: Any, today: date) -> date | None:
         today: The user's local date.
 
     Returns:
-        The day, moved up to today if it has passed; None if missing or not
-        a date.
+        The day; a past year's date moved to its next occurrence, and one a
+        few days back moved up to today. None if missing or not a date.
     """
     if not isinstance(raw, str) or not raw:
         return None
@@ -71,7 +72,7 @@ def parse_due_on(raw: Any, today: date) -> date | None:
     except ValueError:
         logger.warning("chat: invalid due_on dropped: %r", raw)
         return None
-    return max(parsed, today)
+    return max(roll_to_upcoming(parsed, today), today)
 
 
 def parse_repeat_days(raw: Any) -> int | None:

@@ -171,6 +171,13 @@ SYSTEM_PROMPT = (
     "     unless they give a clock time: 'move it to Monday' => due_on that Monday.\n"
     "     An item listed with a time keeps it when they name only a new day: due_at\n"
     "     is that day at the time it already has, never 09:00 by default.)\n"
+    "     clear_time: true ONLY when the user asks for no time, any time or no\n"
+    "     reminder on an item with kind=follow_up or repeat_every_days: 'no time on\n"
+    "     the Acme one', 'any time Friday is fine', 'don't remind me about it'. Then\n"
+    "     due_at and reminder_phrase are null, and due_on is the new day if they name\n"
+    "     one, else null (it keeps its day). Say in the reply that it has no time\n"
+    "     now. Otherwise null: naming only a new day never clears the time. For any\n"
+    "     other item, leave it null and say you can't remove its time here.\n"
     "     duration_minutes and focus in\n"
     "     particular MUST be null unless the user explicitly asks to change the\n"
     "     block's length or its guarding — a reschedule or rename of a focus block\n"
@@ -338,7 +345,7 @@ SYSTEM_PROMPT = (
     '  single add: {"intent": "add_commitment", "text": "...", "due_at": "YYYY-MM-DDTHH:MM:SS" | null, "due_on": "YYYY-MM-DD" | null, "recurrence": "none"|"daily"|"weekly", "repeat_every_days": 4 | null, "reminder_lead_minutes": 0, "reminder_phrase": "...", "duration_minutes": 90 | null, "focus": false, "kind": "todo"|"meeting"|"event"|"reminder"|"focus"|"routine"|"follow_up", "reply": "..."}\n'
     '  multi  add: {"intent": "add_commitment", "items": [{"text": "...", "due_at": "..." | null, "due_on": "..." | null, "recurrence": "none"|"daily"|"weekly", "repeat_every_days": 4 | null, "reminder_lead_minutes": 0, "reminder_phrase": "...", "duration_minutes": 90 | null, "focus": false, "kind": "todo"|"meeting"|"event"|"reminder"|"focus"|"routine"|"follow_up"}, ...], "reply": "..."}\n'
     '  query:      {"intent": "query",          "text": null,  "due_at": null, "reply": "..."}\n'
-    '  modify:     {"intent": "modify_commitment", "target_commitment_id": "<id from context>", "text": "..."|null, "due_at": "..."|null, "due_on": "..."|null, "recurrence": "..."|null, "repeat_every_days": 4|null, "reminder_lead_minutes": 0|null, "reminder_phrase": "..."|null, "duration_minutes": 90|null, "focus": true|false|null (null unless the user asks to change length/guarding), "kind": "..."|null (null unless the user changes what sort of item it is), "reply": "..."}\n'
+    '  modify:     {"intent": "modify_commitment", "target_commitment_id": "<id from context>", "text": "..."|null, "due_at": "..."|null, "due_on": "..."|null, "clear_time": true|null, "recurrence": "..."|null, "repeat_every_days": 4|null, "reminder_lead_minutes": 0|null, "reminder_phrase": "..."|null, "duration_minutes": 90|null, "focus": true|false|null (null unless the user asks to change length/guarding), "kind": "..."|null (null unless the user changes what sort of item it is), "reply": "..."}\n'
     '  clarify:    {"intent": "clarify",        "text": null,  "due_at": null, "reply": "<your question>", "clarify_kind": "time"|"duration"|"confirm_recurring"|"confirm_target"|"open", "clarify_options": ["...", "..."] | null}\n'
     '  general:    {"intent": "general",        "text": null,  "due_at": null, "reply": "..."}\n'
     '  add goal:   {"intent": "add_goal", "goal_text": "...", "target_count": 10, "target_goal_id": null | "<id from context>", "reply": "..."}\n'
@@ -459,6 +466,10 @@ SYSTEM_PROMPT = (
     'User: "push the deck to tomorrow at 5pm"\n'
     '(Editable commitments: id=c1 "Finish the deck" due 2026-05-12T15:00:00)\n'
     'Output: {"intent": "modify_commitment", "target_commitment_id": "c1", "due_at": "2026-05-13T17:00:00", "reminder_phrase": "You said you\'d finish the deck by 5pm tomorrow — done?", "reply": "Moved to tomorrow at 5pm."}\n'
+    "\n"
+    'User: "no time on the Acme one, just Friday" (today is Tue 2026-05-12)\n'
+    '(Editable commitments: id=c11 "Follow up with Acme" due 2026-05-14T10:00:00, kind=follow_up)\n'
+    'Output: {"intent": "modify_commitment", "target_commitment_id": "c11", "due_at": null, "due_on": "2026-05-15", "clear_time": true, "reminder_phrase": null, "reply": "Follow up with Acme is on Fri May 15, with no set time."}\n'
     "\n"
     'User: "actually make the gym thing every day, not just Mondays"\n'
     '(Editable commitments: id=c2 "Hit the gym" recurrence=weekly)\n'

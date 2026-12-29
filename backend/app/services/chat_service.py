@@ -916,7 +916,8 @@ class ChatService:
 
         Naming only a day moves the item to that day: one with a time keeps
         its local clock time, and a day task, or what this edit makes one,
-        has none (ADR-0049).
+        has none (ADR-0049). clear_time drops the time of a follow-up or
+        every-N-days item, which stays on the day named or the one it had.
 
         Args:
             result: The parsed LLM result.
@@ -928,19 +929,27 @@ class ChatService:
             {"due_at": ...}, {"due_on": ...}, or {} when neither changes.
         """
         day = None
-        if (
+        today = self._clock().astimezone(user_tz).date()
+        belongs_to_day = (
             existing.due_on is not None
             or existing.kind is CommitmentKind.FOLLOW_UP
             or existing.repeat_every_days is not None
             or parse_kind(result.kind) is CommitmentKind.FOLLOW_UP
             or parse_repeat_days(result.repeat_every_days) is not None
-        ):
+        )
+        if belongs_to_day and result.clear_time is True:
+            due_at = self._parse_due_at(result.due_at, user_tz) or existing.due_at
+            day = parse_due_on(result.due_on, today) or (
+                to_user_date(due_at, user_tz) if due_at is not None else existing.due_on
+            )
+            return {"due_on": day} if day is not None else {}
+        if belongs_to_day:
             day = self._unasked_day(result.due_at, message, user_tz, current=existing.due_at)
         if day is None:
             new_due = self._parse_due_at(result.due_at, user_tz)
             if new_due is not None:
                 return {"due_at": new_due}
-            day = parse_due_on(result.due_on, self._clock().astimezone(user_tz).date())
+            day = parse_due_on(result.due_on, today)
         if day is None:
             return {}
         if existing.due_at is not None:

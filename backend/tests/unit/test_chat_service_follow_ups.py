@@ -255,6 +255,68 @@ def test_moving_a_timed_one_by_day_keeps_its_time(h: Harness, llm: dict) -> None
     assert (moved.due_on, moved.duration_minutes, moved.reminder_lead_minutes) == (None, 20, 10)
 
 
+@pytest.mark.parametrize("named_day", [None, "due_on", "due_at"])
+def test_asking_for_no_time_leaves_only_the_day(h: Harness, named_day: str | None) -> None:
+    ten = MONDAY + timedelta(days=4)
+    c = h.service.create(
+        UID,
+        CommitmentCreate(
+            text="Follow up with Acme",
+            kind=CommitmentKind.FOLLOW_UP,
+            due_at=ten,
+            duration_minutes=20,
+            reminder_lead_minutes=10,
+            reminder_phrase="You said you'd follow up at 10",
+        ),
+        TZ,
+    )
+    day = ten.date() + timedelta(days=3 if named_day else 0)
+    named = {"due_on": f"{day}", "due_at": f"{day}T10:00:00"}
+    changed = h.say(
+        "no time on the Acme one",
+        intent="modify_commitment",
+        target_commitment_id=str(c.id),
+        clear_time=True,
+        **({named_day: named[named_day]} if named_day else {}),
+    ).commitment
+    assert (changed.due_on, changed.due_at) == (day, None)
+    assert (changed.duration_minutes, changed.reminder_lead_minutes) == (None, 0)
+    assert changed.reminder_phrase is None
+
+
+def test_a_meeting_never_loses_its_time_to_clear_time(h: Harness) -> None:
+    c = h.service.create(
+        UID,
+        CommitmentCreate(text="Meet Sam", kind=CommitmentKind.MEETING, due_at=MONDAY),
+        TZ,
+    )
+    kept = h.say(
+        "don't remind me about Sam",
+        intent="modify_commitment",
+        target_commitment_id=str(c.id),
+        clear_time=True,
+    ).commitment
+    assert (kept.due_at, kept.due_on) == (MONDAY, None)
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [("2026-01-04", date(2027, 1, 4)), ("2026-12-27", date(2026, 12, 29))],
+)
+def test_a_day_in_a_past_year_is_its_next_one(h: Harness, raw: str, expected: date) -> None:
+    h.now = datetime(2026, 12, 29, 10, tzinfo=TZ)
+    c = h.add("follow up with Acme on that day", due_on=raw).commitment
+    assert c.due_on == expected
+    other = h.add("x", text="Follow up with Globex", repeat_every_days=4).commitment
+    moved = h.say(
+        "move Globex to that day",
+        intent="modify_commitment",
+        target_commitment_id=str(other.id),
+        due_on=raw,
+    ).commitment
+    assert moved.due_on == expected
+
+
 def test_a_timed_one_can_be_made_an_hour_earlier(h: Harness) -> None:
     ten = MONDAY + timedelta(days=4)
     c = h.add("follow up with Acme Friday at 10", due_at=f"{ten.date()}T10:00:00").commitment

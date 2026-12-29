@@ -87,6 +87,7 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
       setDurationText(initial.duration_minutes ? String(initial.duration_minutes) : '')
       setFocus(!!initial.focus)
       setPreset(null)
+      setIsSuggestedWhen(false)
       setKind(kindMeta(initial.kind).value)
       setMustDo(!!initial.must_do)
     } else {

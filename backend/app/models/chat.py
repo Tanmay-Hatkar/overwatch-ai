@@ -211,6 +211,9 @@ class _ChatIntentResult(BaseModel):
     # modify_commitment, None means "leave unchanged".
     due_on: Any = None
     repeat_every_days: Any = None
+    # modify_commitment only: true when the user asks for no time or no reminder
+    # on a follow-up or every-N-days item, which then keeps only its day.
+    clear_time: Any = None
     # Minutes before due_at to nudge: 0 = exact (alarm), >0 = heads-up.
     reminder_lead_minutes: int | None = None
     # Natural-recall check-in line (ADR-0021). For add_commitment, always

@@ -10,6 +10,7 @@ import {
   updateCommitment,
 } from '../api'
 import { useAuth } from '../contexts/AuthContext'
+import { isAlarm } from '../lib/alarms'
 import { movesOnWhenDone, reopenChanges } from '../lib/dayTasks'
 import { dailyNoteFor, firstNameOf, greetingFor } from '../lib/focus'
 import { daySummary, pickNowNext, planToday, todaySections } from '../lib/today'
@@ -31,6 +32,7 @@ import {
 import TodoItem from '../components/TodoItem'
 import SwipeRow from '../components/SwipeRow'
 import TimelineBlock, { AllDayEvent, NowLine, TimelineEvent } from '../components/TimelineBlock'
+import AlarmNotice from '../components/AlarmNotice'
 import GuardStatusCard from '../components/GuardStatusCard'
 import NowNextCard from '../components/NowNextCard'
 import AddEditTodoModal from '../components/AddEditTodoModal'
@@ -69,6 +71,9 @@ const DAILY_NOTE_SHORTCUT = {
  *
  * Finishing a follow-up can bring up one question on a card above the chat bar
  * (ADR-0049): its next day is a Sunday, or the third had no reply.
+ *
+ * With an alarm set (ADR-0050), a notice says if this phone would keep it from
+ * ringing properly, with the setting to change.
  *
  * A new device gets a short walkthrough of the core loop on top of this
  * screen once; "How it works" in the header replays it (ADR-0032).
@@ -204,6 +209,19 @@ export default function TodayScreen({ navigation }) {
     if (commitment.status !== 'done') await handleToggle(commitment)
   }
 
+  /** Turn off an alarm from its sheet (ADR-0050): it is dropped, so a daily one stops for good. */
+  async function handleTurnOff(alarm) {
+    setModalVisible(false)
+    try {
+      await updateCommitment(alarm.id, { status: 'abandoned' })
+      track('plan_changed', { commitment_id: alarm.id, source: 'manual', fields: 'status', status: 'abandoned' })
+      await stopTaskTimer(alarm.id, 'dropped')
+      await load()
+    } catch (err) {
+      Alert.alert("Couldn't turn it off", err.message || 'Try again.')
+    }
+  }
+
   async function confirmDelete() {
     const commitment = pendingDelete
     setPendingDelete(null)
@@ -309,6 +327,7 @@ export default function TodayScreen({ navigation }) {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={color.accent} />}
       >
         <GuardStatusCard now={now} />
+        {commitments.some((c) => isAlarm(c) && c.status === 'open') && <AlarmNotice style={styles.alarmNotice} />}
         <DailyNoteShortcut mode={noteMode} onPress={() => navigation.navigate('Reflect', { mode: noteMode })} />
         {focus && (
           <NowNextCard
@@ -387,11 +406,12 @@ export default function TodayScreen({ navigation }) {
         onSave={handleSave}
         onCancel={() => setModalVisible(false)}
         onDelete={handleDelete}
+        onTurnOff={handleTurnOff}
       />
 
       <ConfirmModal
         visible={!!pendingDelete}
-        title="Delete todo?"
+        title={isAlarm(pendingDelete) ? 'Delete alarm?' : 'Delete todo?'}
         message={pendingDelete?.text}
         confirmLabel="Delete"
         destructive
@@ -490,6 +510,7 @@ const CAPTURE_HEIGHT = 56
 const useStyles = makeStyles(({ color, elevation, scheme }) => ({
   container: { flex: 1, backgroundColor: color.background },
   center: { flex: 1, backgroundColor: color.background, alignItems: 'center', justifyContent: 'center' },
+  alarmNotice: { marginTop: 0, marginBottom: spacing.md },
   shortcut: {
     flexDirection: 'row',
     alignItems: 'center',

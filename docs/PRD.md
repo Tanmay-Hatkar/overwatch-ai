@@ -157,6 +157,9 @@ where it's deliberately headed next, not the original MVP guess.
   reminder answered from the notification (Start / Done / Later), Start runs
   a live timer on the lock screen and status bar, and one starred must-do a
   day gets louder if ignored
+- Alarms (ADR-0050): "set an alarm for 8", "wake me at 6:30 every day" rings
+  the Android phone at that time, full screen, until Stop or Snooze. "Remind
+  me" stays a reminder
 - Ring alarm for ignored meetings and events (ADR-0019, ADR-0044)
 - Home-screen widget (ADR-0020)
 - **Usage-aware, plan-aware distraction intervention — in progress.**

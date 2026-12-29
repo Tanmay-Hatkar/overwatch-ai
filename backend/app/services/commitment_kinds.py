@@ -1,7 +1,7 @@
 """
 commitment_kinds.py — What a commitment's kind implies (ADR-0041).
 
-A kind (todo, meeting, event, reminder, focus, routine, follow_up) comes from chat,
+A kind (todo, meeting, event, reminder, focus, routine, follow_up, alarm) comes from chat,
 the planner or the edit form. These pure rules turn it into consistent
 fields, so every path that saves a commitment gets the same defaults:
 
@@ -24,6 +24,7 @@ _UNGUARDED = {
     CommitmentKind.EVENT,
     CommitmentKind.REMINDER,
     CommitmentKind.FOLLOW_UP,
+    CommitmentKind.ALARM,
 }
 
 _NOUNS = {
@@ -34,6 +35,7 @@ _NOUNS = {
     CommitmentKind.FOCUS: "a focus block",
     CommitmentKind.ROUTINE: "a routine",
     CommitmentKind.FOLLOW_UP: "a follow-up",
+    CommitmentKind.ALARM: "an alarm",
 }
 
 
@@ -91,9 +93,11 @@ def kind_fields(
     """
     The fields a kind implies.
 
-    A timed focus block is guarded; a meeting, event, reminder or follow-up never is. A
+    A timed focus block is guarded; a meeting, event, reminder, follow-up or alarm never is. A
     timed meeting, event or focus block with no length gets the default
-    length for its kind. Todos and routines keep what they were given.
+    length for its kind. Todos and routines keep what they were given. An
+    alarm is a moment, so it has no length, and with no time to ring at it is
+    a reminder (ADR-0050).
 
     Args:
         kind: The kind asked for, or None to infer it.
@@ -105,6 +109,8 @@ def kind_fields(
         (kind, duration_minutes, focus) to save.
     """
     resolved = kind or infer_kind(focus, duration_minutes)
+    if resolved is CommitmentKind.ALARM:
+        return (resolved if has_time else CommitmentKind.REMINDER), None, False
     if resolved == CommitmentKind.FOCUS:
         focus = has_time  # the guard runs over a timed block only (ADR-0027)
     elif resolved in _UNGUARDED:

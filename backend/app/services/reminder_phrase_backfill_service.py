@@ -18,7 +18,7 @@ from uuid import UUID
 
 from app.agents.orchestrator import call_llm
 from app.config import settings
-from app.models.commitment import CommitmentStatus, CommitmentUpdate
+from app.models.commitment import CommitmentKind, CommitmentStatus, CommitmentUpdate
 from app.prompts.reminder_phrase_backfill import SYSTEM_PROMPT, USER_TEMPLATE
 from app.services.commitment_service import CommitmentService
 
@@ -45,7 +45,9 @@ class ReminderPhraseBackfillService:
             (idempotent: only rows still missing reminder_phrase are touched).
         """
         commitments = self._service.list(user_id, status=CommitmentStatus.OPEN)
-        missing = [c for c in commitments if not c.reminder_phrase]
+        missing = [
+            c for c in commitments if not c.reminder_phrase and c.kind is not CommitmentKind.ALARM
+        ]
 
         updated = 0
         skipped = 0

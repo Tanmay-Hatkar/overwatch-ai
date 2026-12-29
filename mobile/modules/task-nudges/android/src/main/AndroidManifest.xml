@@ -12,6 +12,13 @@
         <receiver android:name="expo.modules.tasknudges.NudgeAlarmReceiver" android:exported="false" />
         <receiver android:name="expo.modules.tasknudges.NudgeActionReceiver" android:exported="false" />
 
+        <!-- What happened to an alarm, from the ring-alarm module (ADR-0050). -->
+        <receiver android:name="expo.modules.tasknudges.AlarmEventReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="expo.modules.ringalarm.action.ALARM_EVENT" />
+            </intent-filter>
+        </receiver>
+
         <!-- Exported only to receive these system broadcasts; it reads nothing from them. -->
         <receiver android:name="expo.modules.tasknudges.NudgeBootReceiver" android:exported="true">
             <intent-filter>

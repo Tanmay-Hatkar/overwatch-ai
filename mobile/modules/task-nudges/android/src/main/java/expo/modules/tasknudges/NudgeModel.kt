@@ -22,10 +22,13 @@ data class TaskItem(
     val createdAtMillis: Long?,
     val updatedAtMillis: Long?,
     val dueOn: String? = null,
+    val kind: String = "todo",
 ) {
     val isOpen: Boolean get() = status == "open"
     /** Has a day and no time (a follow-up, ADR-0049): it is on the list that day and never nudges. */
     val isDayTask: Boolean get() = dueOn != null
+    /** Rings at its time instead of nudging (ADR-0050); the ring-alarm module does that. */
+    val isAlarm: Boolean get() = kind == "alarm" && dueAtMillis != null
     val isRecurring: Boolean get() = recurrence == "daily" || recurrence == "weekly"
 }
 

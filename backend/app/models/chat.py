@@ -109,6 +109,13 @@ class ChatResponse(BaseModel):
             "the end of `reply`; the client shows its answers as buttons."
         ),
     )
+    alarms: list[CommitmentResponse] = Field(
+        default_factory=list,
+        description=(
+            "Every alarm this turn added or changed (ADR-0050), as saved, so "
+            "the phone can set each one at once and check it is able to ring."
+        ),
+    )
     closed: list[CommitmentResponse] | None = Field(
         default=None,
         description=(
@@ -192,7 +199,8 @@ class CommitmentDraft(BaseModel):
     duration_minutes: Any = None
     focus: Any = None
     # What sort of item it is (ADR-0041): 'todo' | 'meeting' | 'event' |
-    # 'reminder' | 'focus' | 'routine'. Raw, parsed by commitment_kinds.
+    # 'reminder' | 'focus' | 'routine' | 'follow_up' | 'alarm'. Raw, parsed by
+    # commitment_kinds.
     kind: Any = None
 
 

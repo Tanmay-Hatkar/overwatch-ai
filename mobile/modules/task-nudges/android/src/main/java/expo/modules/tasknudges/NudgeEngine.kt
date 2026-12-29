@@ -85,7 +85,22 @@ object NudgeEngine {
             )
         }
         syncTimer(context, now)
+        // An unreadable list says nothing about the alarms: leave them set.
+        if (decoded != null) AlarmBridge.sync(context, items)
         return plan
+    }
+
+    /**
+     * Take in one commitment the server just returned and re-plan, without
+     * waiting for the next list (ADR-0050): an alarm is set the moment chat
+     * saves it. A list whose fetch is already under way may lack it, so that
+     * one is dropped; the next one replaces this copy.
+     */
+    @Synchronized
+    fun upsert(context: Context, itemJson: String): List<PlannedNudge> {
+        fetches.apply(fetches.start())
+        NudgeStore.writeItemsJson(context, NudgeCodec.upsert(NudgeStore.readItemsJson(context), itemJson))
+        return replan(context)
     }
 
     /**
@@ -339,6 +354,18 @@ object NudgeEngine {
         NudgeStore.writeDeferred(context, NudgeStore.readDeferred(context) - commitmentId)
         NudgeStore.writeKept(context, NudgeStore.readKept(context) - commitmentId)
         if (NudgeStore.readTimer(context)?.commitmentId == commitmentId) stopTimer(context, now, outcome)
+        turnOffAlarm(context, commitmentId, outcome)
+    }
+
+    /**
+     * Turn off a closed alarm now, even if the next list can't be fetched. A
+     * daily or weekly one that is done rings on, at the time that list gives.
+     */
+    private fun turnOffAlarm(context: Context, commitmentId: String, outcome: String) {
+        val item = item(context, commitmentId) ?: return
+        if (!item.isAlarm || (outcome == "done" && item.isRecurring)) return
+        NudgeCodec.remove(NudgeStore.readItemsJson(context), commitmentId)?.let { NudgeStore.writeItemsJson(context, it) }
+        AlarmBridge.sync(context, items(context))
     }
 
     /**
@@ -467,6 +494,7 @@ object NudgeEngine {
         NudgeScheduler.cancelAll(context)
         NudgeNotifier.cancelAll(context)
         NudgeStore.clear(context)
+        AlarmBridge.sync(context, emptyList())
         writeGuardBlock(context, null, System.currentTimeMillis())
     }
 }

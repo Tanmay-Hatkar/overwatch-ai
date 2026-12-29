@@ -17,6 +17,7 @@ import expo.modules.kotlin.modules.ModuleDefinition
  *  - configure / clear: API base URL + session token (sign-in / sign-out);
  *  - startFetch: numbers a commitments fetch as it starts;
  *  - sync: the latest commitments, after any load or change, with that number;
+ *  - upsert: one commitment the server just returned, set at once (ADR-0050);
  *  - stopTimer: a task was done, dropped or deleted in the app;
  *  - reopenTask: a task was reopened in the app;
  *  - getSettings / setIntensity: intensity and daily budget;
@@ -96,6 +97,13 @@ class TaskNudgesModule : Module() {
             val context = context() ?: return@AsyncFunction emptyList<Map<String, Any>>()
             val config = NudgeConfigStore.read(context) ?: return@AsyncFunction emptyList<Map<String, Any>>()
             NudgeEngine.storeAndReplan(context, commitmentsJson, config, order.toLong()).map { it.toMap() }
+        }
+
+        AsyncFunction("upsert") { commitmentJson: String ->
+            val context = context() ?: return@AsyncFunction false
+            if (NudgeConfigStore.read(context) == null) return@AsyncFunction false
+            NudgeEngine.upsert(context, commitmentJson)
+            true
         }
 
         AsyncFunction("stopTimer") { commitmentId: String, outcome: String ->

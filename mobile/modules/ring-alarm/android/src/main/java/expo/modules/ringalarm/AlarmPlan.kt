@@ -1,0 +1,88 @@
+package expo.modules.ringalarm
+
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+
+/** An alarm the user asked for (ADR-0050): an open commitment of kind "alarm". */
+data class AlarmItem(
+    val id: String,
+    val text: String,
+    val dueAtMillis: Long,
+    val recurrence: String,
+) {
+    /** Days between rings, or null when the server alone decides the next one. */
+    val repeatDays: Long? get() = when (recurrence) {
+        "daily" -> 1L
+        "weekly" -> 7L
+        else -> null
+    }
+}
+
+/**
+ * What the phone remembers about one alarm.
+ *
+ * [dueAtMillis] is the alarm's time when this was written: a different one
+ * from the server means it was moved, and the rest no longer holds.
+ * [setAtMillis] is when the phone rings next; null once a one-off has rung.
+ * One in the past is a ring still owed (the phone was off).
+ */
+data class AlarmMemory(val dueAtMillis: Long, val setAtMillis: Long?, val snoozed: Boolean = false)
+
+/**
+ * When an alarm rings (ADR-0050). Pure: the caller passes the instant and the
+ * zone, so the rules run and are tested on a plain JVM.
+ */
+object AlarmPlan {
+
+    const val SNOOZE_MINUTES = 10L
+
+    /** An unanswered alarm goes quiet after this long, and an owed one this late isn't rung. */
+    const val GIVE_UP_MINUTES = 10L
+
+    private const val MS_PER_MINUTE = 60_000L
+
+    /**
+     * The first time [item] rings after [now], or null when it never does.
+     *
+     * A daily or weekly alarm keeps its time on the phone's clock and doesn't
+     * wait for the server: it rings the next day even if yesterday's was
+     * never answered, or the phone has been offline since.
+     */
+    fun nextRing(item: AlarmItem, now: Long, zone: ZoneId): Long? {
+        if (item.dueAtMillis > now) return item.dueAtMillis
+        val step = item.repeatDays ?: return null
+        val due = Instant.ofEpochMilli(item.dueAtMillis).atZone(zone)
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        val steps = ChronoUnit.DAYS.between(due.toLocalDate(), today) / step
+        fun ringOn(day: LocalDate) = day.atTime(due.toLocalTime()).atZone(zone).toInstant().toEpochMilli()
+        val day = due.toLocalDate().plusDays(steps * step)
+        return ringOn(day).takeIf { it > now } ?: ringOn(day.plusDays(step))
+    }
+
+    /**
+     * The memory of [item] after a fresh list from the server: a snooze, a
+     * ring still owed, and a one-off that already rang are kept, unless the
+     * alarm was moved since; otherwise it is set for its next ring.
+     */
+    fun remember(item: AlarmItem, before: AlarmMemory?, now: Long, zone: ZoneId): AlarmMemory {
+        if (before != null && before.dueAtMillis == item.dueAtMillis) {
+            val setAt = before.setAtMillis
+            val hasRung = setAt == null && item.repeatDays == null
+            if (before.snoozed || hasRung || (setAt != null && setAt <= now)) return before
+        }
+        return AlarmMemory(item.dueAtMillis, nextRing(item, now, zone))
+    }
+
+    /** The memory of [item] once its ring went off at [now]. */
+    fun afterRing(item: AlarmItem, now: Long, zone: ZoneId): AlarmMemory =
+        AlarmMemory(item.dueAtMillis, nextRing(item, now, zone))
+
+    /** The memory of [item] snoozed at [now]. */
+    fun snoozed(item: AlarmItem, now: Long): AlarmMemory =
+        AlarmMemory(item.dueAtMillis, now + SNOOZE_MINUTES * MS_PER_MINUTE, snoozed = true)
+
+    /** Whether a ring due (or started) at [sinceMillis] is too old to go on with. */
+    fun givesUp(sinceMillis: Long, now: Long): Boolean = now - sinceMillis >= GIVE_UP_MINUTES * MS_PER_MINUTE
+}

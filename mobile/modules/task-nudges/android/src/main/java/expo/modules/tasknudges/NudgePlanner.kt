@@ -32,6 +32,7 @@ import java.time.temporal.ChronoUnit
  *    per step and per intensity. After [NudgeConstants.LADDER_IGNORED_DAYS_BEFORE_ASK]
  *    days without an answer it asks once whether to stop; after that it
  *    gets the same one quiet nudge as any task.
+ *  - Nothing for an alarm: it rings instead, star or not (ADR-0050).
  *  - Nothing for a task whose timer is running, or that was closed from a
  *    notification (a routine only for that day).
  */
@@ -76,7 +77,7 @@ object NudgePlanner {
         is24Hour: Boolean,
     ): List<PlannedNudge> {
         val today = localDate(nowMillis, zone)
-        val open = items.filter { it.isOpen && !it.isDayTask && it.id != state.timerCommitmentId }
+        val open = items.filter { it.isOpen && !it.isDayTask && !it.isAlarm && it.id != state.timerCommitmentId }
         val mustDo = open.filter { it.mustDo }.maxByOrNull { it.updatedAtMillis ?: 0L }
         val ctx = Context(nowMillis, zone, today, settings, state, mustDo, is24Hour)
         return (0 until NudgeConstants.HORIZON_DAYS)
@@ -260,14 +261,14 @@ object NudgePlanner {
     /**
      * Whether a nudge already showing no longer holds once the stored task
      * [before] is replaced by [after] (null when it is gone from the list):
-     * the task is closed, or its time was changed. A routine rolled forward to
+     * the task is closed, is an alarm now, or its time was changed. A routine rolled forward to
      * the very occurrence the nudge is about keeps it.
      *
      * Args:
      *   shownAtMillis: when the nudge went off.
      */
     fun nudgeOutdated(before: TaskItem, after: TaskItem?, shownAtMillis: Long, zone: ZoneId): Boolean {
-        if (after == null || !after.isOpen) return true
+        if (after == null || !after.isOpen || after.isAlarm) return true
         if (after.dueAtMillis == before.dueAtMillis) return false
         val day = localDate(shownAtMillis, zone)
         val was = occurrence(before, day, zone) ?: return true

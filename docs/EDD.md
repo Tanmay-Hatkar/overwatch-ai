@@ -133,14 +133,15 @@ A commitment with a `due_at` can also be a **timed block**:
 
 ### Commitment kinds (ADR-0041)
 
-- `kind` — `todo | meeting | event | reminder | focus | routine | follow_up`
-  (the last added by migration 020, ADR-0049), `NOT NULL`
+- `kind` — `todo | meeting | event | reminder | focus | routine | follow_up |
+  alarm` (the last two added by migrations 020 and 021, ADR-0049 and ADR-0050),
+  `NOT NULL`
   default `todo` (migration 018 back-filled: focus → focus, a length →
   event, else todo). `services/commitment_kinds.py` holds the rules that
   `CommitmentService` applies on create and on a kind change: a timed
   meeting/event/focus block with no length gets
   `KIND_{MEETING,EVENT,FOCUS}_DEFAULT_MINUTES`; meetings, events,
-  reminders and follow-ups are never guarded; a timed focus block always is. A create with
+  reminders, follow-ups and alarms are never guarded; a timed focus block always is. A create with
   no kind infers one. Chat (`kind` in the intent JSON), the planner
   (`item_kind` per block) and the edit sheet set it; mobile shows it via
   `lib/kinds.js`.
@@ -188,6 +189,18 @@ user picks it. They aren't stored: unanswered, nothing changes.
 
 "Acme replied" ends the series through `close_commitment` (`abandoned`), with
 the usual Undo. The day planner never schedules a day task.
+
+### Alarms (ADR-0050)
+
+A commitment of kind `alarm` rings at `due_at`. A check constraint requires
+the time; without one `CommitmentService` saves a reminder. It has no length,
+guard, lead time, phrase or star, and the stale check skips it.
+`services/alarm_rules.py` holds the pure rules: `next_ring` (a time already
+past becomes the next such time), `ring_after_done` (a stopped daily or weekly
+alarm moves on once, even if Stop is sent twice) and `alarm_confirmation`, the
+"Alarm set for 8:00 AM tomorrow." that `ChatService` puts in the reply. An
+alarm with no time becomes a `clarify` question. The day planner sees an alarm
+as a reminder.
 
 ### Reminder phrase
 
@@ -401,6 +414,24 @@ reminders natively, so they arrive and can be answered without the app.
   ring escalation (ADR-0021) is limited to meetings and events, and never
   scheduled for a time already gone.
 
+### Alarms on Android (ADR-0050)
+
+`NudgeEngine.replan` leaves alarms out of the nudge plan and hands them to the
+ring-alarm module (`AlarmBridge` → `AlarmClock.sync`), so whatever re-plans
+nudges also sets alarms: a new list, the hourly refresh, a restart, an app
+update, a clock change. `lib/alarms.js` hands over the `alarms` of a chat
+response at once (`TaskNudges.upsert`), and `components/AlarmNotice.js` says
+what Android withholds.
+
+- `AlarmPlan` (pure): the next ring, snooze, and what is remembered per alarm.
+- `AlarmClock`: `setAlarmClock`, Stop, Snooze, giving up after 10 minutes. A
+  fire for a time no longer set is dropped.
+- `AlarmService`: foreground service (`systemExempted`), alarm sound and
+  vibration. `AlarmActivity`: the full-screen alarm over the lock screen.
+- What happened goes back as an in-app broadcast; `AlarmEventReceiver` queues
+  Done (Stop or missed) for the server and logs `reminder_delivered` /
+  `reminder_response` with kind `alarm`.
+
 ### Private usage log (ADR-0036)
 
 The app's own record of how the developer uses it and what goes wrong, for
@@ -503,7 +534,7 @@ Chat (ADR-0008, day planner ADR-0040):
 
 | Method | Path | Purpose |
 |---|---|---|
-| POST | `/chat` | `{message, history, timezone, pending_plan?}` → `{reply, intent, commitment, follow_ups, goal, plan, locked_in, clarify_kind, clarify_options}` |
+| POST | `/chat` | `{message, history, timezone, pending_plan?}` → `{reply, intent, commitment, follow_ups, alarms, goal, plan, locked_in, clarify_kind, clarify_options}` |
 | POST | `/chat/plan/lock` | `{blocks, timezone}` → `{reply, created, scheduled, skipped}`; saves the plan's task blocks, no LLM call |
 | GET | `/chat/history` | recent conversation turns |
 | DELETE | `/chat/history` | clear the conversation |

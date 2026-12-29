@@ -32,8 +32,12 @@ const IS_WEB = Platform.OS === 'web'
  * give it a time, and with it a reminder.
  *
  * Kind (ADR-0041): a "What is it?" chip row — Todo, Meeting, Event,
- * Reminder, Focus, Routine. Picking Focus turns the guard on; Meeting,
- * Event, Reminder and Follow-up turn it off (the server applies the same rule).
+ * Reminder, Alarm, Focus, Routine. Picking Focus turns the guard on; Meeting,
+ * Event, Reminder, Alarm and Follow-up turn it off (the server applies the same rule).
+ *
+ * An alarm (ADR-0050) rings at its time, so it always has one: no Anytime,
+ * length, guard or must-do. Picking Reminder turns it into a reminder, and
+ * "Turn off alarm" (`onTurnOff`) stops it without deleting it.
  *
  * Timed blocks (ADR-0027): once a due time is set, the item can get a
  * length (minutes field + quick-pick chips) and a "Guard this block" toggle
@@ -64,7 +68,7 @@ const IS_WEB = Platform.OS === 'web'
  * buttons are read-only there (the quick picks still work) and a note says
  * picking an exact time needs the Android app.
  */
-export default function AddEditTodoModal({ visible, initial, onSave, onCancel, onDelete }) {
+export default function AddEditTodoModal({ visible, initial, onSave, onCancel, onDelete, onTurnOff }) {
   const styles = useStyles()
   const { color } = useTheme()
   const [text, setText] = useState('')
@@ -108,8 +112,9 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
   }, [visible, initial])
 
   // With no time picked, this one belongs to a day (ADR-0049).
-  const isDayKind = (value) => value === 'follow_up' || !!initial?.due_on
+  const isDayKind = (value) => value !== 'alarm' && (value === 'follow_up' || !!initial?.due_on)
   const isDayTask = isDayKind(kind)
+  const isAlarmKind = kind === 'alarm'
   const isUntimedDayTask = isDayTask && !hasDueDate
 
   function pickKind(value) {
@@ -119,6 +124,18 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
     // "Tomorrow" is a day for a day task and 9 AM for anything else. So is the
     // slot a new task starts with: nobody picked that time (ADR-0049).
     if (preset === 'tomorrow' || isSuggestedWhen) setHasDueDate(!isDayKind(value))
+    if (value === 'alarm' && !hasDueDate && preset !== 'tomorrow') giveTime()
+  }
+
+  /** An alarm needs a time: keep the day, at the next slot; the server moves a passed one on. */
+  function giveTime() {
+    const now = new Date()
+    const slot = presetTime(defaultWhen(now), now)
+    const day = initial?.due_on ? dueAt : slot
+    const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), slot.getHours(), slot.getMinutes())
+    setDueAt(at)
+    setHasDueDate(true)
+    setPreset(null)
   }
 
   function isWhenActive(key) {
@@ -152,16 +169,16 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
     onSave({
       text: trimmed,
       due_at: hasDueDate ? dueAt.toISOString() : null,
-      duration_minutes: hasDueDate ? parseDurationInput(durationText) : null,
+      duration_minutes: hasDueDate && !isAlarmKind ? parseDurationInput(durationText) : null,
       focus: hasDueDate && focus,
       kind,
       ...(isUntimedDayTask ? { due_on: localDay(dueAt) } : {}),
-      must_do: mustDo && !isUntimedDayTask,
+      must_do: mustDo && !isUntimedDayTask && !isAlarmKind,
     })
   }
 
   const durationMinutes = parseDurationInput(durationText)
-  const durationInvalid = hasDueDate && durationText.trim() !== '' && durationMinutes === null
+  const durationInvalid = hasDueDate && !isAlarmKind && durationText.trim() !== '' && durationMinutes === null
 
   function onPickerChange(event, selected) {
     const mode = pickerMode
@@ -179,10 +196,11 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
     setIsSuggestedWhen(false)
   }
 
+  const noun = isAlarmKind ? 'alarm' : 'todo'
   const canSave = !!text.trim() && !durationInvalid
 
   return (
-    <Sheet visible={visible} title={initial ? 'Edit todo' : 'New todo'} onCancel={onCancel}>
+    <Sheet visible={visible} title={`${initial ? 'Edit' : 'New'} ${noun}`} onCancel={onCancel}>
       <TextInput
         value={text}
         onChangeText={setText}
@@ -209,7 +227,7 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
 
       <Text style={styles.label}>When?</Text>
       <View style={styles.chips}>
-        {WHEN_PRESETS.map(({ key, label }) => (
+        {WHEN_PRESETS.filter(({ key }) => !(isAlarmKind && key === 'anytime')).map(({ key, label }) => (
           <Chip
             key={key}
             label={label}
@@ -247,7 +265,11 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
       )}
       {(hasDueDate || isDayTask) && IS_WEB && <Text style={styles.note}>Picking an exact date and time is in the Android app.</Text>}
 
-      {hasDueDate && (
+      {isAlarmKind && (
+        <Text style={styles.note}>Your phone rings at this time until you stop or snooze it.</Text>
+      )}
+
+      {hasDueDate && !isAlarmKind && (
         <>
           <View style={styles.labelRow}>
             <Text style={[styles.label, styles.labelInRow]}>Duration</Text>
@@ -305,7 +327,7 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
 
       {/* The whole card toggles it (found on the emulator: taps on the words did nothing).
           A day task never nudges, so it has no must-do to offer (ADR-0049). */}
-      {!isUntimedDayTask && (
+      {!isUntimedDayTask && !isAlarmKind && (
         <Pressable
           style={styles.mustDo}
           onPress={() => setMustDo((on) => !on)}
@@ -345,9 +367,19 @@ export default function AddEditTodoModal({ visible, initial, onSave, onCancel, o
       <Button label="Save" size="lg" onPress={handleSave} disabled={!canSave} style={styles.save} />
       <Button label="Cancel" variant="ghost" onPress={onCancel} style={styles.cancel} />
 
+      {initial?.kind === 'alarm' && initial.status !== 'done' && onTurnOff && (
+        <Button
+          label="Turn off alarm"
+          icon="notifications-off-outline"
+          variant="ghost"
+          onPress={() => onTurnOff(initial)}
+          accessibilityLabel={`Turn off alarm ${initial.text}`}
+          style={styles.deleteBtn}
+        />
+      )}
       {initial && onDelete && (
         <Button
-          label="Delete todo"
+          label={`Delete ${noun}`}
           icon="trash-outline"
           variant="dangerGhost"
           onPress={() => onDelete(initial)}

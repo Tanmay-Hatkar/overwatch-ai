@@ -16,7 +16,9 @@ import ScreenHeader from '../components/ScreenHeader'
 import EmptyState from '../components/EmptyState'
 import ProgressRing from '../components/ProgressRing'
 import PlanCard from '../components/PlanCard'
+import AlarmNotice from '../components/AlarmNotice'
 import FollowUpQuestion from '../components/FollowUpQuestion'
+import { setAlarms } from '../lib/alarms'
 import { reopenChanges } from '../lib/dayTasks'
 import { changedTasks, commitmentDetail, mergeReceipts, receiptFor } from '../lib/chatReceipts'
 import { pendingPlanTurn, planUsage } from '../lib/dayPlan'
@@ -91,6 +93,9 @@ export const LOCK_IN_MESSAGE = 'Lock it in'
  * Follow-ups (ADR-0049): when the server has something to ask about one just
  * added or finished, the reply ends with the question and its answers show
  * as buttons (FollowUpQuestion) until one is picked or the user moves on.
+ *
+ * Alarms (ADR-0050): one a reply saved is set on the phone at once, and the
+ * reply says so if this phone would keep it from ringing properly.
  */
 export default function ChatScreen({ navigation, route }) {
   const styles = useStyles()
@@ -285,6 +290,8 @@ export default function ChatScreen({ navigation, route }) {
       const result = await sendChatMessage(trimmed, promptHistory, undefined, planTurn?.plan)
       logChatResult(trimmed.length, Date.now() - sentAt, result, logProps, !!planTurn)
       stopClosedTimers(result)
+      const alarms = result.alarms ?? []
+      const alarmsSet = alarms.length > 0 && (await setAlarms(alarms))
       if (changesPlan(result)) refreshTaskNudges()
       const receipt = receiptFor(result) ?? undefined
       if (changedTasks(receipt)) syncFocusPlan()
@@ -297,6 +304,7 @@ export default function ChatScreen({ navigation, route }) {
         clarifyOptions: result.intent === 'clarify' ? result.clarify_options : undefined,
         receipt,
         followUps: result.follow_ups?.length ? result.follow_ups : undefined,
+        alarm: alarms.length ? { isSet: alarmsSet } : undefined,
         plan: result.intent === 'plan_day' && result.plan?.length ? result.plan : undefined,
       }
       const lockedTurnId = result.intent === 'confirm_plan' && result.locked_in ? planTurn?.id : null
@@ -582,6 +590,7 @@ async function undoAll(undo, step) {
     if (await step(() => deleteCommitment(id))) {
       track('plan_deleted', { commitment_id: id, source: 'chat_undo' })
     }
+    await stopTaskTimer(id, 'deleted') // an alarm goes quiet even if the next list can't be fetched
   }
   for (const id of undo.unschedule ?? []) {
     if (await step(() => updateCommitment(id, { due_at: null }))) {
@@ -664,6 +673,7 @@ function ChatBubble({ turn, isLatest, onChipTap, onUndo, speaking, onReadAloud, 
         />
       )}
       {!!turn.receipt && <Receipt receipt={turn.receipt} onUndo={() => onUndo(turn.receipt)} />}
+      {!!turn.alarm && turn.receipt?.undoState !== 'done' && <AlarmNotice isSet={turn.alarm.isSet} />}
       {isLatest && !!turn.followUps && (
         <FollowUpQuestion
           commitments={turn.followUps}

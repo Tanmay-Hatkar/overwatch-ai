@@ -1,0 +1,78 @@
+# 0050: An alarm asked for rings at its time
+
+- **Status:** Accepted
+- **Date:** 2026-12-29
+- **Deciders:** Tanmay Hatkar
+
+## Context
+
+From real use: "I asked it to set an alarm for 8:00 am, at 8:00 am I was
+expecting it to buzz but it asked me that should I start?" Chat answered
+"Alarm set for 8:00 AM" but saved an ordinary reminder, which became a task
+nudge (ADR-0044). The app could ring, but only for a meeting or event ignored
+for ten minutes (ADR-0019), and only once Today had been opened.
+
+## Decision
+
+1. **A new `kind`, `alarm`, is the mark.** The LLM sets it only when the user
+   asks for an alarm or to be woken; the server never matches words. "Remind me
+   at 3" stays a reminder. An alarm always has a time (a database check), and
+   never a length, guard, lead time, phrase or star. Chat asks for a missing
+   time. A time already past means the next such time.
+2. **The server writes "Alarm set for ..." from the saved alarm**, not the LLM,
+   so the words are only said when they are true and name the time saved.
+3. **The phone rings from `AlarmManager.setAlarmClock`**, in the ring-alarm
+   module. A foreground service plays the phone's alarm sound on the alarm
+   stream and vibrates until Stop, Snooze (10 minutes) or ten minutes without
+   an answer, which leaves a "Missed alarm" notification. The full-screen
+   alarm opens over the lock screen; on an unlocked phone Android shows a
+   heads-up notification with the same buttons. The service's type is
+   `systemExempted`, the one Android gives apps with the exact-alarm permission
+   for carrying on an alarm.
+4. **The task-nudges module sets it**, on every list of commitments it gets
+   (app, hourly refresh, restart, app update), and leaves alarms out of its own
+   plan. The chat response carries the alarms it saved (`alarms`), and the app
+   sets those at once, without fetching the list.
+5. **Daily and weekly alarms work out their next ring on the phone.** Stop is
+   queued to the server as Done, which rolls the alarm forward (ADR-0015), but
+   the next ring doesn't wait for it.
+6. **Asking for an alarm is the permission to ring.** The ring-escalation
+   setting covers only the ring for ignored meetings and events, which is
+   unchanged. When Android withholds notifications, exact alarms or full
+   screen, chat and Today say so, with a button to the setting.
+
+## Alternatives considered
+
+- **A separate `is_alarm` flag:** allows a "meeting that is also an alarm" with
+  no meaning, and every reader of `kind` would need to look at both.
+- **Handing the alarm to the phone's clock app (`ACTION_SET_ALARM`):** it can't
+  be reliably moved or cancelled from chat, or known to have been stopped.
+- **Reusing the meeting ring's screen and JS scheduling:** its sound lives in
+  the screen, which Android doesn't open on a phone in use, and it is only set
+  when JS runs.
+
+## Consequences
+
+### Positive
+
+- An alarm works offline and with the app closed or swiped away, and is set
+  again after a restart and an app update.
+
+### Negative
+
+- It can't ring between a restart and the first unlock: the app's storage is
+  locked until then. One due less than ten minutes earlier rings on unlock;
+  an older one is shown as missed.
+- After a force stop nothing rings until the app is opened, and a Do Not
+  Disturb mode that silences alarms silences it. Android rules, for every app.
+- It keeps its moment, not its clock time, when the user changes time zone.
+- App versions from before this one treat an alarm as an ordinary task.
+- It rings on the Android phone only. iOS has no such screen.
+
+## References
+
+- ADR-0015 (recurring), ADR-0019 (ring alarm), ADR-0041 (kinds), ADR-0044
+  (task nudges)
+- `backend/migrations/021_alarm_kind.sql`, `backend/app/services/alarm_rules.py`,
+  `mobile/modules/ring-alarm/.../AlarmClock.kt`
+- https://developer.android.com/develop/background-work/services/fgs/service-types#system-exempted

@@ -26,6 +26,32 @@ object RingConstants {
     /** Sent to tell an on-screen [RingActivity] to stop ringing (e.g. cancelled from JS). */
     const val ACTION_STOP_RING = "expo.modules.ringalarm.action.STOP_RING"
 
+    // -- Alarms the user asked for (ADR-0050) --
+
+    const val TAG = "HyperfocusAlarm"
+
+    const val CHANNEL_ALARMS = "alarms"
+    const val CHANNEL_MISSED = "alarms_missed"
+
+    /** To [AlarmReceiver]: an alarm's time came, or a button on its notification. */
+    const val ACTION_CLOCK_ALARM = "expo.modules.ringalarm.action.CLOCK_ALARM"
+    const val ACTION_CLOCK_STOP = "expo.modules.ringalarm.action.CLOCK_STOP"
+    const val ACTION_CLOCK_SNOOZE = "expo.modules.ringalarm.action.CLOCK_SNOOZE"
+    const val ACTION_CLOCK_SHOW = "expo.modules.ringalarm.action.CLOCK_SHOW"
+
+    /** To an open [AlarmActivity]: which alarms ring has changed. */
+    const val ACTION_CLOCK_CHANGED = "expo.modules.ringalarm.action.CLOCK_CHANGED"
+
+    /** What happened to an alarm, for the task-nudges module (it names this action in its manifest). */
+    const val ACTION_ALARM_EVENT = "expo.modules.ringalarm.action.ALARM_EVENT"
+    const val EXTRA_EVENT = "event"
+    const val EXTRA_LATE_MS = "lateMs"
+    const val EXTRA_AT = "at"
+    const val EVENT_RANG = "rang"
+    const val EVENT_STOPPED = "stop"
+    const val EVENT_SNOOZED = "snooze"
+    const val EVENT_MISSED = "missed"
+
     // Intent extra keys
     const val EXTRA_ID = "id"
     const val EXTRA_COMMITMENT_ID = "commitmentId"

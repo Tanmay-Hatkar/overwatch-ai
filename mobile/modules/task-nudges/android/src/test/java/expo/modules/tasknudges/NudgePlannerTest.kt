@@ -35,6 +35,7 @@ class NudgePlannerTest {
         status: String = "open",
         phrase: String? = null,
         dueOn: LocalDate? = null,
+        kind: String = "todo",
     ) = TaskItem(
         id = id,
         text = "Task $id",
@@ -48,6 +49,7 @@ class NudgePlannerTest {
         createdAtMillis = created,
         updatedAtMillis = updated,
         dueOn = dueOn?.toString(),
+        kind = kind,
     )
 
     private fun plan(
@@ -59,6 +61,28 @@ class NudgePlannerTest {
     ) = NudgePlanner.plan(items, now, zone, settings, state, is24Hour)
 
     private fun List<PlannedNudge>.on(day: LocalDate) = filter { NudgePlanner.localDate(it.fireAtMillis, zone) == day }
+
+    // -- Alarms (ADR-0050) ----------------------------------------------------------
+
+    @Test
+    fun `an alarm never nudges, whenever it is due, however it repeats, starred or not`() {
+        for (due in listOf(at(8), at(12), at(8, 0, today.minusDays(1)), at(8, 0, today.plusDays(1)))) {
+            for (repeat in listOf("none", "daily", "weekly", "every_n_days")) {
+                for (star in listOf(false, true)) {
+                    val alarm = item("a", dueAt = due, recurrence = repeat, mustDo = star, kind = "alarm")
+                    assertEquals("$repeat $star", emptyList<PlannedNudge>(), plan(listOf(alarm), now = at(9)))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `an alarm turned into a reminder nudges, and a nudge showing for a new alarm goes`() {
+        val reminder = item("a", dueAt = at(12), kind = "reminder")
+        assertTrue(plan(listOf(reminder), now = at(9)).isNotEmpty())
+        val alarm = item("a", dueAt = at(12), kind = "alarm")
+        assertTrue(NudgePlanner.nudgeOutdated(reminder, alarm, at(12), zone))
+    }
 
     // -- Day tasks: follow-ups with a day and no time (ADR-0049) --------------------
 

@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The full-screen alarm (ADR-0050): time, what it is for, Stop and Snooze. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#1C1A17"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:padding="32dp">
+
+    <TextView
+        android:id="@+id/alarmTime"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textColor="#FFFFFF"
+        android:textSize="56sp"
+        tools:text="8:00 AM" />
+
+    <TextView
+        android:id="@+id/alarmText"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:maxLines="4"
+        android:ellipsize="end"
+        android:paddingTop="12dp"
+        android:paddingBottom="64dp"
+        android:textColor="#F97316"
+        android:textSize="22sp"
+        tools:text="Wake up" />
+
+    <Button
+        android:id="@+id/alarmStop"
+        android:layout_width="match_parent"
+        android:layout_height="72dp"
+        android:layout_marginBottom="16dp"
+        android:backgroundTint="#F97316"
+        android:text="Stop"
+        android:textAllCaps="false"
+        android:textColor="#1C1A17"
+        android:textSize="22sp" />
+
+    <Button
+        android:id="@+id/alarmSnooze"
+        android:layout_width="match_parent"
+        android:layout_height="72dp"
+        android:backgroundTint="#3A3631"
+        android:textAllCaps="false"
+        android:textColor="#FFFFFF"
+        android:textSize="20sp"
+        tools:text="Snooze 10 min" />
+
+</LinearLayout>

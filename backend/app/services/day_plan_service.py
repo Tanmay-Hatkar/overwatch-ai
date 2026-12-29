@@ -25,6 +25,7 @@ only for times the user stated ("my shift is 6 to 1:40").
 import json
 import logging
 from datetime import UTC, date, datetime, time, timedelta
+from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -557,9 +558,15 @@ class DayPlanService:
             focus=is_task and parse_focus(draft.focus),
             commitment_id=self._allowed_id(draft.commitment_id, allowed_ids) if is_task else None,
             reminder_phrase=phrase or None,
-            item_kind=parse_kind(draft.item_kind) if kind != "break" else None,
+            item_kind=self._item_kind(draft.item_kind) if kind != "break" else None,
             stated=kind == "fixed",
         )
+
+    @staticmethod
+    def _item_kind(raw: Any) -> CommitmentKind | None:
+        """The draft's kind; planning a day never sets an alarm (ADR-0050)."""
+        kind = parse_kind(raw)
+        return CommitmentKind.REMINDER if kind is CommitmentKind.ALARM else kind
 
     @staticmethod
     def _parse_start(raw: str | None, day: date, user_tz: ZoneInfo) -> datetime | None:

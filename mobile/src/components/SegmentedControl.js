@@ -62,7 +62,7 @@ const useStyles = makeStyles(({ color, elevation }) => ({
     justifyContent: 'center',
     gap: spacing.xs + 2,
     borderRadius: radius.pill,
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: spacing.sm,
   },
   selected: { backgroundColor: color.surface, ...elevation.card },
   label: { color: color.textSecondary, fontSize: font.sm, ...weight('600') },

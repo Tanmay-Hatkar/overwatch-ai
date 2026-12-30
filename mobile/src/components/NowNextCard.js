@@ -155,7 +155,7 @@ function Subline({ focus }) {
   if (kind === 'now') {
     if (!then) return null
     return (
-      <Text style={styles.phrase} numberOfLines={1}>
+      <Text style={styles.phrase} numberOfLines={2}>
         Then: {then.text} at {clockTime(new Date(then.due_at))}
       </Text>
     )

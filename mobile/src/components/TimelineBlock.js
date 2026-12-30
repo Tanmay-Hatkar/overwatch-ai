@@ -181,8 +181,10 @@ const useStyles = makeStyles(({ color }) => ({
   item: { flex: 1 },
   chip: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    flexShrink: 1,
     alignItems: 'center',
-    gap: 3,
+    columnGap: 3,
     alignSelf: 'flex-start',
     paddingHorizontal: spacing.sm + 1,
     paddingVertical: 3,

@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import AccountAvatar from './AccountAvatar'
 import { contentMaxWidth, makeStyles, spacing, type } from '../theme'
@@ -20,13 +20,19 @@ import { contentMaxWidth, makeStyles, spacing, type } from '../theme'
 export default function ScreenHeader({ title, eyebrow, right }) {
   const styles = useStyles()
   const insets = useSafeAreaInsets()
+  const narrow = useWindowDimensions().width < NARROW_WIDTH
   return (
     <View style={[styles.outer, { paddingTop: insets.top + spacing.sm }]}>
       <View style={styles.header}>
         <AccountAvatar />
         <View style={styles.textCol}>
           {!!eyebrow && <Text style={styles.eyebrow}>{eyebrow}</Text>}
-          <Text style={styles.title} accessibilityRole="header" numberOfLines={2}>
+          <Text
+            style={[styles.title, narrow && styles.titleNarrow]}
+            accessibilityRole="header"
+            numberOfLines={3}
+            maxFontSizeMultiplier={narrow ? NARROW_TITLE_MAX_SCALE : undefined}
+          >
             {title}
           </Text>
         </View>
@@ -35,6 +41,12 @@ export default function ScreenHeader({ title, eyebrow, right }) {
     </View>
   )
 }
+
+// Below this width (dp) the title is a size smaller, so Today's greeting and
+// first name fit beside the avatar and up to three actions.
+const NARROW_WIDTH = 400
+// Past this, large system text would break a first name mid-word there.
+const NARROW_TITLE_MAX_SCALE = 1.2
 
 const useStyles = makeStyles(({ color, scheme }) => ({
   outer: {
@@ -57,5 +69,7 @@ const useStyles = makeStyles(({ color, scheme }) => ({
   textCol: { flex: 1 },
   eyebrow: { ...type.eyebrow, color: color.textMuted },
   title: { ...type.largeTitle, fontSize: 24, lineHeight: 30, color: color.textPrimary },
-  right: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  titleNarrow: { fontSize: 20, lineHeight: 26 },
+  // The icon buttons carry their own padding; the pull lines their glyphs up with the edge.
+  right: { flexDirection: 'row', alignItems: 'center', marginLeft: -spacing.sm, marginRight: -spacing.sm - 2 },
 }))

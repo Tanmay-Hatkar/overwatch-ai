@@ -23,7 +23,7 @@ from enum import Enum
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 # Upper bound on a single block's length: one day. Longer plans are not a
 # block the app can meaningfully guard.
@@ -202,6 +202,14 @@ class CommitmentUpdate(BaseModel):
     # Put back by an Undo too; an explicit null CLEARS it (it was never done before).
     last_done_on: date | None = None
     status: CommitmentStatus | None = None
+    occurrence_due_at: AwareDatetime | None = Field(
+        default=None,
+        description=(
+            "Sent with a Done: the due_at of the occurrence being finished. The "
+            "Done is ignored if a repeating commitment is already past it, so one "
+            "sent again after a lost reply counts once (ADR-0052)."
+        ),
+    )
     recurrence: Recurrence | None = None
     reminder_lead_minutes: int | None = Field(default=None, ge=0, le=1440)
     reminder_phrase: str | None = Field(default=None, max_length=200)
@@ -246,7 +254,7 @@ class CommitmentResponse(CommitmentBase):
     times_done: int = 0
     last_done_on: date | None = Field(
         default=None,
-        description="The user's local day an every-N-days item was last finished (ADR-0049).",
+        description="The user's local day a repeating item was last finished (ADR-0052).",
     )
     follow_up_questions: list[FollowUpQuestion] = Field(
         default_factory=list,

@@ -4,7 +4,7 @@ import MoveChoices from './MoveChoices'
 import SwipeRow from './SwipeRow'
 import TimelineBlock, { AllDayEvent, TimelineEvent } from './TimelineBlock'
 import TodoItem from './TodoItem'
-import { dayTitle } from '../lib/upcoming'
+import { addDays, dayTitle } from '../lib/upcoming'
 import { clockTime } from '../lib/today'
 import { font, makeStyles, radius, spacing, type, useTheme, weight } from '../theme'
 
@@ -111,16 +111,15 @@ function Todo({ commitment, phase, actions }) {
   )
 }
 
+/** Today, Tomorrow or Pick a day, for a task that slipped or has no day (ADR-0051). */
 function Choices({ commitment, now, actions }) {
-  return (
-    <MoveChoices
-      commitment={commitment}
-      now={now}
-      disabled={actions.movingId !== null}
-      onMove={actions.onMove}
-      onPickDay={actions.onPickDay}
-    />
-  )
+  const { text } = commitment
+  const choices = [
+    { label: 'Today', spoken: `Move ${text} to today`, onPress: () => actions.onMove(commitment, addDays(now, 0)) },
+    { label: 'Tomorrow', spoken: `Move ${text} to tomorrow`, onPress: () => actions.onMove(commitment, addDays(now, 1)) },
+    { label: 'Pick a day', spoken: `Pick a day for ${text}`, onPress: () => actions.onPickDay(commitment) },
+  ]
+  return <MoveChoices choices={choices} disabled={actions.movingId !== null} />
 }
 
 /**

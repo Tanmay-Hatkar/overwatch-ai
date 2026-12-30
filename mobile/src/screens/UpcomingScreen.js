@@ -11,7 +11,7 @@ import ScreenHeader from '../components/ScreenHeader'
 import SegmentedControl from '../components/SegmentedControl'
 import UndoBar from '../components/UndoBar'
 import { repeatLabel } from '../lib/dayTasks'
-import { movedMessage, moveChanges, undoMove } from '../lib/moveDay'
+import { movedMessage, moveChanges } from '../lib/moveDay'
 import { dailyRoutines, needsDay, planWeek, weekDays, WEEKS } from '../lib/upcoming'
 import { useCommitments } from '../lib/useCommitments'
 import { useNow } from '../lib/useNow'
@@ -38,7 +38,7 @@ export default function UpcomingScreen() {
   const styles = useStyles()
   const { color } = useTheme()
   const now = useNow()
-  const { commitments, events, loading, refreshing, asking, load, refresh, toggle, remove, save, stopAsking } =
+  const { commitments, events, loading, refreshing, asking, load, refresh, toggle, remove, save, putBack, stopAsking } =
     useCommitments('upcoming')
   const [week, setWeek] = useState(0)
   const [editing, setEditing] = useState(null)
@@ -72,19 +72,14 @@ export default function UpcomingScreen() {
     setMovingId(commitment.id)
     const changes = moveChanges(commitment, day, new Date())
     if (await save(commitment, changes, 'upcoming')) {
-      offerUndo(action, movedMessage(commitment, changes, new Date()), () => putBack(commitment, changes))
+      offerUndo(action, movedMessage(commitment, changes, new Date()), () => undoMoved(commitment, changes))
     }
     setMovingId(null)
   }
 
-  async function putBack(before, changes) {
+  async function undoMoved(before, changes) {
     setMovingId(before.id)
-    let current = { ...before, ...changes }
-    let restored = true
-    for (const step of undoMove(before)) {
-      restored = restored && (await save(current, step, 'undo'))
-      current = { ...current, ...step }
-    }
+    const restored = await putBack(before, changes)
     setMovingId(null)
     return restored
   }

@@ -1,8 +1,9 @@
 /**
  * moveDay.js — moving a task to another day from Upcoming (ADR-0051), and
- * taking that back. Pure.
+ * naming and taking back a move from there or from Today (moveTime.js). Pure.
  *
  *   moveChanges()  the PATCH body that moves a task to a day
+ *   whenLabel()    "tomorrow, 9:00 AM"
  *   movedMessage() "Moved to tomorrow, 9:00 AM"
  *   undoMove()     the PATCH bodies that put it back
  *
@@ -48,17 +49,23 @@ function nextToday(now) {
   return last
 }
 
-/**
- * What to say once a task has moved: the day, its time if it has one, and
- * that a weekly one now repeats on another weekday, when it does.
- */
-export function movedMessage(before, changes, now = new Date()) {
+/** When a move puts a task, in words: the day, and its time if it has one. */
+export function whenLabel(changes, now = new Date()) {
   const at = changes.due_at ? new Date(changes.due_at) : null
   const day = at ?? dayStart(changes.due_on)
   const named = dayTitle(day, now)
   const isNear = named === 'Today' || named === 'Tomorrow'
   const label = isNear ? named.toLowerCase() : day.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })
-  const moved = `Moved to ${label}${at ? `, ${clockTime(at)}` : ''}`
+  return at ? `${label}, ${clockTime(at)}` : label
+}
+
+/**
+ * What to say once a task has moved: where to, and that a weekly one now
+ * repeats on another weekday, when it does.
+ */
+export function movedMessage(before, changes, now = new Date()) {
+  const day = changes.due_at ? new Date(changes.due_at) : dayStart(changes.due_on)
+  const moved = `Moved to ${whenLabel(changes, now)}`
   const from = before.due_at ? new Date(before.due_at) : dayStart(before.due_on)
   if (before.recurrence !== 'weekly' || !from || from.getDay() === day.getDay()) return moved
   return `${moved}. It now repeats on ${day.toLocaleDateString([], { weekday: 'long' })}s`

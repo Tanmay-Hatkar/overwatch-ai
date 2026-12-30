@@ -69,8 +69,8 @@ class NudgeSyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
     /** Send queued status writes; false if any must be retried. */
     private fun flushOps(api: NudgeApi): Boolean = StatusFlush.run(
         read = { NudgeStore.readOps(applicationContext) },
-        send = { id, status ->
-            when (api.setStatus(id, status)) {
+        send = { op ->
+            when (api.setStatus(op)) {
                 is NudgeApi.Result.Ok, NudgeApi.Result.NotFound -> StatusFlush.Outcome.SENT
                 NudgeApi.Result.AuthError -> StatusFlush.Outcome.SIGNED_OUT
                 NudgeApi.Result.NetworkError -> StatusFlush.Outcome.FAILED

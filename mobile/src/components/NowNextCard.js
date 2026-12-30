@@ -32,7 +32,7 @@ const RING_SIZE = 80
  *   focus     — result of pickNowNext(): { kind, commitment, start, end, minutesLeft, then }
  *   now       — Date used for the relative time (injected for tests)
  *   onDone    — mark the commitment done
- *   onMove    — open the edit sheet to change its time
+ *   onMove    — offer times to move it to
  *   onTalk    — open chat to talk it through
  */
 export default function NowNextCard({ focus, now = new Date(), onDone, onMove, onTalk }) {

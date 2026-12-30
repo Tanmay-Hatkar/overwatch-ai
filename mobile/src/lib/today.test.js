@@ -1,5 +1,6 @@
 import { describe, it, expect } from '@jest/globals'
 import {
+  stillOpen,
   blockPhase,
   blockSpan,
   daySummary,
@@ -118,6 +119,32 @@ describe('planToday', () => {
 
   it('returns empty buckets for no commitments', () => {
     expect(planToday([], NOW)).toEqual({ timeline: [], allDay: [], earlier: [], untimed: [], later: [], done: [] })
+  })
+})
+
+describe('stillOpen', () => {
+  const now = new Date(2026, 9, 9, 21, 0)
+  const at = (dayOffset) => new Date(2026, 9, 9 + dayOffset, 12).toISOString()
+  const ids = (items) => stillOpen(items, now).map((c) => c.id)
+
+  it('lists earlier, today\'s and untimed items, not later or closed ones', () => {
+    expect(
+      ids([
+        { id: 'later', status: 'open', due_at: at(1) },
+        { id: 'later-day', status: 'open', due_on: '2026-10-10' },
+        { id: 'untimed', status: 'open', due_at: null },
+        { id: 'today', status: 'open', due_at: at(0) },
+        { id: 'done', status: 'done', due_at: at(0) },
+        { id: 'today-day', status: 'open', due_on: '2026-10-09' },
+        { id: 'earlier', status: 'open', due_at: at(-1) },
+      ]),
+    ).toEqual(['earlier', 'today', 'untimed', 'today-day'])
+  })
+
+  it('leaves out a routine with no time that was done today', () => {
+    const stretch = { id: 'stretch', status: 'open', due_at: null, recurrence: 'daily' }
+    expect(ids([{ ...stretch, last_done_on: '2026-10-09' }])).toEqual([])
+    expect(ids([{ ...stretch, last_done_on: '2026-10-08' }])).toEqual(['stretch'])
   })
 })
 

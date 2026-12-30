@@ -179,7 +179,8 @@ where it's deliberately headed next, not the original MVP guess.
   (ADR-0022); Upcoming is a list of days (ADR-0051). Google Calendar is read-only context: today's events on the
   Today timeline (ADR-0031) and the morning briefing.
 - **List-management ceremony:** groups/sections, manual reschedule-from-list
-  (except moving a missed or dayless task on Upcoming, ADR-0051).
+  (except moving a missed or dayless task on Upcoming, ADR-0051, and the
+  one-tap "Move it" times on Today, ADR-0053).
   Cut as friction that doesn't serve the core loop (ADR-0023).
 - **Completion stats / streaks.** Built, then deliberately removed — direct
   contradiction of principle #3 ("no streak tyranny," §5) if ever shipped

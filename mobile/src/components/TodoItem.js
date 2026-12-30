@@ -23,8 +23,8 @@ import { clockTime } from '../lib/today'
  * line and says "from earlier" only once the block has fully slipped by.
  * On the timeline the row also takes a `timeChip` (the block's times, from
  * TimelineBlock) above the title, with the guard/reminder/repeat icons on
- * its right, and the block in progress gets a soft tint with an orange
- * edge (ADR-0033, Stitch "bold hero").
+ * its right (or under it when they don't fit), and the block in progress
+ * gets a soft tint with an orange edge (ADR-0033, Stitch "bold hero").
  *
  * Every row shows its kind (todo, meeting, event, reminder, focus, routine —
  * ADR-0041) as a small muted icon and word with the other meta icons (in

@@ -65,15 +65,29 @@ object AlarmPlan {
     /**
      * The memory of [item] after a fresh list from the server: a snooze, a
      * ring still owed, and a one-off that already rang are kept, unless the
-     * alarm was moved since; otherwise it is set for its next ring.
+     * alarm was moved since; otherwise it is set for its next ring. A new or
+     * moved alarm whose time passed on its way here is a ring still owed.
      */
     fun remember(item: AlarmItem, before: AlarmMemory?, now: Long, zone: ZoneId): AlarmMemory {
         if (before != null && before.dueAtMillis == item.dueAtMillis) {
             val setAt = before.setAtMillis
-            val hasRung = setAt == null && item.repeatDays == null
-            if (before.snoozed || hasRung || (setAt != null && setAt <= now)) return before
+            val isOver = setAt == null && item.repeatDays == null
+            if (before.snoozed || isOver || (setAt != null && setAt <= now)) return before
+        } else if (item.dueAtMillis <= now && !givesUp(item.dueAtMillis, now) && !hasRung(item, before, zone)) {
+            return AlarmMemory(item.dueAtMillis, item.dueAtMillis)
         }
         return AlarmMemory(item.dueAtMillis, nextRing(item, now, zone))
+    }
+
+    /**
+     * Whether the phone already rang for [item]'s time, before the server
+     * moved a daily or weekly alarm on to it: it was one of the times the
+     * phone worked out itself, and the phone is set for a later one.
+     */
+    private fun hasRung(item: AlarmItem, before: AlarmMemory?, zone: ZoneId): Boolean {
+        val setAt = before?.setAtMillis ?: return false
+        val known = item.copy(dueAtMillis = before.dueAtMillis)
+        return setAt > item.dueAtMillis && occurrence(known, item.dueAtMillis, zone) == item.dueAtMillis
     }
 
     /** The memory of [item] once its ring went off at [now]. */

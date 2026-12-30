@@ -362,10 +362,13 @@ object NudgeEngine {
     /**
      * Turn off a closed alarm now, even if the next list can't be fetched. A
      * daily or weekly one that is done rings on, at the time that list gives.
+     * A list whose fetch is already under way may still have it, so that one
+     * is dropped.
      */
     private fun turnOffAlarm(context: Context, commitmentId: String, outcome: String) {
         val item = item(context, commitmentId) ?: return
         if (!item.isAlarm || (outcome == "done" && item.isRecurring)) return
+        fetches.dropStarted()
         NudgeCodec.remove(NudgeStore.readItemsJson(context), commitmentId)?.let { NudgeStore.writeItemsJson(context, it) }
         AlarmBridge.sync(context, items(context))
     }

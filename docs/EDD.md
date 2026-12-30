@@ -211,7 +211,7 @@ A commitment of kind `alarm` rings at `due_at`. A check constraint requires
 the time; without one `CommitmentService` saves a reminder. It has no length,
 guard, lead time, phrase or star, and the stale check skips it.
 `services/alarm_rules.py` holds the pure rules: `next_ring` (a time already
-past becomes the next such time), `ring_after_done` (a stopped daily or weekly
+past when the user asked becomes the next such time), `ring_after_done` (a stopped daily or weekly
 alarm moves on once, even if Stop is sent twice) and `alarm_confirmation`, the
 "Alarm set for 8:00 AM tomorrow." that `ChatService` puts in the reply. An
 alarm with no time becomes a `clarify` question. The day planner sees an alarm

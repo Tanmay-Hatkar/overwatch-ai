@@ -18,7 +18,8 @@ for ten minutes (ADR-0019), and only once Today had been opened.
    asks for an alarm or to be woken; the server never matches words. "Remind me
    at 3" stays a reminder. An alarm always has a time (a database check), and
    never a length, guard, lead time, phrase or star. Chat asks for a missing
-   time. A time already past means the next such time.
+   time. A time already past when the user asked means the next such time;
+   sending an alarm the time it already has moves nothing.
 2. **The server writes "Alarm set for ..." from the saved alarm**, not the LLM,
    so the words are only said when they are true and name the time saved.
 3. **The phone rings from `AlarmManager.setAlarmClock`**, in the ring-alarm
@@ -33,7 +34,8 @@ for ten minutes (ADR-0019), and only once Today had been opened.
 4. **The task-nudges module sets it**, on every list of commitments it gets
    (app, hourly refresh, restart, app update), and leaves alarms out of its own
    plan. The chat response carries the alarms it saved (`alarms`), and the app
-   sets those at once, without fetching the list.
+   sets those at once, without fetching the list. One whose time passed on the
+   way, by less than ten minutes, rings at once.
 5. **Daily and weekly alarms work out their next ring on the phone.** Stop is
    queued to the server as Done, which rolls the alarm forward (ADR-0015), but
    the next ring doesn't wait for it. The Done names the ring it finished

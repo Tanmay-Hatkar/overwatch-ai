@@ -6,7 +6,7 @@ alarm lands on, and what the reply claims are real.
 """
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -15,7 +15,7 @@ import pytest
 
 from app.database import Connection
 from app.models.chat import ChatRequest, ChatResponse
-from app.models.commitment import CommitmentKind, CommitmentStatus
+from app.models.commitment import CommitmentKind, CommitmentStatus, CommitmentUpdate
 from app.repositories.commitment_repository import CommitmentRepository
 from app.services.chat_service import ChatService
 from app.services.commitment_service import CommitmentService
@@ -37,12 +37,18 @@ class Harness:
 
     def __init__(self, conn: Connection) -> None:
         self.now = NOW
+        self.llm_takes = timedelta(0)
         self.service = CommitmentService(CommitmentRepository(conn), clock=lambda: self.now)
         self.chat = ChatService(self.service, clock=lambda: self.now.astimezone(UTC))
 
     def say(self, message: str, **llm: object) -> ChatResponse:
         raw = json.dumps({"reply": "Alarm set for 3:33 PM.", **llm})
-        with patch(LLM, return_value=raw):
+
+        def answer(**_: object) -> str:
+            self.now += self.llm_takes
+            return raw
+
+        with patch(LLM, side_effect=answer):
             return self.chat.handle(UID, ChatRequest(message=message, timezone="America/Toronto"))
 
     def alarm(self, due_at: str | None, **llm: object) -> ChatResponse:
@@ -184,6 +190,45 @@ def test_moving_an_alarm_to_a_day_keeps_its_clock_time(
     )
     assert [a.due_at for a in moved.alarms] == [due_at]
     assert moved.reply == reply
+
+
+def test_a_slow_answer_does_not_move_an_alarm_a_day(h: Harness) -> None:
+    """Its time passes while the LLM works; the phone then rings it at once."""
+    h.now, h.llm_takes = _at(14, 7, 59) + timedelta(seconds=57), timedelta(seconds=5)
+    added = h.alarm("2030-05-14T08:00:00")
+    assert [a.due_at for a in added.alarms] == [_at(14, 8)]
+    assert added.reply == "Alarm set for 8:00 AM today."
+    h.now = _at(14, 23, 58) + timedelta(seconds=58)
+    late = h.alarm("2030-05-15T23:59:00").commitment
+    assert late is not None
+
+    def move(**when: str) -> ChatResponse:
+        h.now, h.llm_takes = _at(14, 23, 58) + timedelta(seconds=58), timedelta(minutes=2)
+        return h.say(
+            "move it", intent="modify_commitment", target_commitment_id=str(late.id), **when
+        )
+
+    for when in ({"due_on": "2030-05-14"}, {"due_at": "2030-05-14T23:59:00"}):
+        h.service.update(UID, late.id, CommitmentUpdate(due_at=_at(15, 23, 59)), TZ)
+        moved = move(**when)
+        assert [a.due_at for a in moved.alarms] == [_at(14, 23, 59)]
+        assert moved.reply == "Alarm set for 11:59 PM today."
+
+
+def test_renaming_a_ringing_alarm_with_its_time_repeated(h: Harness) -> None:
+    alarm = h.alarm("2030-05-14T08:00:00").commitment
+    assert alarm is not None
+    h.now = _at(14, 8, 3)
+    renamed = h.say(
+        "call it gym",
+        intent="modify_commitment",
+        target_commitment_id=str(alarm.id),
+        text="Gym",
+        due_at="2030-05-14T08:00:00",
+        reply="Renamed.",
+    )
+    assert [(a.text, a.due_at) for a in renamed.alarms] == [("Gym", _at(14, 8))]
+    assert renamed.reply == "Renamed."
 
 
 def test_turning_things_into_alarms_and_back(h: Harness) -> None:

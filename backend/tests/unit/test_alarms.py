@@ -135,6 +135,20 @@ def test_a_time_already_past_is_the_next_such_time(alarms: Alarms) -> None:
     assert alarms.patch(ringing, text="Gym").due_at == _at(14, 8)
 
 
+@pytest.mark.parametrize("recurrence", ["none", "daily"])
+def test_saving_an_alarm_with_its_time_unchanged_moves_nothing(
+    alarms: Alarms, recurrence: str
+) -> None:
+    """The edit sheet always sends the time, in whole milliseconds."""
+    due = _at(14, 8).replace(microsecond=250_400)
+    alarm = alarms.add(due_at=due, recurrence=recurrence)
+    alarms.now = _at(14, 8, 3)  # ringing, or snoozed until 8:11
+    sent = due.replace(microsecond=250_000)
+    renamed = alarms.patch(alarm, text="Gym", kind="alarm", due_at=sent)
+    assert (renamed.text, renamed.due_at) == ("Gym", due)
+    assert alarms.patch(alarm, due_at=_at(14, 8, 2)).due_at == _at(15, 8, 2)
+
+
 def test_stopping_an_alarm(alarms: Alarms) -> None:
     once, daily, weekly = (alarms.add(recurrence=r) for r in ("none", "daily", "weekly"))
     alarms.now = _at(14, 8, 1)

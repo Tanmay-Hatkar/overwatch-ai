@@ -102,6 +102,32 @@ class AlarmPlanTest {
     }
 
     @Test
+    fun `a new or moved alarm whose time passed on its way to the phone rings at once`() {
+        for (recurrence in listOf("none", "daily", "weekly", "every_n_days")) {
+            val item = alarm(at(4, 8), recurrence)
+            val owed = AlarmMemory(at(4, 8), at(4, 8))
+            val justAfter = at(4, 8) + 500L
+            assertEquals(owed, AlarmPlan.remember(item, null, justAfter, zone))
+            val movedFrom = AlarmPlan.remember(alarm(at(4, 9), recurrence), null, at(4, 7), zone)
+            assertEquals(owed, AlarmPlan.remember(item, movedFrom, justAfter, zone))
+            assertEquals(owed, AlarmPlan.remember(item, owed, at(4, 8, 1), zone))
+        }
+    }
+
+    @Test
+    fun `an alarm that rang on its way to the server's list doesn't ring twice`() {
+        for (recurrence in listOf("none", "daily")) {
+            val item = alarm(at(4, 8), recurrence)
+            val rang = AlarmPlan.afterRing(item, at(4, 8), zone)
+            assertEquals(rang, AlarmPlan.remember(item, rang, at(4, 8, 1), zone))
+        }
+        // It rang on the 5th by itself; only then does the server's list move on to the 5th.
+        val rangOffline = AlarmPlan.afterRing(alarm(at(4, 8), "daily"), at(5, 8), zone)
+        val caughtUp = AlarmPlan.remember(alarm(at(5, 8), "daily"), rangOffline, at(5, 8, 2), zone)
+        assertEquals(AlarmMemory(at(5, 8), at(6, 8)), caughtUp)
+    }
+
+    @Test
     fun `a snooze rings ten minutes on, survives a fresh list, and ends when the alarm is moved`() {
         val item = alarm(at(4, 8), "daily")
         val snoozed = AlarmPlan.snoozed(item, at(4, 8, 1))

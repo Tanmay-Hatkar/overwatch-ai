@@ -50,6 +50,16 @@ object AlarmCodec {
         RingingAlarm(it.getString("id"), it.getLong("due"), it.getLong("since"))
     }
 
+    fun encodeRung(rung: Map<String, Long>): String = JSONObject(rung).toString()
+
+    fun decodeRung(json: String?): Map<String, Long> =
+        try {
+            val obj = JSONObject(json ?: "{}")
+            obj.keys().asSequence().associateWith { obj.getLong(it) }
+        } catch (e: Exception) {
+            emptyMap()
+        }
+
     fun encodeEvents(events: List<AlarmEvent>): String = JSONArray().also { array ->
         events.forEach {
             array.put(JSONObject().put("id", it.id).put("event", it.event).put("at", it.atMillis)

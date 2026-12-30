@@ -60,10 +60,10 @@ class AlarmPlanTest {
     @Test
     fun `a fresh list sets a new or moved alarm and keeps the rest`() {
         val item = alarm(at(4, 8))
-        val set = AlarmPlan.remember(item, null, at(4, 7), zone)
+        val set = AlarmPlan.remember(item, null, null, at(4, 7), zone)
         assertEquals(AlarmMemory(at(4, 8), at(4, 8)), set)
-        assertEquals(set, AlarmPlan.remember(item, set, at(4, 7, 30), zone))
-        assertEquals(at(4, 9), AlarmPlan.remember(alarm(at(4, 9)), set, at(4, 7), zone).setAtMillis)
+        assertEquals(set, AlarmPlan.remember(item, set, null, at(4, 7, 30), zone))
+        assertEquals(at(4, 9), AlarmPlan.remember(alarm(at(4, 9)), set, null, at(4, 7), zone).setAtMillis)
     }
 
     @Test
@@ -71,15 +71,15 @@ class AlarmPlanTest {
         val item = alarm(at(4, 8))
         val rang = AlarmPlan.afterRing(item, at(4, 8), zone)
         assertNull(rang.setAtMillis)
-        assertEquals(rang, AlarmPlan.remember(item, rang, at(4, 8, 1), zone))
+        assertEquals(rang, AlarmPlan.remember(item, rang, null, at(4, 8, 1), zone))
     }
 
     @Test
     fun `a ring the phone was off for is still owed`() {
         for (recurrence in listOf("none", "daily")) {
             val item = alarm(at(4, 8), recurrence)
-            val set = AlarmPlan.remember(item, null, at(4, 7), zone)
-            assertEquals(at(4, 8), AlarmPlan.remember(item, set, at(4, 8, 3), zone).setAtMillis)
+            val set = AlarmPlan.remember(item, null, null, at(4, 7), zone)
+            assertEquals(at(4, 8), AlarmPlan.remember(item, set, null, at(4, 8, 3), zone).setAtMillis)
         }
         assertFalse(AlarmPlan.givesUp(at(4, 8), at(4, 8, 9)))
         assertTrue(AlarmPlan.givesUp(at(4, 8), at(4, 8, 10)))
@@ -97,8 +97,8 @@ class AlarmPlanTest {
 
     @Test
     fun `a past alarm this phone never had set is left alone`() {
-        assertNull(AlarmPlan.remember(alarm(at(4, 8)), null, at(4, 9), zone).setAtMillis)
-        assertEquals(at(5, 8), AlarmPlan.remember(alarm(at(1, 8), "daily"), null, at(4, 9), zone).setAtMillis)
+        assertNull(AlarmPlan.remember(alarm(at(4, 8)), null, null, at(4, 9), zone).setAtMillis)
+        assertEquals(at(5, 8), AlarmPlan.remember(alarm(at(1, 8), "daily"), null, null, at(4, 9), zone).setAtMillis)
     }
 
     @Test
@@ -107,24 +107,54 @@ class AlarmPlanTest {
             val item = alarm(at(4, 8), recurrence)
             val owed = AlarmMemory(at(4, 8), at(4, 8))
             val justAfter = at(4, 8) + 500L
-            assertEquals(owed, AlarmPlan.remember(item, null, justAfter, zone))
-            val movedFrom = AlarmPlan.remember(alarm(at(4, 9), recurrence), null, at(4, 7), zone)
-            assertEquals(owed, AlarmPlan.remember(item, movedFrom, justAfter, zone))
-            assertEquals(owed, AlarmPlan.remember(item, owed, at(4, 8, 1), zone))
+            assertEquals(owed, AlarmPlan.remember(item, null, null, justAfter, zone))
+            val movedFrom = AlarmPlan.remember(alarm(at(4, 9), recurrence), null, null, at(4, 7), zone)
+            assertEquals(owed, AlarmPlan.remember(item, movedFrom, null, justAfter, zone))
+            assertEquals(owed, AlarmPlan.remember(item, owed, null, at(4, 8, 1), zone))
         }
     }
 
     @Test
-    fun `an alarm that rang on its way to the server's list doesn't ring twice`() {
-        for (recurrence in listOf("none", "daily")) {
-            val item = alarm(at(4, 8), recurrence)
-            val rang = AlarmPlan.afterRing(item, at(4, 8), zone)
-            assertEquals(rang, AlarmPlan.remember(item, rang, at(4, 8, 1), zone))
+    fun `a stopped one-off that is reopened minutes later stays quiet`() {
+        val item = alarm(at(4, 8))
+        val rung = AlarmPlan.withRing(emptyMap(), item, at(4, 8), at(4, 8), zone)
+        // Done took it off the list, and its memory with it; Undo brings it back.
+        val kept = AlarmPlan.recentRings(rung, at(4, 8, 2))
+        val reopened = AlarmPlan.remember(item, null, kept["a"], at(4, 8, 4), zone)
+        assertEquals(AlarmMemory(at(4, 8), null), reopened)
+        assertEquals(at(4, 8, 3), AlarmPlan.remember(alarm(at(4, 8, 3)), null, kept["a"], at(4, 8, 4), zone).setAtMillis)
+    }
+
+    @Test
+    fun `a stopped daily or weekly alarm put back to today rings next time, not again today`() {
+        for ((recurrence, nextDay) in listOf("daily" to 5, "weekly" to 11)) {
+            val today = alarm(at(4, 8), recurrence)
+            val rang = AlarmPlan.afterRing(today, at(4, 8), zone)
+            val rung = AlarmPlan.withRing(emptyMap(), today, at(4, 8), at(4, 8), zone)["a"]
+            val movedOn = AlarmPlan.remember(alarm(at(nextDay, 8), recurrence), rang, rung, at(4, 8, 1), zone)
+            assertEquals(at(nextDay, 8), movedOn.setAtMillis)
+            val undone = AlarmPlan.remember(today, movedOn, rung, at(4, 8, 4), zone)
+            assertEquals(AlarmMemory(at(4, 8), at(nextDay, 8)), undone)
         }
-        // It rang on the 5th by itself; only then does the server's list move on to the 5th.
-        val rangOffline = AlarmPlan.afterRing(alarm(at(4, 8), "daily"), at(5, 8), zone)
-        val caughtUp = AlarmPlan.remember(alarm(at(5, 8), "daily"), rangOffline, at(5, 8, 2), zone)
+    }
+
+    @Test
+    fun `a daily alarm that rang offline stays quiet when the server catches up`() {
+        val old = alarm(at(4, 8), "daily")
+        val rang = AlarmPlan.afterRing(old, at(5, 8), zone)
+        val rung = AlarmPlan.withRing(emptyMap(), old, at(5, 8), at(5, 8), zone)["a"]
+        val caughtUp = AlarmPlan.remember(alarm(at(5, 8), "daily"), rang, rung, at(5, 8, 2), zone)
         assertEquals(AlarmMemory(at(5, 8), at(6, 8)), caughtUp)
+    }
+
+    @Test
+    fun `a ring is remembered by the alarm's own time, for ten minutes`() {
+        val item = alarm(at(4, 8), "daily")
+        val rung = AlarmPlan.withRing(mapOf("old" to at(3, 8)), item, at(4, 8), at(4, 8), zone)
+        assertEquals(mapOf("a" to at(4, 8)), rung)
+        assertEquals(rung, AlarmPlan.recentRings(rung, at(4, 8, 9)))
+        assertEquals(emptyMap<String, Long>(), AlarmPlan.recentRings(rung, at(4, 8, 10)))
+        assertEquals(rung, AlarmPlan.withRing(emptyMap(), item, at(4, 8, 5), at(4, 8, 5), zone))
     }
 
     @Test
@@ -132,17 +162,17 @@ class AlarmPlanTest {
         val item = alarm(at(4, 8), "daily")
         val snoozed = AlarmPlan.snoozed(item, at(4, 8, 1))
         assertEquals(at(4, 8, 11), snoozed.setAtMillis)
-        assertEquals(snoozed, AlarmPlan.remember(item, snoozed, at(4, 8, 5), zone))
-        assertEquals(snoozed, AlarmPlan.remember(item, snoozed, at(4, 8, 12), zone))
+        assertEquals(snoozed, AlarmPlan.remember(item, snoozed, null, at(4, 8, 5), zone))
+        assertEquals(snoozed, AlarmPlan.remember(item, snoozed, null, at(4, 8, 12), zone))
         assertEquals(at(5, 8), AlarmPlan.afterRing(item, at(4, 8, 11), zone).setAtMillis)
-        val moved = AlarmPlan.remember(alarm(at(5, 8), "daily"), snoozed, at(4, 8, 5), zone)
+        val moved = AlarmPlan.remember(alarm(at(5, 8), "daily"), snoozed, null, at(4, 8, 5), zone)
         assertEquals(AlarmMemory(at(5, 8), at(5, 8)), moved)
     }
 
     @Test
     fun `a one-off made daily after it rang is set again`() {
         val rang = AlarmPlan.afterRing(alarm(at(4, 8)), at(4, 8), zone)
-        assertEquals(at(5, 8), AlarmPlan.remember(alarm(at(4, 8), "daily"), rang, at(4, 9), zone).setAtMillis)
+        assertEquals(at(5, 8), AlarmPlan.remember(alarm(at(4, 8), "daily"), rang, null, at(4, 9), zone).setAtMillis)
     }
 
     @Test
@@ -153,11 +183,14 @@ class AlarmPlanTest {
         assertEquals(memory, AlarmCodec.decodeMemory(AlarmCodec.encodeMemory(memory)))
         val ringing = listOf(RingingAlarm("a", 1L, 2L))
         assertEquals(ringing, AlarmCodec.decodeRinging(AlarmCodec.encodeRinging(ringing)))
+        val rung = mapOf("a" to at(4, 8), "b" to 1L)
+        assertEquals(rung, AlarmCodec.decodeRung(AlarmCodec.encodeRung(rung)))
         val events = listOf(AlarmEvent("a", "stop", 5L, 4L, 0L), AlarmEvent("b", "rang", 6L, 6L, 40L))
         assertEquals(events, AlarmCodec.decodeEvents(AlarmCodec.encodeEvents(events)))
         for (bad in listOf(null, "", "nope", "[1]")) {
             assertTrue(AlarmCodec.decodeItems(bad).isEmpty())
             assertTrue(AlarmCodec.decodeMemory(bad).isEmpty())
+            assertTrue(AlarmCodec.decodeRung(bad).isEmpty())
         }
     }
 }

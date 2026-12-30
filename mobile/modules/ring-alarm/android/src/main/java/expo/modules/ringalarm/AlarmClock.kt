@@ -35,7 +35,9 @@ object AlarmClock {
     @Synchronized
     fun sync(context: Context, items: List<AlarmItem>, now: Long = System.currentTimeMillis()) {
         val before = AlarmStore.memory(context)
-        val memory = items.associate { it.id to AlarmPlan.remember(it, before[it.id], now, zone()) }
+        val rung = AlarmPlan.recentRings(AlarmStore.rung(context), now)
+        val memory = items.associate { it.id to AlarmPlan.remember(it, before[it.id], rung[it.id], now, zone()) }
+        AlarmStore.writeRung(context, rung)
         AlarmStore.writeItems(context, items)
         AlarmStore.writeMemory(context, memory)
         before.keys.filter { memory[it]?.setAtMillis == null }.forEach { cancel(context, it) }
@@ -61,6 +63,7 @@ object AlarmClock {
             Log.i(RingConstants.TAG, "Dropped an outdated alarm")
             return
         }
+        AlarmStore.writeRung(context, AlarmPlan.withRing(AlarmStore.rung(context), item, atMillis, now, zone()))
         remember(context, id, AlarmPlan.afterRing(item, now, zone()))
         if (AlarmPlan.givesUp(atMillis, now)) {
             missed(context, item, atMillis)

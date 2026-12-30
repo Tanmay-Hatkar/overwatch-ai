@@ -5,7 +5,7 @@ import android.util.Log
 
 /**
  * What alarms need with no JS running (ADR-0050): the alarms, when each is set
- * for, which are ringing, and what the server hasn't been told. Persistence
+ * for, which are ringing or just rang, and what the server hasn't been told. Persistence
  * only; never throws. Written with commit(), not apply(): a phone that dies
  * right after must still ring.
  *
@@ -19,6 +19,7 @@ object AlarmStore {
     private const val KEY_ITEMS = "items"
     private const val KEY_MEMORY = "memory"
     private const val KEY_RINGING = "ringing"
+    private const val KEY_RUNG = "rung"
     private const val KEY_EVENTS = "events"
 
     private fun prefs(context: Context) =
@@ -54,6 +55,11 @@ object AlarmStore {
 
     fun writeRinging(context: Context, ringing: List<RingingAlarm>) =
         write(context, KEY_RINGING, AlarmCodec.encodeRinging(ringing))
+
+    /** Per alarm id, its own time the last ring was for; kept a few minutes, also once the alarm is off the list. */
+    fun rung(context: Context) = AlarmCodec.decodeRung(read(context, KEY_RUNG))
+
+    fun writeRung(context: Context, rung: Map<String, Long>) = write(context, KEY_RUNG, AlarmCodec.encodeRung(rung))
 
     @Synchronized
     fun addEvent(context: Context, event: AlarmEvent) =

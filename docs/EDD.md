@@ -454,7 +454,8 @@ what Android withholds.
   sound, with the same 10-minute limit, if Android refuses the service.
 - `AlarmStore`: device-protected storage, so `AlarmBootReceiver` can set the
   alarms on `LOCKED_BOOT_COMPLETED`, before the first unlock. It holds an
-  alarm's id, time, repeat and title, and what the server hasn't been told.
+  alarm's id, time, repeat and title, what the server hasn't been told, and
+  for ten minutes which time an alarm rang for, so reopening it stays quiet.
 - What happened is stored there and announced by an in-app broadcast;
   `AlarmBridge` queues Done (Stop or missed) for the server and logs `reminder_delivered` /
   `reminder_response` with kind `alarm`.

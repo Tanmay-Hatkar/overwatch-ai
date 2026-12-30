@@ -35,7 +35,8 @@ for ten minutes (ADR-0019), and only once Today had been opened.
    (app, hourly refresh, restart, app update), and leaves alarms out of its own
    plan. The chat response carries the alarms it saved (`alarms`), and the app
    sets those at once, without fetching the list. One whose time passed on the
-   way, by less than ten minutes, rings at once.
+   way, by less than ten minutes, rings at once, unless the phone already rang
+   for that time (it was stopped, then reopened).
 5. **Daily and weekly alarms work out their next ring on the phone.** Stop is
    queued to the server as Done, which rolls the alarm forward (ADR-0015), but
    the next ring doesn't wait for it. The Done names the ring it finished

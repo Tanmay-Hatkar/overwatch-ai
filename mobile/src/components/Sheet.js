@@ -25,7 +25,7 @@ export default function Sheet({ visible, title, onCancel, children }) {
   const insets = useSafeAreaInsets()
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onCancel}>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
         <Pressable style={styles.backdrop} onPress={onCancel}>
           <Pressable style={styles.sheet} onPress={() => {}}>
             <View style={styles.handle} />

@@ -19,7 +19,8 @@ for ten minutes (ADR-0019), and only once Today had been opened.
    at 3" stays a reminder. An alarm always has a time (a database check), and
    never a length, guard, lead time, phrase or star. Chat asks for a missing
    time. A time already past when the user asked means the next such time;
-   sending an alarm the time it already has moves nothing.
+   sending an alarm the time it already has moves nothing, and Undo of a Done
+   puts back the time it had.
 2. **The server writes "Alarm set for ..." from the saved alarm**, not the LLM,
    so the words are only said when they are true and name the time saved.
 3. **The phone rings from `AlarmManager.setAlarmClock`**, in the ring-alarm

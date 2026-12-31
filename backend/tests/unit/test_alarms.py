@@ -164,6 +164,34 @@ def test_stopping_an_alarm(alarms: Alarms) -> None:
     assert alarms.patch(weekly, status="done").due_at == _at(21, 8)
 
 
+@pytest.mark.parametrize(
+    ("repeat", "next_day"),
+    [({"recurrence": "daily"}, 15), ({"recurrence": "weekly"}, 21), ({"repeat_every_days": 3}, 17)],
+)
+def test_undoing_a_done_restores_the_alarm_so_it_can_be_done_again(
+    alarms: Alarms, repeat: dict, next_day: int
+) -> None:
+    def state(alarm: CommitmentResponse) -> tuple:
+        return alarm.status, alarm.due_at, alarm.times_done, alarm.last_done_on
+
+    alarm = alarms.add(**repeat)
+    before = (CommitmentStatus.OPEN, _at(14, 8), 0, None)
+    done = (CommitmentStatus.OPEN, _at(next_day, 8), 1, date(2030, 5, 14))
+    assert state(alarm) == before
+    alarms.now = _at(14, 8, 2)
+    assert state(alarms.patch(alarm, status="done")) == done
+    alarms.now = _at(14, 8, 4)
+    undone = alarms.patch(
+        alarm, status="open", due_at=alarm.due_at, times_done=0, last_done_on=None
+    )
+    assert state(undone) == before
+    assert state(alarms.patch(alarm, status="done")) == done
+    # A move sends no status: a time already past is still the next such time.
+    assert alarms.patch(alarm, due_at=_at(14, 7)).due_at == (
+        _at(21, 7) if repeat.get("recurrence") == "weekly" else _at(15, 7)
+    )
+
+
 def test_a_stop_sent_again_after_midnight_skips_no_day(alarms: Alarms) -> None:
     late = _at(14, 23, 55)
     alarm = alarms.add(due_at=late, recurrence="daily")

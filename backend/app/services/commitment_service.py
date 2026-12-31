@@ -468,8 +468,9 @@ class CommitmentService:
         Returns:
             The update with a new time moved to one after `asked_at`, and what
             an alarm never has cleared. An alarm sent the time it already has
-            keeps it, even while it rings. With no time left it becomes a
-            reminder.
+            keeps it, even while it rings, and one reopened with a time (Undo
+            of a Done) gets exactly that time back. With no time left it
+            becomes a reminder.
         """
         if (payload.kind or before.kind) is not CommitmentKind.ALARM:
             return payload
@@ -485,9 +486,11 @@ class CommitmentService:
         same_time = (
             before.due_at is not None and abs(due_at - before.due_at) < _CLIENT_TIME_PRECISION
         )
-        if before.kind is CommitmentKind.ALARM and same_time:
+        was_alarm = before.kind is CommitmentKind.ALARM
+        reopened = payload.status is CommitmentStatus.OPEN and payload.due_at is not None
+        if was_alarm and same_time:
             changes["due_at"] = before.due_at
-        else:
+        elif not (was_alarm and reopened):
             recurrence = payload.recurrence or before.recurrence
             changes["due_at"] = next_ring(due_at, recurrence, asked_at, tz)
         return payload.model_copy(update=changes)

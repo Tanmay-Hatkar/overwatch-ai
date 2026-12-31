@@ -1,6 +1,18 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Tier-2 ring escalation (ADR-0019). Merged into the consuming app's
          manifest by the standard AGP library manifest merger. -->
+    <!-- Alarms the user asked for (ADR-0050): sound, vibration, and the service
+         that keeps them going. systemExempted is for apps with an exact-alarm permission.
+         directBootAware: they work after a restart before the first unlock. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
+
     <application>
         <activity
             android:name="expo.modules.ringalarm.RingActivity"
@@ -13,5 +25,33 @@
 
         <receiver android:name="expo.modules.ringalarm.RingAlarmReceiver" android:exported="false" />
         <receiver android:name="expo.modules.ringalarm.RingActionReceiver" android:exported="false" />
+
+        <activity
+            android:name="expo.modules.ringalarm.AlarmActivity"
+            android:directBootAware="true"
+            android:theme="@style/RingAlarmTheme"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:taskAffinity=""
+            android:exported="false" />
+        <receiver
+            android:name="expo.modules.ringalarm.AlarmReceiver"
+            android:directBootAware="true"
+            android:exported="false" />
+        <receiver
+            android:name="expo.modules.ringalarm.AlarmBootReceiver"
+            android:directBootAware="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+        <service
+            android:name="expo.modules.ringalarm.AlarmService"
+            android:directBootAware="true"
+            android:foregroundServiceType="systemExempted"
+            android:exported="false" />
     </application>
 </manifest>

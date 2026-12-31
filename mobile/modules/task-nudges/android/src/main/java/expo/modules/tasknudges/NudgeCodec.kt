@@ -30,6 +30,36 @@ object NudgeCodec {
         return (0 until array.length()).mapNotNull { i -> decodeItem(array.optJSONObject(i)) }
     }
 
+    /**
+     * The stored list with one commitment the server just returned put in,
+     * replacing its older copy. The list is unchanged when that isn't usable.
+     */
+    fun upsert(listJson: String?, itemJson: String): String {
+        val list = try {
+            JSONArray(listJson ?: "[]")
+        } catch (e: Exception) {
+            JSONArray()
+        }
+        val item = runCatching { JSONObject(itemJson) }.getOrNull()
+        val id = decodeItem(item)?.id ?: return list.toString()
+        return without(list, id).put(item).toString()
+    }
+
+    /** The stored list without one commitment. */
+    fun remove(listJson: String?, id: String): String? {
+        val list = runCatching { JSONArray(listJson ?: return null) }.getOrNull() ?: return listJson
+        return without(list, id).toString()
+    }
+
+    private fun without(list: JSONArray, id: String): JSONArray {
+        val kept = JSONArray()
+        for (i in 0 until list.length()) {
+            val entry = list.optJSONObject(i)
+            if (entry != null && entry.optString("id") != id) kept.put(entry)
+        }
+        return kept
+    }
+
     private fun decodeItem(obj: JSONObject?): TaskItem? {
         obj ?: return null
         val id = obj.optString("id", "")
@@ -48,6 +78,7 @@ object NudgeCodec {
             createdAtMillis = timestamp(obj, "created_at"),
             updatedAtMillis = timestamp(obj, "updated_at"),
             dueOn = if (obj.isNull("due_on")) null else obj.optString("due_on", "").ifBlank { null },
+            kind = obj.optString("kind", "todo"),
         )
     }
 

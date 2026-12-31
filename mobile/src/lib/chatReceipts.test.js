@@ -24,7 +24,7 @@ describe('receiptFor', () => {
       { intent: 'add_commitment', commitment: { id: 'c2', text: 'Call mom', kind: 'reminder' } },
       NOW,
     )
-    expect(reminder).toMatchObject({ title: 'Added a reminder: Call mom', icon: 'alarm-outline' })
+    expect(reminder).toMatchObject({ title: 'Added a reminder: Call mom', icon: 'notifications-outline' })
     const guarded = receiptFor(
       { intent: 'add_commitment', commitment: { id: 'c3', text: 'Write', kind: 'focus', focus: true } },
       NOW,

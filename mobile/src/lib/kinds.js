@@ -1,6 +1,6 @@
 /**
  * kinds.js — what sort of item a commitment is (ADR-0041): todo, meeting,
- * event, reminder, focus, routine or follow-up (ADR-0049). The server sets a kind on every
+ * event, reminder, alarm (ADR-0050), focus, routine or follow-up (ADR-0049). The server sets a kind on every
  * commitment (chat and the planner pick one from what the user said); the
  * app shows it as a small icon and label and lets the edit sheet change it.
  *
@@ -13,7 +13,8 @@ export const KINDS = [
   { value: 'todo', label: 'Todo', icon: 'list-outline', noun: 'a todo' },
   { value: 'meeting', label: 'Meeting', icon: 'people-outline', noun: 'a meeting' },
   { value: 'event', label: 'Event', icon: 'calendar-outline', noun: 'an event' },
-  { value: 'reminder', label: 'Reminder', icon: 'alarm-outline', noun: 'a reminder' },
+  { value: 'reminder', label: 'Reminder', icon: 'notifications-outline', noun: 'a reminder' },
+  { value: 'alarm', label: 'Alarm', icon: 'alarm-outline', noun: 'an alarm' },
   { value: 'focus', label: 'Focus', icon: 'flash-outline', noun: 'a focus block' },
   { value: 'routine', label: 'Routine', icon: 'leaf-outline', noun: 'a routine' },
   { value: 'follow_up', label: 'Follow-up', icon: 'return-up-forward-outline', noun: 'a follow-up' },
@@ -43,7 +44,7 @@ export function kindNoun(kind) {
 
 /**
  * What picking a kind in the edit sheet does to its guard toggle: a focus
- * block is guarded; a meeting, event, reminder or follow-up never is; a todo or
+ * block is guarded; a meeting, event, reminder, alarm or follow-up never is; a todo or
  * routine keeps whatever was chosen.
  *
  * Returns:
@@ -51,6 +52,16 @@ export function kindNoun(kind) {
  */
 export function guardForKind(kind) {
   if (kind === 'focus') return true
-  if (['meeting', 'event', 'reminder', 'follow_up'].includes(kind)) return false
+  if (['meeting', 'event', 'reminder', 'alarm', 'follow_up'].includes(kind)) return false
   return null
+}
+
+/** Whether a commitment is an alarm. */
+export function isAlarm(commitment) {
+  return commitment?.kind === 'alarm'
+}
+
+/** Whether an alarm's time has gone: it rang and is over, so there is nothing to move or ask about. */
+export function hasRung(commitment, now) {
+  return isAlarm(commitment) && new Date(commitment.due_at) <= now
 }

@@ -114,6 +114,7 @@ jest.mock('./modules/task-nudges', () => ({
     configure: jest.fn(() => Promise.resolve(true)),
     clear: jest.fn(() => Promise.resolve(true)),
     sync: jest.fn(() => Promise.resolve([])),
+    upsert: jest.fn(() => Promise.resolve(true)),
     stopTimer: jest.fn(() => Promise.resolve(true)),
     reopenTask: jest.fn(() => Promise.resolve(true)),
     getSettings: jest.fn(() => Promise.resolve({ intensity: 'normal', dailyBudget: 3 })),
@@ -121,6 +122,21 @@ jest.mock('./modules/task-nudges', () => ({
     drainEvents: jest.fn(() => Promise.resolve([])),
     canUseFullScreen: jest.fn(() => Promise.resolve(true)),
     openFullScreenSettings: jest.fn(() => Promise.resolve(true)),
+    addListener: jest.fn(() => ({ remove: jest.fn() })),
+  },
+}))
+
+/** The ring-alarm module (ADR-0019, ADR-0050), likewise native only: a phone that allows everything. */
+jest.mock('./modules/ring-alarm', () => ({
+  __esModule: true,
+  default: {
+    ring: jest.fn(() => Promise.resolve()),
+    cancelRing: jest.fn(() => Promise.resolve()),
+    checkFullScreenIntentPermission: jest.fn(() => Promise.resolve(true)),
+    openFullScreenIntentSettings: jest.fn(() => Promise.resolve()),
+    drainPendingRingActions: jest.fn(() => Promise.resolve([])),
+    alarmReadiness: jest.fn(() => Promise.resolve({ notifications: true, exact: true, fullScreen: true })),
+    openAlarmSetting: jest.fn(() => Promise.resolve()),
     addListener: jest.fn(() => ({ remove: jest.fn() })),
   },
 }))

@@ -19,4 +19,8 @@ android {
 
 dependencies {
   implementation "androidx.appcompat:appcompat:1.7.0"
+
+  // JVM unit tests for the pure alarm rules and codec (src/test).
+  testImplementation "junit:junit:4.13.2"
+  testImplementation "org.json:json:20240303"
 }

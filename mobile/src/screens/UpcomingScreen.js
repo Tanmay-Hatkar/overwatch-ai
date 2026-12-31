@@ -10,9 +10,10 @@ import PickDaySheet from '../components/PickDaySheet'
 import ScreenHeader from '../components/ScreenHeader'
 import SegmentedControl from '../components/SegmentedControl'
 import UndoBar from '../components/UndoBar'
+import { isAlarm } from '../lib/kinds'
 import { repeatLabel } from '../lib/dayTasks'
 import { movedMessage, moveChanges } from '../lib/moveDay'
-import { dailyRoutines, needsDay, planWeek, weekDays, WEEKS } from '../lib/upcoming'
+import { dailyLine, dailyRoutines, needsDay, planWeek, weekDays, WEEKS } from '../lib/upcoming'
 import { useCommitments } from '../lib/useCommitments'
 import { useNow } from '../lib/useNow'
 import { contentMaxWidth, makeStyles, radius, spacing, type, useTheme } from '../theme'
@@ -141,7 +142,7 @@ export default function UpcomingScreen() {
           contentContainerStyle={styles.content}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={color.accent} />}
         >
-          {routines.length > 0 && <Text style={styles.line}>Every day: {routines.map((c) => c.text).join(' · ')}</Text>}
+          {routines.length > 0 && <Text style={styles.line}>{dailyLine(routines)}</Text>}
           {days.length === 0 && <Text style={styles.line}>{emptyLine}</Text>}
           {days.map((day) => (
             <DayCard key={day.key} day={day} now={now} actions={actions} />
@@ -184,7 +185,7 @@ export default function UpcomingScreen() {
       />
       <ConfirmModal
         visible={!!pendingDelete}
-        title="Delete todo?"
+        title={isAlarm(pendingDelete) ? 'Delete alarm?' : 'Delete todo?'}
         message={pendingDelete?.text}
         confirmLabel="Delete"
         destructive

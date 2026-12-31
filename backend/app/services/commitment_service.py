@@ -29,6 +29,7 @@ from app.models.commitment import (
     Recurrence,
 )
 from app.repositories.commitment_repository import CommitmentRepository
+from app.services.alarm_rules import next_ring, ring_after_done
 from app.services.commitment_kinds import kind_fields
 from app.services.follow_up_rules import first_day, interval_days, next_due, questions_after
 from app.services.timezone_utils import resolve_timezone, to_user_date
@@ -77,7 +78,11 @@ class CommitmentService:
             yield
 
     def create(
-        self, user_id: UUID, payload: CommitmentCreate, user_tz: ZoneInfo | None = None
+        self,
+        user_id: UUID,
+        payload: CommitmentCreate,
+        user_tz: ZoneInfo | None = None,
+        asked_at: datetime | None = None,
     ) -> CommitmentResponse:
         """
         Create a new commitment owned by user_id.
@@ -90,10 +95,15 @@ class CommitmentService:
         A follow-up, or anything repeating every N days, that was given no
         time is a day task (ADR-0049): it gets a day, and no reminder.
 
+        An alarm (ADR-0050) rings at its time, or the next such time when that
+        has passed, with no lead, phrase or star.
+
         Args:
             user_id: The owner.
             payload: What to create.
             user_tz: The user's timezone, for "today" (UTC if unknown).
+            asked_at: When the user asked, which decides whether an alarm's
+                time has passed (now if not given).
 
         Returns:
             The commitment, with any follow-up questions worth asking now.
@@ -104,6 +114,8 @@ class CommitmentService:
             payload.kind, payload.due_at is not None, payload.duration_minutes, payload.focus
         )
         recurrence, every = self._repeat(payload.recurrence, payload.repeat_every_days)
+        if kind is CommitmentKind.ALARM:
+            payload = self._as_alarm(payload, recurrence, asked_at or self._clock(), tz)
         due_on = payload.due_on if payload.due_at is None else None
         if payload.due_at is None and due_on is None and self._is_day_task(kind, every):
             due_on = first_day(kind, interval_days(recurrence, every), self._today(tz))
@@ -126,6 +138,20 @@ class CommitmentService:
                 must_do=payload.must_do,
             )
         return self._with_questions(created, tz)
+
+    def _as_alarm(
+        self, payload: CommitmentCreate, recurrence: Recurrence, asked_at: datetime, tz: ZoneInfo
+    ) -> CommitmentCreate:
+        """The new alarm set for a time after `asked_at`, without what an alarm never has."""
+        assert payload.due_at is not None
+        return payload.model_copy(
+            update={
+                "due_at": next_ring(payload.due_at, recurrence, asked_at, tz),
+                "reminder_lead_minutes": 0,
+                "reminder_phrase": None,
+                "must_do": False,
+            }
+        )
 
     @staticmethod
     def _is_day_task(kind: CommitmentKind | None, repeat_every_days: int | None) -> bool:
@@ -160,6 +186,7 @@ class CommitmentService:
         commitment_id: UUID,
         payload: CommitmentUpdate,
         user_tz: ZoneInfo | None = None,
+        asked_at: datetime | None = None,
     ) -> CommitmentResponse | None:
         """
         Apply a partial update, scoped to the owner. Only non-None fields in
@@ -172,6 +199,8 @@ class CommitmentService:
             payload: The fields to change.
             user_tz: The user's timezone, for the day it was done on (UTC if
                 unknown).
+            asked_at: When the user asked, which decides whether an alarm's
+                new time has passed (now if not given).
 
         Returns:
             The updated commitment, or None if this user has no such one.
@@ -199,10 +228,17 @@ class CommitmentService:
         if payload.must_do and self._repo.get(user_id, commitment_id) is None:
             return None
         with self._repo.atomic():
-            return self._apply_update(user_id, commitment_id, payload, tz)
+            return self._apply_update(
+                user_id, commitment_id, payload, asked_at or self._clock(), tz
+            )
 
     def _apply_update(
-        self, user_id: UUID, commitment_id: UUID, payload: CommitmentUpdate, tz: ZoneInfo
+        self,
+        user_id: UUID,
+        commitment_id: UUID,
+        payload: CommitmentUpdate,
+        asked_at: datetime,
+        tz: ZoneInfo,
     ) -> CommitmentResponse | None:
         """
         Write a non-completing partial update (see update()).
@@ -211,14 +247,17 @@ class CommitmentService:
             user_id: The owner.
             commitment_id: The commitment to change.
             payload: The PATCH body.
+            asked_at: When the user asked.
             tz: The user's timezone.
 
         Returns:
             The updated commitment, or None if it doesn't exist.
         """
+        before = self._repo.get(user_id, commitment_id)
+        if payload.must_do and (payload.kind or (before and before.kind)) is CommitmentKind.ALARM:
+            payload = payload.model_copy(update={"must_do": False})  # never starred (ADR-0050)
         if payload.must_do:
             self._repo.clear_must_do(user_id, except_id=commitment_id)
-        before = self._repo.get(user_id, commitment_id)
         clears_due = self._clears_field(payload, "due_at") and payload.due_on is None
         if payload.due_at is None and payload.due_on is not None:
             payload = self._as_day_task(payload)
@@ -227,6 +266,9 @@ class CommitmentService:
             clears_due = clears_due and payload.due_on is None
         if payload.kind is not None and not clears_due and payload.due_on is None:
             payload = self._with_kind_fields(user_id, commitment_id, payload)
+        if before is not None and CommitmentKind.ALARM in (payload.kind, before.kind):
+            timeless = clears_due or payload.due_on is not None
+            payload = self._with_alarm_fields(before, payload, timeless, asked_at, tz)
         recurrence, every = payload.recurrence, payload.repeat_every_days
         if every is not None:
             recurrence = Recurrence.EVERY_N_DAYS
@@ -264,6 +306,8 @@ class CommitmentService:
             and self._outdates_phrase(before, updated)
         ):
             updated = self._repo.clear_reminder_phrase(user_id, commitment_id)
+        if updated is not None and updated.kind is CommitmentKind.ALARM and updated.reminder_phrase:
+            updated = self._repo.clear_reminder_phrase(user_id, commitment_id)
         return updated
 
     @staticmethod
@@ -294,6 +338,10 @@ class CommitmentService:
         today = self._today(tz)
         if existing.recurrence is Recurrence.EVERY_N_DAYS or existing.due_on is not None:
             due_at, due_on = next_due(existing, today, tz)
+        elif existing.due_at is not None and existing.kind is CommitmentKind.ALARM:
+            due_at = ring_after_done(existing.due_at, existing.recurrence, self._clock(), tz)
+            if due_at == existing.due_at:
+                return existing  # this one was already finished
         elif existing.due_at is not None:
             due_at = self._next_occurrence(existing.due_at, existing.recurrence)
         logger.info("Recurring commitment %s rolled forward to %s", existing.id, due_at or due_on)
@@ -397,6 +445,54 @@ class CommitmentService:
         changes: dict[str, object] = {"focus": new_focus}
         if new_duration != duration:
             changes["duration_minutes"] = new_duration
+        return payload.model_copy(update=changes)
+
+    def _with_alarm_fields(
+        self,
+        before: CommitmentResponse,
+        payload: CommitmentUpdate,
+        timeless: bool,
+        asked_at: datetime,
+        tz: ZoneInfo,
+    ) -> CommitmentUpdate:
+        """
+        The update of something that is, or becomes, an alarm (ADR-0050).
+
+        Args:
+            before: The commitment before the update.
+            payload: The update.
+            timeless: Whether the update leaves it with no time.
+            asked_at: When the user asked.
+            tz: The user's timezone.
+
+        Returns:
+            The update with a new time moved to one after `asked_at`, and what
+            an alarm never has cleared. An alarm sent the time it already has
+            keeps it, even while it rings, and one reopened with a time (Undo
+            of a Done) gets exactly that time back. With no time left it
+            becomes a reminder.
+        """
+        if (payload.kind or before.kind) is not CommitmentKind.ALARM:
+            return payload
+        due_at = payload.due_at or before.due_at
+        if timeless or due_at is None:
+            return payload.model_copy(update={"kind": CommitmentKind.REMINDER})
+        changes: dict[str, object] = {
+            "duration_minutes": None,
+            "focus": False,
+            "must_do": False,
+            "reminder_lead_minutes": 0,
+        }
+        same_time = (
+            before.due_at is not None and abs(due_at - before.due_at) < _CLIENT_TIME_PRECISION
+        )
+        was_alarm = before.kind is CommitmentKind.ALARM
+        reopened = payload.status is CommitmentStatus.OPEN and payload.due_at is not None
+        if was_alarm and same_time:
+            changes["due_at"] = before.due_at
+        elif not (was_alarm and reopened):
+            recurrence = payload.recurrence or before.recurrence
+            changes["due_at"] = next_ring(due_at, recurrence, asked_at, tz)
         return payload.model_copy(update=changes)
 
     @staticmethod

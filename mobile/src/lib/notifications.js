@@ -16,6 +16,7 @@
 import { Platform } from 'react-native'
 import * as Notifications from 'expo-notifications'
 import { updateCommitment } from '../api'
+import { isAlarm } from './kinds'
 import { isTaskNudgesSupported, refreshTaskNudges, stopTaskTimer, syncTaskNudges } from './taskNudges'
 import { syncFocusPlan } from './focusGuard'
 import { track, trackNativeError, trackOnce, trackPermission } from './usageLog'
@@ -261,7 +262,7 @@ export async function syncCommitmentReminders(commitments, order) {
       }))
 
     const staleChecks = open
-      .filter((c) => !c.stale_check_sent_at && !c.due_on)
+      .filter((c) => !c.stale_check_sent_at && !c.due_on && !isAlarm(c))
       .map((c) => ({ c, fireAt: staleCheckFireAt(c) }))
       .filter(({ fireAt }) => fireAt > now)
       .map(({ c, fireAt }) => ({

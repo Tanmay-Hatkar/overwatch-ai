@@ -115,6 +115,24 @@ class NudgeCopyAndCodecTest {
     }
 
     @Test
+    fun `an item just saved joins the stored list, replacing its older copy`() {
+        fun row(id: String, text: String) = """{"id":"$id","text":"$text","kind":"alarm","due_at":"2027-01-04T13:00:00+00:00"}"""
+        val list = NudgeCodec.upsert("[${row("a", "Old")},${row("b", "Other")}]", row("a", "New"))
+        assertEquals(listOf("Other", "New"), NudgeCodec.decodeItems(list).map { it.text })
+        assertEquals(true, NudgeCodec.decodeItems(list).all { it.isAlarm })
+        assertEquals(listOf("a"), NudgeCodec.decodeItems(NudgeCodec.upsert(null, row("a", "First"))).map { it.id })
+        assertEquals(2, NudgeCodec.decodeItems(NudgeCodec.upsert(list, "nope")).size)
+        assertEquals(listOf("b"), NudgeCodec.decodeItems(NudgeCodec.remove(list, "a")).map { it.id })
+        assertEquals(null, NudgeCodec.remove(null, "a"))
+    }
+
+    @Test
+    fun `an alarm with no time is an ordinary task`() {
+        val item = NudgeCodec.decodeItems("""[{"id":"a","text":"Alarm","kind":"alarm","due_at":null}]""").single()
+        assertEquals(false, item.isAlarm)
+    }
+
+    @Test
     fun `queued writes survive a restart, with and without an occurrence`() {
         val ops = listOf(StatusOp("a", "done", 1_798_000_000_123L), StatusOp("b", "abandoned"))
         assertEquals(ops, NudgeCodec.decodeOps(NudgeCodec.encodeOps(ops)))

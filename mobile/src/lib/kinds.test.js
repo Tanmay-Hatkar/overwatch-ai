@@ -6,7 +6,7 @@ import { guardForKind, kindMeta, kindNoun, KINDS } from './kinds'
 
 describe('kinds', () => {
   it('lists the kinds in picker order', () => {
-    expect(KINDS.map((k) => k.value)).toEqual(['todo', 'meeting', 'event', 'reminder', 'focus', 'routine', 'follow_up'])
+    expect(KINDS.map((k) => k.value)).toEqual(['todo', 'meeting', 'event', 'reminder', 'alarm', 'focus', 'routine', 'follow_up'])
   })
 
   it('falls back to todo for a missing or unknown kind', () => {
@@ -20,9 +20,9 @@ describe('kinds', () => {
     expect(kindNoun('focus')).toBe('a focus block')
   })
 
-  it('guards a focus block, never a meeting, event, reminder or follow-up, and leaves the rest', () => {
+  it('guards a focus block, never a meeting, event, reminder, alarm or follow-up, and leaves the rest', () => {
     expect(guardForKind('focus')).toBe(true)
-    expect(['meeting', 'event', 'reminder', 'follow_up'].map(guardForKind)).toEqual([false, false, false, false])
+    expect(['meeting', 'event', 'reminder', 'alarm', 'follow_up'].map(guardForKind)).toEqual(Array(5).fill(false))
     expect(guardForKind('todo')).toBeNull()
     expect(guardForKind('routine')).toBeNull()
   })

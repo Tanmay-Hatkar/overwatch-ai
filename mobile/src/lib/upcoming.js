@@ -6,6 +6,7 @@
  *   weekDays()        the seven days of a week, as local midnights
  *   planWeek()        the days of a week with something on them, in order
  *   dailyRoutines()   open tasks that repeat every day
+ *   dailyLine()       those in one line
  *   needsDay()        open tasks with no day at all
  *   dayTitle()        "Today", "Tomorrow", "Yesterday" or "Monday"
  *
@@ -14,8 +15,9 @@
  * done. Only the latest finish is kept. Daily ones are named once instead, so
  * theirs is left out.
  */
+import { isAlarm } from './kinds'
 import { dayStart, localDay } from './dayTasks'
-import { blockPhase, blockSpan, isSameDay, planToday } from './today'
+import { blockPhase, blockSpan, clockTime, isSameDay, planToday } from './today'
 
 /** The switch's weeks, as offsets from this week. */
 export const WEEKS = [
@@ -136,6 +138,12 @@ function repeatsWeeklyOn(commitment, day, date) {
  */
 export function dailyRoutines(commitments) {
   return commitments.filter((c) => c.status === 'open' && c.recurrence === 'daily')
+}
+
+/** "Every day: Meditate · Wake up (alarm, 6:30 AM)", for the tasks from dailyRoutines(). */
+export function dailyLine(routines) {
+  const name = (c) => (isAlarm(c) ? `${c.text} (alarm, ${clockTime(new Date(c.due_at))})` : c.text)
+  return `Every day: ${routines.map(name).join(' · ')}`
 }
 
 /** Open tasks with neither a time nor a day, in API order; daily routines have no need of one. */

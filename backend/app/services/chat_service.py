@@ -39,6 +39,10 @@ names its next day, and any question (the next lands on a Sunday, the third
 had no reply) ends the reply and goes back in `follow_ups`. Those questions
 come from plain rules (follow_up_rules), never from the LLM.
 
+Alarms (ADR-0050): the LLM marks one with kind 'alarm'; one with no time is
+asked about, never saved. Once saved, the reply that it is set is written from
+the saved alarm (alarm_rules), and the alarms go back in `alarms`.
+
 Failure handling: if the LLM returns invalid JSON or is unavailable,
 raise ChatError. The route turns this into a 503 with a user-readable
 message.
@@ -88,6 +92,7 @@ from app.prompts.stale_check_reply import (
     USER_TEMPLATE as STALE_CHECK_USER_TEMPLATE,
 )
 from app.repositories.conversation_repository import ConversationRepository
+from app.services.alarm_rules import alarm_confirmation
 from app.services.calendar_service import CalendarService
 from app.services.commitment_kinds import parse_kind
 from app.services.commitment_service import CommitmentService
@@ -114,6 +119,9 @@ NO_PLANNER_REPLY = "I can't plan your day right now. Try again in a moment."
 PLAN_DAY_OUT_OF_RANGE_REPLY = (
     "I can only plan a day from today on, up to a year ahead. Tell me which day and I'll plan it."
 )
+
+
+ALARM_TIME_QUESTION = "What time should the alarm ring?"
 
 
 def _utc_now() -> datetime:
@@ -207,17 +215,24 @@ class ChatService:
             raise ChatError("LLM unavailable — no provider succeeded")
 
         result = self._parse_json(raw)
+        self._ask_alarm_time(user_id, result, user_tz)
 
         commitment: CommitmentResponse | None = None
         touched: list[CommitmentResponse] = []  # added or finished, as they are now
         if result.intent == "add_commitment":
-            created = self._create_commitments(user_id, result, user_tz, request.message)
+            created = self._create_commitments(user_id, result, now_local, user_tz, request.message)
             touched = created
             # Return the first created record for the UI's toast; the client
             # refreshes its list afterward, so all created items appear.
             commitment = created[0] if created else None
         elif result.intent == "modify_commitment":
-            commitment = self._modify_commitment(user_id, result, user_tz, request.message)
+            commitment = self._modify_commitment(
+                user_id, result, now_local, user_tz, request.message
+            )
+
+        saved = touched if commitment is None or commitment in touched else [commitment]
+        alarms = [c for c in saved if c.kind is CommitmentKind.ALARM]
+        result.reply = self._with_alarms(result, saved, alarms, now_local, user_tz)
 
         # Before the plan step: a drop aimed at the pending plan becomes plan_day.
         closed: list[CommitmentResponse] | None = None
@@ -245,6 +260,7 @@ class ChatService:
             intent=result.intent,
             commitment=commitment,
             follow_ups=follow_ups,
+            alarms=alarms,
             goal=goal,
             closed=closed,
             close_action=result.close_action if closed else None,
@@ -769,7 +785,12 @@ class ChatService:
             raise ChatError(f"stale-check LLM output missing required fields: {e}") from e
 
     def _create_commitments(
-        self, user_id: UUID, result: _ChatIntentResult, user_tz: ZoneInfo, message: str
+        self,
+        user_id: UUID,
+        result: _ChatIntentResult,
+        now_local: datetime,
+        user_tz: ZoneInfo,
+        message: str,
     ) -> list[CommitmentResponse]:
         """
         For add_commitment intents, persist one OR many commitments.
@@ -806,7 +827,7 @@ class ChatService:
         for draft in drafts:
             payload = self._draft_to_create(draft, user_tz, message)
             if payload is not None:
-                created.append(self._service.create(user_id, payload, user_tz))
+                created.append(self._service.create(user_id, payload, user_tz, now_local))
         return created
 
     def _draft_to_create(
@@ -832,11 +853,14 @@ class ChatService:
         kind = parse_kind(draft.kind)
         today = self._clock().astimezone(user_tz).date()
         due_on = parse_due_on(draft.due_on, today)
-        due_at = self._parse_due_at(draft.due_at, user_tz)
+        is_alarm = kind is CommitmentKind.ALARM
+        # The service moves an alarm whose time has passed to the next such time.
+        parse_due = self._resolve_due_at if is_alarm else self._parse_due_at
+        due_at = parse_due(draft.due_at, user_tz)
         repeat_days = parse_repeat_days(draft.repeat_every_days)
         if is_follow_up(text, kind):
             kind = CommitmentKind.FOLLOW_UP
-        if kind is CommitmentKind.FOLLOW_UP or repeat_days is not None:
+        if kind is CommitmentKind.FOLLOW_UP or (repeat_days is not None and not is_alarm):
             unasked_day = self._unasked_day(draft.due_at, message, user_tz)
             if unasked_day is not None:
                 due_on, due_at = due_on or unasked_day, None
@@ -855,8 +879,88 @@ class ChatService:
             kind=kind,
         )
 
+    # ------------------------------------------------------------------
+    # Alarms (ADR-0050)
+    # ------------------------------------------------------------------
+
+    def _ask_alarm_time(self, user_id: UUID, result: _ChatIntentResult, user_tz: ZoneInfo) -> None:
+        """
+        Turn a request for an alarm with no usable time into a question.
+
+        Nothing is saved then; the user's answer comes back with the
+        conversation, so the LLM can add what they asked for.
+
+        Args:
+            user_id: The user.
+            result: The parsed LLM result; its intent and reply may be rewritten.
+            user_tz: The user's timezone.
+        """
+        drafts: list[CommitmentDraft | _ChatIntentResult] = []
+        if result.intent == "add_commitment":
+            drafts = list(result.items) if result.items else [result]
+        elif result.intent == "modify_commitment" and not self._has_time(user_id, result):
+            drafts = [result]
+        timeless = any(
+            parse_kind(d.kind) is CommitmentKind.ALARM
+            and self._resolve_due_at(d.due_at, user_tz) is None
+            for d in drafts
+        )
+        if not timeless:
+            return
+        result.intent, result.reply = "clarify", ALARM_TIME_QUESTION
+        result.clarify_kind, result.clarify_options = "time", None
+
+    def _has_time(self, user_id: UUID, result: _ChatIntentResult) -> bool:
+        """Whether the commitment a modify_commitment names already has a time."""
+        try:
+            existing = self._service.get(user_id, UUID(result.target_commitment_id or ""))
+        except ValueError:
+            return False
+        return existing is not None and existing.due_at is not None
+
+    @staticmethod
+    def _with_alarms(
+        result: _ChatIntentResult,
+        saved: list[CommitmentResponse],
+        alarms: list[CommitmentResponse],
+        now_local: datetime,
+        user_tz: ZoneInfo,
+    ) -> str:
+        """
+        The reply, with what it says about alarms taken from the saved ones.
+
+        Args:
+            result: The parsed LLM result.
+            saved: Everything this turn added or changed.
+            alarms: The alarms among them.
+            now_local: When the message arrived.
+            user_tz: The user's timezone.
+
+        Returns:
+            The confirmation alone when only alarms were set, else the LLM's
+            reply followed by it. A changed alarm that rings when it did
+            before (a rename), or whose time has come already, keeps the
+            LLM's reply.
+        """
+        renamed = result.intent == "modify_commitment" and not (
+            result.due_at
+            or result.due_on
+            or result.kind
+            or result.recurrence
+            or result.repeat_every_days
+        )
+        if renamed or not any(a.due_at and a.due_at > now_local for a in alarms):
+            return result.reply
+        confirmation = alarm_confirmation(alarms, now_local, user_tz)
+        return confirmation if len(alarms) == len(saved) else f"{result.reply} {confirmation}"
+
     def _modify_commitment(
-        self, user_id: UUID, result: _ChatIntentResult, user_tz: ZoneInfo, message: str
+        self,
+        user_id: UUID,
+        result: _ChatIntentResult,
+        now_local: datetime,
+        user_tz: ZoneInfo,
+        message: str,
     ) -> CommitmentResponse | None:
         """
         For modify_commitment intents, apply only the field(s) the LLM
@@ -886,7 +990,7 @@ class ChatService:
         changes: dict = {}
         if result.text:
             changes["text"] = result.text.strip()
-        changes.update(self._when_changes(result, existing, user_tz, message))
+        changes.update(self._when_changes(result, existing, now_local, user_tz, message))
         repeat_days = parse_repeat_days(result.repeat_every_days)
         if repeat_days is not None:
             changes["repeat_every_days"] = repeat_days
@@ -902,12 +1006,15 @@ class ChatService:
             logger.warning(f"modify_commitment for {target_id} had no fields to change; skipping")
             return existing
 
-        return self._service.update(user_id, target_id, CommitmentUpdate(**changes), user_tz)
+        return self._service.update(
+            user_id, target_id, CommitmentUpdate(**changes), user_tz, now_local
+        )
 
     def _when_changes(
         self,
         result: _ChatIntentResult,
         existing: CommitmentResponse,
+        now_local: datetime,
         user_tz: ZoneInfo,
         message: str,
     ) -> dict:
@@ -918,10 +1025,12 @@ class ChatService:
         its local clock time, and a day task, or what this edit makes one,
         has none (ADR-0049). clear_time drops the time of a follow-up or
         every-N-days item, which stays on the day named or the one it had.
+        An alarm's time may come back already past: the service moves it on.
 
         Args:
             result: The parsed LLM result.
             existing: The commitment before the edit.
+            now_local: When the message arrived.
             user_tz: The user's timezone.
             message: What the user said.
 
@@ -929,7 +1038,7 @@ class ChatService:
             {"due_at": ...}, {"due_on": ...}, or {} when neither changes.
         """
         day = None
-        today = self._clock().astimezone(user_tz).date()
+        today = now_local.date()
         belongs_to_day = (
             existing.due_on is not None
             or existing.kind is CommitmentKind.FOLLOW_UP
@@ -937,6 +1046,9 @@ class ChatService:
             or parse_kind(result.kind) is CommitmentKind.FOLLOW_UP
             or parse_repeat_days(result.repeat_every_days) is not None
         )
+        is_alarm = (parse_kind(result.kind) or existing.kind) is CommitmentKind.ALARM
+        if is_alarm and (alarm_at := self._resolve_due_at(result.due_at, user_tz)) is not None:
+            return {"due_at": alarm_at}
         if belongs_to_day and result.clear_time is True:
             due_at = self._parse_due_at(result.due_at, user_tz) or existing.due_at
             day = parse_due_on(result.due_on, today) or (
@@ -953,7 +1065,8 @@ class ChatService:
         if day is None:
             return {}
         if existing.due_at is not None:
-            return {"due_at": max(at_same_time(existing.due_at, day, user_tz), self._clock())}
+            moved = at_same_time(existing.due_at, day, user_tz)
+            return {"due_at": moved if is_alarm else max(moved, self._clock())}
         return {"due_on": day}
 
     @staticmethod

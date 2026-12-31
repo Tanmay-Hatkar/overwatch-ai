@@ -11,6 +11,9 @@ class TaskNudgesModule extends NativeModule<TaskNudgesEvents> {
   async sync(): Promise<[]> {
     return []
   }
+  async upsert(): Promise<boolean> {
+    return false
+  }
   async stopTimer(): Promise<void> {}
   async reopenTask(): Promise<void> {}
   async getSettings(): Promise<NudgeSettings> {

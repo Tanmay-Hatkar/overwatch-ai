@@ -30,6 +30,7 @@
  */
 import { is24HourClock } from './phoneClock'
 
+import { isAlarm } from './kinds'
 import { dayStart, localDay, repeatLabel } from './dayTasks'
 
 // How far ahead a block can start and still be "up next". Beyond this, the
@@ -314,7 +315,8 @@ export function pickNowNext(commitments, now = new Date()) {
   }
   if (upcoming.length > 0) return { kind: 'next', ...pick(upcoming[0]), minutesLeft: null, then: null }
 
-  const slipped = blocks.filter((b) => b.phase === 'past').sort((a, b) => b.start - a.start)
+  // An alarm that has rung is over: nothing to ask about (ADR-0050).
+  const slipped = blocks.filter((b) => b.phase === 'past' && !isAlarm(b.commitment)).sort((a, b) => b.start - a.start)
   if (slipped.length > 0) return { kind: 'earlier', ...pick(slipped[0]), minutesLeft: null, then: null }
   return null
 }

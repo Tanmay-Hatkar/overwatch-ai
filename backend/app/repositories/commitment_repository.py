@@ -422,6 +422,7 @@ class CommitmentRepository:
             for next week isn't stale yet — only ones whose moment has
             arrived, or has none, qualify)
           - is not a day task (due_on): those never buzz (ADR-0049)
+          - is not an alarm: it rings, and is never asked about (ADR-0050)
 
         Args:
             user_id: Owner to scope the search to.
@@ -441,6 +442,7 @@ class CommitmentRepository:
                AND stale_check_sent_at IS NULL
                AND updated_at <= %s
                AND due_on IS NULL
+               AND kind <> 'alarm'
                AND (due_at IS NULL OR (due_at AT TIME ZONE 'UTC')::date <= %s)
              ORDER BY updated_at DESC
             """,

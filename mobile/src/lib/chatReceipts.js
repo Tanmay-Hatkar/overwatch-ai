@@ -20,7 +20,7 @@
  * those gets an Undo.
  */
 import { clockTime, isSameDay } from './today'
-import { kindMeta, kindNoun } from './kinds'
+import { isAlarm, kindMeta, kindNoun } from './kinds'
 import { dayStart, localDay, movesOnWhenDone, repeatLabel } from './dayTasks'
 
 /**
@@ -30,6 +30,7 @@ import { dayStart, localDay, movesOnWhenDone, repeatLabel } from './dayTasks'
  * "today" is saved at 9 AM), and how long when no length is known.
  * Recurring routines keep their own rhythm and aren't asked, nor is a day
  * task (due_on, e.g. a follow-up, ADR-0049): it has its day and needs no time.
+ * An alarm (ADR-0050) always has a time and no length.
  *
  * Args:
  *   commitment: the added commitment.
@@ -39,6 +40,7 @@ import { dayStart, localDay, movesOnWhenDone, repeatLabel } from './dayTasks'
  *   { id, needsWhen, needsLength }, or null when there's nothing to ask.
  */
 export function quickPlanFor(commitment, now = new Date()) {
+  if (isAlarm(commitment)) return null
   if (!commitment?.id || commitment.status === 'done' || commitment.due_on) return null
   if (commitment.recurrence && commitment.recurrence !== 'none') return null
   const needsWhen = !commitment.due_at || new Date(commitment.due_at) <= now
@@ -193,7 +195,7 @@ function reopenEntry(c) {
  *
  * Returns:
  *   serverTurns, with matched assistant turns given the local id,
- *   receipt, follow-up questions and plan.
+ *   receipt, follow-up questions, alarm notice and plan.
  */
 export function mergeReceipts(serverTurns, localTurns) {
   const merged = [...serverTurns]
@@ -209,6 +211,7 @@ export function mergeReceipts(serverTurns, localTurns) {
       id: local.id,
       ...(local.receipt ? { receipt: local.receipt } : {}),
       ...(local.followUps ? { followUps: local.followUps } : {}),
+      ...(local.alarm ? { alarm: local.alarm } : {}),
       ...(local.plan ? { plan: local.plan, planState: local.planState } : {}),
     }
     cursor = at

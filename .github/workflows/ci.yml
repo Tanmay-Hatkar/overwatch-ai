@@ -139,3 +139,6 @@ jobs:
 
       - name: Run the task nudge planner, timer and codec tests (ADR-0044)
         run: bash mobile/modules/task-nudges/scripts/test-jvm.sh "$LIBS_DIR"
+
+      - name: Run the alarm tests (ADR-0050)
+        run: bash mobile/modules/ring-alarm/scripts/test-jvm.sh "$LIBS_DIR"

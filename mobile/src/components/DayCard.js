@@ -4,6 +4,7 @@ import MoveChoices from './MoveChoices'
 import SwipeRow from './SwipeRow'
 import TimelineBlock, { AllDayEvent, TimelineEvent } from './TimelineBlock'
 import TodoItem from './TodoItem'
+import { isAlarm } from '../lib/kinds'
 import { addDays, dayTitle } from '../lib/upcoming'
 import { clockTime } from '../lib/today'
 import { font, makeStyles, radius, spacing, type, useTheme, weight } from '../theme'
@@ -14,7 +15,8 @@ const ON_RAIL = ['all-day', 'event', 'block']
 /**
  * One day on Upcoming (ADR-0051): its name and date, then its rows, drawn
  * with the same components as Today. A task still open on a past day gets the
- * Today / Tomorrow / Pick a day choices under it.
+ * Today / Tomorrow / Pick a day choices under it, unless it is an alarm: that
+ * has rung and is over (ADR-0050).
  *
  * Args (props):
  *   day: an entry from planWeek().
@@ -84,7 +86,7 @@ function Row({ row, now, canMove, indent, isFirst, isLast, actions }) {
   }
   const commitment = row.block?.commitment ?? row.commitment
   const phase = row.block?.phase ?? row.phase
-  const slipped = canMove && phase === 'past' && commitment.status === 'open'
+  const slipped = canMove && phase === 'past' && commitment.status === 'open' && !isAlarm(commitment)
   return (
     <View>
       {row.kind === 'block' ? (
@@ -131,6 +133,7 @@ function QuietRow({ row, onEdit }) {
   const { color } = useTheme()
   const { commitment, start } = row
   const wasDone = row.kind === 'was-done'
+  const alarm = isAlarm(commitment)
   return (
     <Pressable
       onPress={() => onEdit(commitment)}
@@ -139,13 +142,13 @@ function QuietRow({ row, onEdit }) {
       style={({ pressed }) => [styles.quiet, pressed && styles.pressed]}
     >
       <View style={styles.quietIcon}>
-        <Ionicons name={wasDone ? 'checkmark' : 'repeat'} size={18} color={color.textMuted} />
+        <Ionicons name={wasDone ? 'checkmark' : alarm ? 'alarm-outline' : 'repeat'} size={18} color={color.textMuted} />
       </View>
       <View style={styles.quietText}>
         <Text style={[styles.quietTitle, wasDone && styles.quietDone]} numberOfLines={2}>
           {commitment.text}
         </Text>
-        <Text style={styles.quietMeta}>{wasDone ? 'Done' : [start && clockTime(start), 'every week'].filter(Boolean).join(' · ')}</Text>
+        <Text style={styles.quietMeta}>{wasDone ? 'Done' : [alarm && 'Alarm', start && clockTime(start), 'every week'].filter(Boolean).join(' · ')}</Text>
       </View>
     </Pressable>
   )

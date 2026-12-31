@@ -55,7 +55,8 @@ class Recurrence(str, Enum):
 class CommitmentKind(str, Enum):
     """
     What sort of item a commitment is (ADR-0041). Drives defaults and the
-    icon the app shows; reminders and the Today timeline treat every kind alike.
+    icon the app shows; the Today timeline treats every kind alike. Only an
+    alarm rings at its time; the others get a reminder.
     """
 
     TODO = "todo"  # something to get done; may have no time, or a due-by
@@ -65,6 +66,7 @@ class CommitmentKind(str, Enum):
     FOCUS = "focus"  # a guarded deep-work block
     ROUTINE = "routine"  # a recurring personal habit: gym, nap, meals
     FOLLOW_UP = "follow_up"  # chase a reply; a task for a day, no reminder (ADR-0049)
+    ALARM = "alarm"  # rings at its time like an alarm clock; asked for as one (ADR-0050)
 
 
 class CommitmentBase(BaseModel):

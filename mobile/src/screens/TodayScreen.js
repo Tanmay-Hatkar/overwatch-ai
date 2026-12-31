@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
 import { useAuth } from '../contexts/AuthContext'
+import { hasRung, isAlarm } from '../lib/kinds'
 import { dailyNoteFor, firstNameOf, greetingFor } from '../lib/focus'
 import { daySummary, pickNowNext, planToday, todaySections } from '../lib/today'
 import { formatDuration } from '../lib/duration'
@@ -19,6 +20,7 @@ import {
 import TodoItem from '../components/TodoItem'
 import SwipeRow from '../components/SwipeRow'
 import TimelineBlock, { AllDayEvent, NowLine, TimelineEvent } from '../components/TimelineBlock'
+import AlarmNotice from '../components/AlarmNotice'
 import GuardStatusCard from '../components/GuardStatusCard'
 import NowNextCard from '../components/NowNextCard'
 import AddEditTodoModal from '../components/AddEditTodoModal'
@@ -61,7 +63,11 @@ const DAILY_NOTE_SHORTCUT = {
  * (ADR-0049): its next day is a Sunday, or the third had no reply.
  *
  * "Move it" on the Now card and on each open row offers a few times to move to
- * in one tap, with an Undo above the chat bar (ADR-0053).
+ * in one tap, with an Undo above the chat bar (ADR-0053). An alarm that already
+ * rang is over, so it has none.
+ *
+ * With an alarm set (ADR-0050), a notice says if this phone would keep it from
+ * ringing properly, with the setting to change.
  *
  * A new device gets a short walkthrough of the core loop on top of this
  * screen once; "How it works" in the header replays it (ADR-0032).
@@ -180,7 +186,7 @@ export default function TodayScreen({ navigation }) {
     )
   }
 
-  const moveFromRow = (commitment) => moveTime.ask(commitment, 'row')
+  const moveFromRow = (commitment) => (hasRung(commitment, now) ? undefined : (c) => moveTime.ask(c, 'row'))
 
   function renderRow(item, index, section) {
     const edges = { isFirst: index === 0, isLast: index === section.data.length - 1 }
@@ -188,12 +194,12 @@ export default function TodayScreen({ navigation }) {
     if (item.kind === 'event') return <TimelineEvent key={item.key} entry={item.entry} {...edges} />
     if (item.kind === 'all-day') return <AllDayEvent key={item.key} event={item.event} {...edges} />
     if (item.kind === 'block') {
-      return <TimelineBlock key={item.key} block={item.block} onToggle={handleToggle} onPress={(c) => openEdit(c)} onMove={moveFromRow} {...edges} />
+      return <TimelineBlock key={item.key} block={item.block} onToggle={handleToggle} onPress={(c) => openEdit(c)} onMove={moveFromRow(item.block.commitment)} {...edges} />
     }
     const { commitment } = item
     return (
       <SwipeRow key={item.key} done={commitment.status === 'done'} onComplete={() => handleToggle(commitment)}>
-        <TodoItem commitment={commitment} onToggle={handleToggle} onPress={(c) => openEdit(c)} onMove={moveFromRow} />
+        <TodoItem commitment={commitment} onToggle={handleToggle} onPress={(c) => openEdit(c)} onMove={moveFromRow(commitment)} />
       </SwipeRow>
     )
   }
@@ -219,6 +225,7 @@ export default function TodayScreen({ navigation }) {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={color.accent} />}
       >
         <GuardStatusCard now={now} />
+        {commitments.some((c) => isAlarm(c) && c.status === 'open') && <AlarmNotice style={styles.alarmNotice} />}
         <DailyNoteShortcut mode={noteMode} onPress={() => navigation.navigate('Reflect', { mode: noteMode })} />
         {focus && (
           <NowNextCard
@@ -322,7 +329,7 @@ export default function TodayScreen({ navigation }) {
 
       <ConfirmModal
         visible={!!pendingDelete}
-        title="Delete todo?"
+        title={isAlarm(pendingDelete) ? 'Delete alarm?' : 'Delete todo?'}
         message={pendingDelete?.text}
         confirmLabel="Delete"
         destructive
@@ -390,6 +397,7 @@ const CAPTURE_HEIGHT = 56
 const useStyles = makeStyles(({ color, elevation, scheme }) => ({
   container: { flex: 1, backgroundColor: color.background },
   center: { flex: 1, backgroundColor: color.background, alignItems: 'center', justifyContent: 'center' },
+  alarmNotice: { marginTop: 0, marginBottom: spacing.md },
   shortcut: {
     flexDirection: 'row',
     alignItems: 'center',

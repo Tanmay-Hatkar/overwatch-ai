@@ -89,6 +89,16 @@ describe('TodayScreen — Move it', () => {
     expect(updateCommitment).toHaveBeenLastCalledWith('plants', { due_at: null })
   })
 
+  it('offers none on an alarm that already rang, and does on one still to come', async () => {
+    const hours = (n) => new Date(Date.now() + n * 3_600_000).toISOString()
+    const alarm = { kind: 'alarm', status: 'open', recurrence: 'none' }
+    rows = [prep, { ...alarm, id: 'rang', text: 'Wake up', due_at: hours(-30) }, { ...alarm, id: 'next', text: 'Train', due_at: hours(30) }]
+    const screen = await renderToday()
+    expect(screen.getByLabelText('Edit Wake up')).toBeTruthy()
+    expect(screen.queryByLabelText('Move Wake up to another time')).toBeNull()
+    expect(screen.getByLabelText('Move Train to another time')).toBeTruthy()
+  })
+
   it.each(['before', 'after'])('keeps the Undo of a move saved %s an earlier undo finishes', async (when) => {
     const screen = await renderToday()
     await press(screen.getByLabelText('Move Interview prep'))

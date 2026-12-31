@@ -127,6 +127,7 @@ export class PreviewBackend {
       reminder_phrase: null,
       duration_minutes: body.duration_minutes ?? null,
       focus: !!body.focus,
+      kind: body.kind ?? 'todo',
       group_name: 'General',
       status: 'open',
       created_at: iso,

@@ -24,6 +24,7 @@ import expo.modules.kotlin.modules.ModuleDefinition
  *
  * JS-callable functions: ring, cancelRing, checkFullScreenIntentPermission,
  * openFullScreenIntentSettings, drainPendingRingActions.
+ * For alarms the user asked for (ADR-0050): alarmReadiness, openAlarmSetting.
  * JS-listenable event: "ringAction" -> { id, commitmentId, action }.
  */
 private class MissingContextException :
@@ -59,6 +60,41 @@ class RingAlarmModule : Module() {
                 @Suppress("UnspecifiedRegisterReceiverFlag")
                 context.registerReceiver(liveActionReceiver, filter)
             }
+        }
+
+        // With notifications off nothing shows Stop: opening the app must.
+        OnActivityEntersForeground {
+            val context = appContext.reactContext ?: return@OnActivityEntersForeground
+            if (AlarmStore.ringing(context).isNotEmpty()) context.startActivity(AlarmActivity.intent(context))
+        }
+
+        /** What Android currently allows an alarm to do; each false has a switch in [openAlarmSetting]. */
+        AsyncFunction("alarmReadiness") {
+            val context = appContext.reactContext ?: throw MissingContextException()
+            mapOf(
+                "notifications" to AlarmNotifier.canShow(context),
+                "exact" to AlarmClock.canBeExact(context),
+                "fullScreen" to (
+                    Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
+                        NotificationManagerCompat.from(context).canUseFullScreenIntent()
+                    ),
+            )
+        }
+
+        /** Open the system switch for one of alarmReadiness' keys. */
+        AsyncFunction("openAlarmSetting") { key: String ->
+            val context = appContext.reactContext ?: throw MissingContextException()
+            val app = Uri.parse("package:${context.packageName}")
+            val intent = when {
+                key == "exact" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, app)
+                key == "fullScreen" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ->
+                    Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, app)
+                key == "notifications" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ->
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                else -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app)
+            }
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
 
         OnDestroy {

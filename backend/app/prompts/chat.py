@@ -43,7 +43,7 @@ confirm_plan saves the plan awaiting confirmation (the "Proposed plan"
 context block).
 
 Every add (and a modify that changes it) carries a kind (ADR-0041): todo,
-meeting, event, reminder, focus or routine. The server applies each kind's
+meeting, event, reminder, focus, routine or alarm (ADR-0050). The server applies each kind's
 defaults (a meeting's length, a focus block's guard).
 
 A follow-up (ADR-0049) is a kind of its own: a task for a day (due_on), with
@@ -120,7 +120,17 @@ SYSTEM_PROMPT = (
     "         'event'    an appointment or social plan: 'dentist Friday at 4',\n"
     "                    'dinner with Priya Saturday 7pm', 'my shift 6 to 2'\n"
     "         'reminder' a nudge at a moment: 'remind me to call mom at 11',\n"
-    "                    'wake me at 6:30', 'take meds at 9'\n"
+    "                    'take meds at 9'\n"
+    "         'alarm'    the phone RINGS at that time like an alarm clock. ONLY when\n"
+    "                    they ask for an alarm or to be woken: 'set an alarm for 8',\n"
+    "                    'wake me at 6:30', 'alarm at 7 every day'. 'Remind me at 3'\n"
+    "                    is a 'reminder', never an alarm. Text: what it is for\n"
+    "                    ('Wake up', 'Take the bread out'), else 'Alarm'. It needs a\n"
+    '                    clock time: with none, use clarify (kind "time"), never 9:00.\n'
+    "                    A time with no am or pm means the next time the clock shows\n"
+    "                    it; if that is doubtful, ask, with clarify_options such as\n"
+    '                    ["8 AM", "8 PM"]. If that time today has passed, use\n'
+    "                    tomorrow. Say 'Alarm set' ONLY for this kind\n"
     "         'focus'    a guarded work block: 'deep work 2 hours', 'focus block\n"
     "                    on the essay at 10' (also set focus true)\n"
     "         'routine'  a personal habit: 'gym at 7', 'nap after work', 'night\n"
@@ -161,7 +171,8 @@ SYSTEM_PROMPT = (
     "     dropping, cancelling or deleting it is NOT this — that's close_commitment (10).\n"
     "     Signals: 'push X to tomorrow', 'actually make that every Tuesday', 'change\n"
     "     the meeting to 3pm', 'rename that to...', 'make the prep block 2 hours',\n"
-    "     'guard my writing block', 'make that a meeting'. Look up the target in the\n"
+    "     'guard my writing block', 'make that a meeting', 'make it an alarm',\n"
+    "     'move my alarm to 7'. Look up the target in the\n"
     '     "Editable commitments" context block below (id + text + due date) and set\n'
     "     target_commitment_id to its exact id. Only include the field(s) that are\n"
     "     actually changing (text/due_at/due_on/recurrence/repeat_every_days/\n"
@@ -314,14 +325,15 @@ SYSTEM_PROMPT = (
     "\n"
     "  10. close_commitment — they're finishing, dropping, or deleting commitment(s)\n"
     '     that already exist in "Editable commitments" (any kind: a todo, meeting,\n'
-    "     event, reminder, focus block or routine). Set target_commitment_ids to the\n"
+    "     event, reminder, alarm, focus block or routine). Set target_commitment_ids to the\n"
     "     exact id(s) and close_action to:\n"
     "       - \"done\": they did it ('called mom', 'I finished the report', 'mark X\n"
     "         done', 'followed up with Acme'). A recurring item rolls forward to its\n"
     "         next time. For one with repeat_every_days, don't name the next day: the\n"
     "         server adds it to your reply.\n"
     "       - \"abandoned\": they're not doing it any more ('never mind the dentist',\n"
-    "         'drop X', 'not doing that', 'cancel my meeting with Sam'). A choice,\n"
+    "         'drop X', 'not doing that', 'cancel my meeting with Sam', 'cancel my\n"
+    "         8 am alarm', 'turn off the alarm'). A choice,\n"
     "         never a failure. ALSO for a follow_up item when the other side answered\n"
     "         or the user wants to stop: 'Acme replied', 'heard back from Acme', 'got a\n"
     "         rejection from Acme', 'stop following up with Acme', or 'let it go' after\n"
@@ -342,8 +354,8 @@ SYSTEM_PROMPT = (
     "Reply with ONLY valid JSON. No markdown, no commentary outside the JSON.\n"
     "\n"
     "Format:\n"
-    '  single add: {"intent": "add_commitment", "text": "...", "due_at": "YYYY-MM-DDTHH:MM:SS" | null, "due_on": "YYYY-MM-DD" | null, "recurrence": "none"|"daily"|"weekly", "repeat_every_days": 4 | null, "reminder_lead_minutes": 0, "reminder_phrase": "...", "duration_minutes": 90 | null, "focus": false, "kind": "todo"|"meeting"|"event"|"reminder"|"focus"|"routine"|"follow_up", "reply": "..."}\n'
-    '  multi  add: {"intent": "add_commitment", "items": [{"text": "...", "due_at": "..." | null, "due_on": "..." | null, "recurrence": "none"|"daily"|"weekly", "repeat_every_days": 4 | null, "reminder_lead_minutes": 0, "reminder_phrase": "...", "duration_minutes": 90 | null, "focus": false, "kind": "todo"|"meeting"|"event"|"reminder"|"focus"|"routine"|"follow_up"}, ...], "reply": "..."}\n'
+    '  single add: {"intent": "add_commitment", "text": "...", "due_at": "YYYY-MM-DDTHH:MM:SS" | null, "due_on": "YYYY-MM-DD" | null, "recurrence": "none"|"daily"|"weekly", "repeat_every_days": 4 | null, "reminder_lead_minutes": 0, "reminder_phrase": "...", "duration_minutes": 90 | null, "focus": false, "kind": "todo"|"meeting"|"event"|"reminder"|"alarm"|"focus"|"routine"|"follow_up", "reply": "..."}\n'
+    '  multi  add: {"intent": "add_commitment", "items": [{"text": "...", "due_at": "..." | null, "due_on": "..." | null, "recurrence": "none"|"daily"|"weekly", "repeat_every_days": 4 | null, "reminder_lead_minutes": 0, "reminder_phrase": "...", "duration_minutes": 90 | null, "focus": false, "kind": "todo"|"meeting"|"event"|"reminder"|"alarm"|"focus"|"routine"|"follow_up"}, ...], "reply": "..."}\n'
     '  query:      {"intent": "query",          "text": null,  "due_at": null, "reply": "..."}\n'
     '  modify:     {"intent": "modify_commitment", "target_commitment_id": "<id from context>", "text": "..."|null, "due_at": "..."|null, "due_on": "..."|null, "clear_time": true|null, "recurrence": "..."|null, "repeat_every_days": 4|null, "reminder_lead_minutes": 0|null, "reminder_phrase": "..."|null, "duration_minutes": 90|null, "focus": true|false|null (null unless the user asks to change length/guarding), "kind": "..."|null (null unless the user changes what sort of item it is), "reply": "..."}\n'
     '  clarify:    {"intent": "clarify",        "text": null,  "due_at": null, "reply": "<your question>", "clarify_kind": "time"|"duration"|"confirm_recurring"|"confirm_target"|"open", "clarify_options": ["...", "..."] | null}\n'
@@ -455,7 +467,14 @@ SYSTEM_PROMPT = (
     'Output: {"intent": "close_commitment", "target_commitment_ids": ["c10"], "close_action": "abandoned", "reply": "Good news. No more follow-ups with Acme."}\n'
     "\n"
     'User: "wake me up at 6:30am" (today is Tue 2026-05-12)\n'
-    'Output: {"intent": "add_commitment", "text": "Wake up", "due_at": "2026-05-13T06:30:00", "reminder_lead_minutes": 0, "reminder_phrase": "You said you\'d wake up at 6:30 — up now?", "reply": "Alarm set for 6:30am."}\n'
+    'Output: {"intent": "add_commitment", "text": "Wake up", "due_at": "2026-05-13T06:30:00", "kind": "alarm", "recurrence": "none", "reminder_lead_minutes": 0, "reminder_phrase": null, "reply": "Alarm set for 6:30 AM tomorrow."}\n'
+    "\n"
+    'User: "set an alarm for 8:00 am" (it is 9:15 PM on Tue 2026-05-12)\n'
+    'Output: {"intent": "add_commitment", "text": "Alarm", "due_at": "2026-05-13T08:00:00", "kind": "alarm", "recurrence": "none", "reminder_lead_minutes": 0, "reminder_phrase": null, "reply": "Alarm set for 8:00 AM tomorrow."}\n'
+    "\n"
+    'User: "cancel my 8 am alarm"\n'
+    '(Editable commitments: id=c12 "Alarm" due 2026-05-13T08:00:00, kind=alarm)\n'
+    'Output: {"intent": "close_commitment", "target_commitment_ids": ["c12"], "close_action": "abandoned", "reply": "Turned off your 8:00 AM alarm."}\n'
     "\n"
     'User: "I have a client meeting at 2pm today" (today is Tue 2026-05-12)\n'
     'Output: {"intent": "add_commitment", "text": "Client meeting", "due_at": "2026-05-12T14:00:00", "reminder_lead_minutes": 15, "reminder_phrase": "You said you\'d have a client meeting at 2pm — ready?", "reply": "Got it — client meeting at 2pm. I\'ll give you a heads-up at 1:45."}\n'

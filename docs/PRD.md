@@ -129,7 +129,8 @@ where it's deliberately headed next, not the original MVP guess.
 - "Upcoming", a page for looking around beyond today (ADR-0051): last week,
   this week and next week, only the days with something planned. It shows what
   was done and what slipped; a missed task, or one with no day, moves in one
-  tap, with Undo. No scores or summaries
+  tap, with Undo. An alarm that already rang is over, so it isn't offered
+  another day. No scores or summaries
 - Google Calendar connect from the app (Settings), with today's events
   shown read-only on the Today timeline next to the user's blocks, so the
   day is planned around fixed meetings (ADR-0031)
@@ -161,6 +162,10 @@ where it's deliberately headed next, not the original MVP guess.
   reminder answered from the notification (Start / Done / Later), Start runs
   a live timer on the lock screen and status bar, and one starred must-do a
   day gets louder if ignored
+- Alarms (ADR-0050): "set an alarm for 8", "wake me at 6:30 every day" rings
+  the Android phone at that time, full screen, until Stop or Snooze. "Remind
+  me" stays a reminder. Alarms are made in chat; the edit sheet changes or
+  deletes one
 - Ring alarm for ignored meetings and events (ADR-0019, ADR-0044)
 - Home-screen widget (ADR-0020)
 - **Usage-aware, plan-aware distraction intervention — in progress.**

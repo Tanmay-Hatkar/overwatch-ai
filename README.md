@@ -47,6 +47,7 @@ pointed at the production backend) and publishes it here:
 6. Optional: star one task a day as **Today's must-do** to get louder nudges
    for it. If Settings shows *Let the last call fill the screen*, tap
    **Allow** so its late-day last call can take over the screen (Android 14+).
+   The same switch lets an alarm asked for in chat fill the lock screen.
 
 Later builds install over the old one from the same link, no uninstall
 needed. The build is arm64 only and signed with a release key held in the

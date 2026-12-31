@@ -462,3 +462,50 @@ cases:
       recurrence: none
       kind: follow_up
       due_at_null: true
+
+  # ---------------------------------------------------------------------
+  # alarm (ADR-0050: only an alarm or being woken rings; the rest reminds)
+  # ---------------------------------------------------------------------
+  - id: alarm_set_for_a_time
+    category: alarm
+    pipeline: chat
+    now: "2026-05-12T21:15:00"
+    timezone: America/Toronto
+    message: "set an alarm for 8:00 am"
+    expect:
+      intent: add_commitment
+      kind: alarm
+      due_at_date: "2026-05-13"
+      due_at_time: "08:00"
+
+  - id: alarm_wake_me
+    category: alarm
+    pipeline: chat
+    now: "2026-05-12T21:15:00"
+    timezone: America/Toronto
+    message: "wake me at 6:30 every day"
+    expect:
+      intent: add_commitment
+      kind: alarm
+      recurrence: daily
+      due_at_time: "06:30"
+
+  - id: remind_me_is_not_an_alarm
+    category: alarm
+    pipeline: chat
+    now: "2026-05-12T21:15:00"
+    timezone: America/Toronto
+    message: "remind me to call mom at 3pm tomorrow"
+    expect:
+      intent: add_commitment
+      kind: reminder
+      due_at_time: "15:00"
+
+  - id: alarm_without_a_time_asks
+    category: alarm
+    pipeline: chat
+    now: "2026-05-12T21:15:00"
+    timezone: America/Toronto
+    message: "set an alarm"
+    expect:
+      intent: clarify

@@ -79,6 +79,10 @@ for ten minutes (ADR-0019), and only once Today had been opened.
 - An alarm's title is in storage that is readable before the phone is unlocked.
 - One due while the phone was off rings when it is back on if that is within ten
   minutes, and is shown as missed after that.
+- The phone plans later rings itself for daily and weekly alarms only. One that
+  repeats every N days needs the server to record its Done first, so it does not
+  ring again if that Done is undone and never redone, or if the phone stays
+  offline past the next due time.
 - After a force stop nothing rings until the app is opened, and a Do Not
   Disturb mode that silences alarms silences it. Android rules, for every app.
 - It keeps its moment, not its clock time, when the user changes time zone.

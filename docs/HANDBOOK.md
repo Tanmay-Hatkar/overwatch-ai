@@ -252,10 +252,11 @@ cd backend && pytest
 # Mobile (Jest + ESLint, same as CI)
 cd mobile && npm test && npm run lint
 
-# Focus guard and task nudge Kotlin on a plain JVM (needs kotlinc + java on PATH
+# Focus guard, task nudge and alarm Kotlin on a plain JVM (needs kotlinc + java on PATH
 # and a dir with junit.jar, hamcrest.jar, json.jar; see the CI job for versions)
 mobile/modules/focus-guard/scripts/test-jvm.sh <libs-dir>
 mobile/modules/task-nudges/scripts/test-jvm.sh <libs-dir>
+mobile/modules/ring-alarm/scripts/test-jvm.sh <libs-dir>
 ```
 
 ---

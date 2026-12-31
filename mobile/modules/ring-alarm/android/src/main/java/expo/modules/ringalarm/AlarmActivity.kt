@@ -67,7 +67,7 @@ class AlarmActivity : AppCompatActivity() {
         }
         handler.postDelayed(giveUp, AlarmPlan.giveUpDelay(ringing, System.currentTimeMillis()))
         findViewById<TextView>(R.id.alarmTime).text = AlarmNotifier.clock(this, alarm.sinceMillis)
-        findViewById<TextView>(R.id.alarmText).text = 
+        findViewById<TextView>(R.id.alarmText).text =
             AlarmNotifier.title(this, AlarmStore.items(this).find { it.id == alarm.id })
         findViewById<Button>(R.id.alarmStop).setOnClickListener { AlarmClock.stop(this, alarm.id) }
         findViewById<Button>(R.id.alarmSnooze).apply {

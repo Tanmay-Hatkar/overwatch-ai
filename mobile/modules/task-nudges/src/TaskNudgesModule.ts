@@ -1,5 +1,6 @@
 import { NativeModule, requireNativeModule } from 'expo'
 import type {
+  FocusSession,
   NativeUsageEvent,
   NotificationLimits,
   NudgeSettings,
@@ -20,6 +21,18 @@ declare class TaskNudgesModule extends NativeModule<TaskNudgesEvents> {
   stopTimer(commitmentId: string, outcome: 'done' | 'dropped' | 'deleted'): Promise<boolean>
   /** A task was reopened in the app: withdraw a queued Done / Drop and stop treating it as closed. */
   reopenTask(commitmentId: string): Promise<boolean>
+  /** Start a session on a commitment the server returned, guarded at once. Null when it can't start. */
+  startSession(commitmentJson: string, minutes: number): Promise<FocusSession | null>
+  /** Done: stop the clock, which leaves the question to answer. */
+  finishSession(): Promise<FocusSession | null>
+  /** Yes closes the task; Not yet, and Stop, leave it open. Stops the clock if it still runs. */
+  answerSession(commitmentId: string, done: boolean): Promise<FocusSession | null>
+  /** "+15 min". */
+  extendSession(): Promise<FocusSession | null>
+  resumeSession(): Promise<FocusSession | null>
+  /** Put an answered session's summary away. */
+  dismissSession(): Promise<boolean>
+  getSession(): Promise<FocusSession | null>
   /** The phone's 12/24-hour clock setting. */
   is24HourClock(): boolean
   /** Which notifications Android reports as off, silent or hidden. */

@@ -4,6 +4,7 @@ import { Ionicons } from '@react-native-vector-icons/ionicons'
 import { useAuth } from '../contexts/AuthContext'
 import { hasRung, isAlarm } from '../lib/kinds'
 import { dailyNoteFor, firstNameOf, greetingFor } from '../lib/focus'
+import { FEATURES } from '../lib/features'
 import { daySummary, pickNowNext, planToday, todaySections } from '../lib/today'
 import { formatDuration } from '../lib/duration'
 import { useNow } from '../lib/useNow'
@@ -28,11 +29,9 @@ import ConfirmModal from '../components/ConfirmModal'
 import MoveSheet from '../components/MoveSheet'
 import UndoBar from '../components/UndoBar'
 import FollowUpQuestion from '../components/FollowUpQuestion'
-import OnboardingModal from '../components/OnboardingModal'
 import ScreenHeader from '../components/ScreenHeader'
 import IconButton from '../components/IconButton'
 import EmptyState from '../components/EmptyState'
-import { useOnboarding } from '../onboarding/useOnboarding'
 import { contentMaxWidth, makeStyles, radius, spacing, type, useTheme, weight } from '../theme'
 
 // The Today shortcut to the day's note on the Reflect tab (ADR-0033).
@@ -42,7 +41,8 @@ const DAILY_NOTE_SHORTCUT = {
 }
 
 /**
- * TodayScreen — the home screen: planning this one day (ADR-0028).
+ * TodayScreen — planning this one day (ADR-0028). The app opens on Focus
+ * (ADR-0054); chat opens from the bar at the bottom of this screen.
  *
  * Top to bottom: the Now/Next card (the block in progress, or the next
  * one), a one-line "x of y done" summary of today's plan, today's
@@ -55,9 +55,9 @@ const DAILY_NOTE_SHORTCUT = {
  * can be swiped right to mark it done; calendar events are read-only.
  *
  * Carried-over items read "from earlier" in a quiet warm grey, never "overdue" in red
- * (ADR-0025, PRD §5 principle 3). Weekly goals, chat and the daily notes
- * are tabs of their own (ADR-0033); a card under the greeting opens the
- * morning brief or evening reflection, whichever fits the time of day.
+ * (ADR-0025, PRD §5 principle 3). The link to the morning brief or evening
+ * reflection, and the alarm notice, show only while their part of the app is
+ * switched on (lib/features.js).
  *
  * Finishing a follow-up can bring up one question on a card above the chat bar
  * (ADR-0049): its next day is a Sunday, or the third had no reply.
@@ -68,15 +68,11 @@ const DAILY_NOTE_SHORTCUT = {
  *
  * With an alarm set (ADR-0050), a notice says if this phone would keep it from
  * ringing properly, with the setting to change.
- *
- * A new device gets a short walkthrough of the core loop on top of this
- * screen once; "How it works" in the header replays it (ADR-0032).
  */
 export default function TodayScreen({ navigation }) {
   const styles = useStyles()
   const { color } = useTheme()
-  const { user, preview } = useAuth()
-  const onboarding = useOnboarding()
+  const { user } = useAuth()
   const now = useNow()
   const { commitments, events, loading, refreshing, asking, load, refresh, toggle, remove, save, putBack, stopAsking } =
     useCommitments('today')
@@ -159,11 +155,6 @@ export default function TodayScreen({ navigation }) {
     openEdit(commitment, source)
   }
 
-  function tryExample(message) {
-    onboarding.close()
-    navigation.navigate('Chat', { draft: message })
-  }
-
   async function handleSave(fields) {
     setModalVisible(false)
     await save(editing, fields, editSource)
@@ -214,7 +205,6 @@ export default function TodayScreen({ navigation }) {
             {isFocusGuardSupported() && (
               <IconButton icon="shield-checkmark-outline" label="Distraction guard" tone="plain" size={24} onPress={openFocusGuard} />
             )}
-            <IconButton icon="help-circle-outline" label="How it works" tone="plain" size={24} onPress={onboarding.replay} />
             <IconButton icon="settings-outline" label="Settings" tone="plain" size={24} onPress={() => navigation.navigate('Settings')} />
           </>
         }
@@ -225,8 +215,10 @@ export default function TodayScreen({ navigation }) {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={color.accent} />}
       >
         <GuardStatusCard now={now} />
-        {commitments.some((c) => isAlarm(c) && c.status === 'open') && <AlarmNotice style={styles.alarmNotice} />}
-        <DailyNoteShortcut mode={noteMode} onPress={() => navigation.navigate('Reflect', { mode: noteMode })} />
+        {FEATURES.alarms && commitments.some((c) => isAlarm(c) && c.status === 'open') && <AlarmNotice style={styles.alarmNotice} />}
+        {FEATURES.reflect && (
+          <DailyNoteShortcut mode={noteMode} onPress={() => navigation.navigate('Reflect', { mode: noteMode })} />
+        )}
         {focus && (
           <NowNextCard
             focus={focus}
@@ -335,13 +327,6 @@ export default function TodayScreen({ navigation }) {
         destructive
         onConfirm={confirmDelete}
         onCancel={() => setPendingDelete(null)}
-      />
-
-      <OnboardingModal
-        visible={onboarding.visible}
-        preview={preview}
-        onClose={onboarding.close}
-        onTryExample={tryExample}
       />
     </View>
   )

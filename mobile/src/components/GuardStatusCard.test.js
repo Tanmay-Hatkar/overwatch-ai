@@ -206,7 +206,7 @@ describe('GuardStatusCard', () => {
     expect(await findByText(/Now open one of your distracting apps/)).toBeTruthy()
     expect(await findByLabelText('Test again')).toBeTruthy()
     await act(async () => guard.subscribeGuardTestAnswers.mock.calls[0][0]('went_back'))
-    expect(await findByText('It works: the popup opened. You tapped Go now.')).toBeTruthy()
+    expect(await findByText('It works: the popup opened. You tapped Go back.')).toBeTruthy()
   })
 
   it('says when the test could not start', async () => {
@@ -338,7 +338,7 @@ describe('GuardStatusCard', () => {
       serviceIs({ enabled: true, running: true })
       await act(async () => guard.subscribeGuardTestAnswers.mock.calls[0][0]('went_back'))
       await returnToApp()
-      expect(await findByText('It works: the popup opened. You tapped Go now.')).toBeTruthy()
+      expect(await findByText('It works: the popup opened. You tapped Go back.')).toBeTruthy()
       expect(await findByText('Guard ready')).toBeTruthy()
     })
 

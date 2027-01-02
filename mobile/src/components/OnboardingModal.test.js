@@ -1,12 +1,11 @@
 /**
- * OnboardingModal.test.js — stepping through the walkthrough, and the
- * example button on the last card (ADR-0032). One render per file; see
+ * OnboardingModal.test.js — stepping through the walkthrough's three cards
+ * (ADR-0032, ADR-0054). One render per file; see
  * src/screens/chatScreenTestUtils.js for why.
  */
 import { describe, it, expect, jest } from '@jest/globals'
 import { act, fireEvent, render } from '@testing-library/react-native'
 import OnboardingModal from './OnboardingModal'
-import { EXAMPLE_CHAT_MESSAGE } from '../onboarding/onboardingSteps'
 
 async function press(screen, label) {
   await act(async () => {
@@ -15,47 +14,33 @@ async function press(screen, label) {
 }
 
 describe('OnboardingModal', () => {
-  it('steps forward and back, then offers the example on the last card', async () => {
+  it('steps forward and back, can be skipped, and starts over when opened again', async () => {
     const onClose = jest.fn()
-    const onTryExample = jest.fn()
-    const screen = await render(
-      <OnboardingModal visible preview={false} onClose={onClose} onTryExample={onTryExample} />,
-    )
+    const modal = (visible) => <OnboardingModal visible={visible} preview={false} onClose={onClose} />
+    const screen = await render(modal(true))
 
-    expect(screen.getByText('Say what you’ll do')).toBeTruthy()
+    expect(screen.getByText('Say the one thing')).toBeTruthy()
     expect(screen.queryByText('Back')).toBeNull()
     await press(screen, 'Next')
-    expect(screen.getByText('See your day on Today')).toBeTruthy()
+    expect(screen.getByText('Drift, and hear yourself')).toBeTruthy()
     await press(screen, 'Back')
-    expect(screen.getByText('Say what you’ll do')).toBeTruthy()
+    expect(screen.getByText('Say the one thing')).toBeTruthy()
 
     await press(screen, 'Next')
     await press(screen, 'Next')
-    await press(screen, 'Next')
-    expect(screen.getByText('Get pulled back on time')).toBeTruthy()
-    expect(screen.getByText('Got it')).toBeTruthy()
-
-    await act(async () => {
-      fireEvent.press(screen.getByLabelText('Try an example in chat'))
-    })
-    expect(onTryExample).toHaveBeenCalledWith(EXAMPLE_CHAT_MESSAGE)
-
+    expect(screen.getByText('Say if you did it')).toBeTruthy()
     await press(screen, 'Got it')
     expect(onClose).toHaveBeenCalledTimes(1)
     await press(screen, 'Skip')
     expect(onClose).toHaveBeenCalledTimes(2)
 
     await act(async () => {
-      await screen.rerender(
-        <OnboardingModal visible={false} preview={false} onClose={onClose} onTryExample={onTryExample} />,
-      )
+      await screen.rerender(modal(false))
     })
     await act(async () => {
-      await screen.rerender(
-        <OnboardingModal visible preview={false} onClose={onClose} onTryExample={onTryExample} />,
-      )
+      await screen.rerender(modal(true))
     })
-    expect(screen.getByText('Say what you’ll do')).toBeTruthy()
-    expect(screen.queryByText('Get pulled back on time')).toBeNull()
+    expect(screen.getByText('Say the one thing')).toBeTruthy()
+    expect(screen.queryByText('Say if you did it')).toBeNull()
   })
 })

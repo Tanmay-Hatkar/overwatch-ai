@@ -5,7 +5,7 @@ import { hasSeenOnboarding, markOnboardingSeen } from './onboardingStore'
  * useOnboarding — whether the first-run walkthrough is open (ADR-0032).
  *
  * Opens it once, on first mount, when this device hasn't seen it yet.
- * Closing it (finish, skip, or the example button) remembers that, and
+ * Closing it (finish or skip) remembers that, and
  * `replay()` opens it again on demand from "How it works".
  *
  * Returns:

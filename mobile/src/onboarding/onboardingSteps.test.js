@@ -1,33 +1,20 @@
 /**
- * onboardingSteps.test.js — the walkthrough covers the core loop in order,
- * and the web preview's wording fits sample data (ADR-0030, ADR-0032).
+ * onboardingSteps.test.js — one card per moment of the app, in order, and
+ * the web preview says what it can't show (ADR-0030, ADR-0054).
  */
 import { describe, it, expect } from '@jest/globals'
-import { EXAMPLE_CHAT_MESSAGE, onboardingSteps } from './onboardingSteps'
+import { onboardingSteps } from './onboardingSteps'
 
 describe('onboardingSteps', () => {
-  it('walks through chat, Today, weekly goals and reminders', () => {
+  it('walks through start, drift and finish, each with a title and a line', () => {
     const steps = onboardingSteps()
-    expect(steps.map((s) => s.key)).toEqual(['chat', 'today', 'goals', 'reminders'])
-    for (const step of steps) {
-      expect(step.title).toBeTruthy()
-      expect(step.body).toBeTruthy()
-      expect(step.icon).toBeTruthy()
-    }
-    expect(EXAMPLE_CHAT_MESSAGE).toBeTruthy()
+    expect(steps.map((s) => s.key)).toEqual(['start', 'drift', 'finish'])
+    for (const step of steps) expect(step.title && step.body).toBeTruthy()
   })
 
-  it('in the app, never mentions the preview', () => {
-    const text = onboardingSteps({ preview: false }).map((s) => s.body).join(' ')
-    expect(text).not.toMatch(/preview|sample/i)
-  })
-
-  it('in the preview, says nothing is saved and reminders are Android-only', () => {
-    const [chat, today, , reminders] = onboardingSteps({ preview: true })
-    expect(chat.body).toMatch(/sample data/)
-    expect(chat.body).toMatch(/won’t save/)
-    expect(today.body).toMatch(/sample day/)
-    expect(reminders.body).toMatch(/Android app/)
-    expect(reminders.body).toMatch(/can’t send reminders/)
+  it('mentions the preview only in the preview, where there is no popup', () => {
+    const words = (preview) => onboardingSteps({ preview }).map((s) => s.body).join(' ')
+    expect(words(false)).not.toMatch(/preview/i)
+    expect(words(true)).toMatch(/Android app/)
   })
 })

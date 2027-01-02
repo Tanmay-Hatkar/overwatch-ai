@@ -4,7 +4,7 @@
  * carried-over items. One scenario per file; see chatScreenTestUtils.js.
  */
 import { describe, it, expect, jest, beforeAll, afterAll } from '@jest/globals'
-import { fireEvent, render, waitFor } from '@testing-library/react-native'
+import { render, waitFor } from '@testing-library/react-native'
 import { NavigationContainer } from '@react-navigation/native'
 
 // 2pm local; only Date is faked so the screen's timers and promises run normally.
@@ -73,10 +73,9 @@ describe('TodayScreen', () => {
     expect(screen.getAllByLabelText('Guarded block').length).toBeGreaterThan(0)
 
     // Weekly goals and section tags are off this screen (ADR-0028); goals
-    // are a tab (ADR-0033), and at 2pm the shortcut offers the morning brief.
+    // are put away, and so is the link to the day's note (ADR-0054).
     expect(screen.queryByText('This week')).toBeNull()
     expect(screen.queryByText('Errands')).toBeNull()
-    fireEvent.press(screen.getByLabelText('Morning brief'))
-    expect(navigation.navigate).toHaveBeenCalledWith('Reflect', { mode: 'morning' })
+    expect(screen.queryByLabelText('Morning brief')).toBeNull()
   })
 })

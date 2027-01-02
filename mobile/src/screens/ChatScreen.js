@@ -10,6 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { deleteCommitment, getChatHistory, lockDayPlan, sendChatMessage, updateCommitment } from '../api'
 import { contentMaxWidth, font, makeStyles, radius, spacing, type, useTheme, weight } from '../theme'
 import ScreenHeader from '../components/ScreenHeader'
@@ -20,6 +21,7 @@ import AlarmNotice from '../components/AlarmNotice'
 import FollowUpQuestion from '../components/FollowUpQuestion'
 import { setAlarms } from '../lib/alarms'
 import { reopenChanges } from '../lib/dayTasks'
+import { FEATURES } from '../lib/features'
 import { changedTasks, commitmentDetail, mergeReceipts, receiptFor } from '../lib/chatReceipts'
 import { pendingPlanTurn, planUsage } from '../lib/dayPlan'
 import { syncFocusPlan } from '../lib/focusGuard'
@@ -29,13 +31,14 @@ import QuickPlanChips from '../components/QuickPlanChips'
 import { planProps } from '../lib/usageEvents'
 import { speak, speakableText, stopSpeaking } from '../lib/speech'
 import { readAutoRead, writeAutoRead, AUTO_READ_DEFAULT } from '../lib/voicePrefs'
+import { useKeyboardUp } from '../lib/useKeyboardUp'
 import { useVoiceInput } from '../lib/useVoiceInput'
 import IconButton from '../components/IconButton'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
 
 const MAX_HISTORY_TURNS = 20
 const HISTORY_FOR_PROMPT = 10
-// Coming back to the Chat tab reloads history (server-written turns such
+// Coming back to Chat reloads history (server-written turns such
 // as stale check-ins), unless it was loaded this recently.
 const FOCUS_RELOAD_MIN_MS = 2000
 // Starters under an empty composer; tapping one only types it in.
@@ -100,8 +103,10 @@ export const LOCK_IN_MESSAGE = 'Lock it in'
 export default function ChatScreen({ navigation, route }) {
   const styles = useStyles()
   const { color } = useTheme()
+  const insets = useSafeAreaInsets()
+  const keyboardUp = useKeyboardUp()
   const [history, setHistory] = useState([])
-  // The walkthrough's example button opens chat with a line already typed
+  // Another screen can open chat with a line already typed
   // (ADR-0032); it's only a draft, so nothing is sent until the user taps send.
   // The tab stays mounted, so a draft arriving later replaces the input too;
   // the param is cleared once applied so the same draft can be sent again.
@@ -158,7 +163,7 @@ export default function ChatScreen({ navigation, route }) {
     setSpeakingId(null)
   }, [])
 
-  // Leaving the tab stops reading and listening; Chat stays mounted (ADR-0033).
+  // Leaving Chat stops reading and listening; Chat stays mounted (ADR-0033).
   useEffect(() => {
     const offBlur = navigation?.addListener?.('blur', () => {
       focusedRef.current = false
@@ -404,14 +409,17 @@ export default function ChatScreen({ navigation, route }) {
       <ScreenHeader
         title="Chat"
         right={
-          voice.available ? (
-            <IconButton
-              icon={autoRead ? 'volume-high-outline' : 'volume-mute-outline'}
-              label={autoRead ? 'Read replies aloud: on' : 'Read replies aloud: off'}
-              tone="plain"
-              onPress={toggleAutoRead}
-            />
-          ) : null
+          <>
+            {voice.available && (
+              <IconButton
+                icon={autoRead ? 'volume-high-outline' : 'volume-mute-outline'}
+                label={autoRead ? 'Read replies aloud: on' : 'Read replies aloud: off'}
+                tone="plain"
+                onPress={toggleAutoRead}
+              />
+            )}
+            <IconButton icon="close" label="Back" tone="plain" size={24} onPress={() => navigation.goBack()} />
+          </>
         }
       />
 
@@ -459,7 +467,7 @@ export default function ChatScreen({ navigation, route }) {
         />
       )}
 
-      <View style={styles.composerBar}>
+      <View style={[styles.composerBar, { paddingBottom: (keyboardUp ? 0 : insets.bottom) + spacing.md }]}>
         {showSuggestions && (
           <ScrollView
             horizontal
@@ -673,7 +681,7 @@ function ChatBubble({ turn, isLatest, onChipTap, onUndo, speaking, onReadAloud, 
         />
       )}
       {!!turn.receipt && <Receipt receipt={turn.receipt} onUndo={() => onUndo(turn.receipt)} />}
-      {!!turn.alarm && turn.receipt?.undoState !== 'done' && <AlarmNotice isSet={turn.alarm.isSet} />}
+      {FEATURES.alarms && !!turn.alarm && turn.receipt?.undoState !== 'done' && <AlarmNotice isSet={turn.alarm.isSet} />}
       {isLatest && !!turn.followUps && (
         <FollowUpQuestion
           commitments={turn.followUps}
@@ -921,7 +929,6 @@ const useStyles = makeStyles(({ color, elevation, scheme }) => ({
   composerBar: {
     paddingHorizontal: spacing.xl,
     paddingTop: spacing.sm,
-    paddingBottom: spacing.md,
     backgroundColor: color.background,
   },
   suggestionsScroll: { flexGrow: 0, width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center', marginBottom: spacing.sm },

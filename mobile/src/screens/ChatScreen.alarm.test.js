@@ -1,12 +1,12 @@
 /**
  * ChatScreen.alarm.test.js — an alarm asked for in chat is set on the phone
- * with the reply, without opening Today, and the reply says what this phone
- * would keep from it (ADR-0050). One scenario per file; see
+ * with the reply, without opening Today (ADR-0050). The notice about ringing
+ * is put away (ADR-0054); an older server may still make the alarm. One scenario per file; see
  * chatScreenTestUtils.js for why.
  */
 import { afterAll, beforeAll, it, expect, jest } from '@jest/globals'
 import { Platform } from 'react-native'
-import { act, fireEvent, render, waitFor } from '@testing-library/react-native'
+import { render, waitFor } from '@testing-library/react-native'
 
 jest.mock('../api', () => ({
   sendChatMessage: jest.fn(),
@@ -30,7 +30,7 @@ afterAll(() => {
   Platform.OS = realOS
 })
 
-it('sets the alarm at once, and offers the setting that is off', async () => {
+it('sets the alarm at once, without the notice', async () => {
   RingAlarm.alarmReadiness.mockResolvedValue({ notifications: true, exact: true, fullScreen: false })
   sendChatMessage.mockResolvedValueOnce({
     reply: 'Alarm set for 8:00 AM tomorrow.',
@@ -46,9 +46,5 @@ it('sets the alarm at once, and offers the setting that is off', async () => {
   await waitFor(() => screen.getByText('Alarm set for 8:00 AM tomorrow.'))
   expect(TaskNudges.upsert.mock.calls).toEqual([[JSON.stringify(ALARM)]])
   expect(TaskNudges.sync).not.toHaveBeenCalled() // offline: the alarm didn't wait for the list
-  await waitFor(() => screen.getByText(/isn't letting it fill the screen/))
-  await act(async () => {
-    fireEvent.press(screen.getByText('Allow full screen'))
-  })
-  expect(RingAlarm.openAlarmSetting).toHaveBeenCalledWith('fullScreen')
+  expect(screen.queryByText('Allow full screen')).toBeNull()
 })

@@ -5,7 +5,8 @@
  * count, the question and its answer all survive the app being closed. This
  * file saves the task, hands it over, and reads the session back:
  *
- *   startSession()    save the words as a task and start its timer
+ *   saveSessionTask() save the words as a task
+ *   startSession()    start a saved task's timer
  *   finishSession()   Done: stop the clock, which leaves the question
  *   answerSession()   Yes, Not yet, or Stop
  *   extendSession()   +15 min, resumeSession(), dismissSession()

@@ -20,7 +20,7 @@ const OPTIONS = [
  *
  * Args (props):
  *   navigation: the tab navigation, handed to the brief and reflection
- *     so their "in chat" buttons can open the Chat tab.
+ *     so their "in chat" buttons can open Chat.
  *   route: `route.params.mode` ('morning' | 'evening') picks a segment;
  *     it is cleared once applied so asking again for the same note works.
  *

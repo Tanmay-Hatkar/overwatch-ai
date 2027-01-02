@@ -468,7 +468,7 @@ ring-alarm module (`AlarmBridge` → `AlarmClock.sync`), so whatever re-plans
 nudges also sets alarms: a new list, the hourly refresh, a restart, an app
 update, a clock change. `lib/alarms.js` hands over the `alarms` of a chat
 response at once (`TaskNudges.upsert`), and `components/AlarmNotice.js` says
-what Android withholds.
+what Android withholds (not shown while `FEATURES.alarms` is off, ADR-0054).
 
 - `AlarmPlan` (pure): the next ring, snooze, and what is remembered per alarm.
 - `AlarmClock`: `setAlarmClock`, Stop, Snooze, giving up after 10 minutes. A

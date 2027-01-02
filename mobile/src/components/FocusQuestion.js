@@ -54,9 +54,9 @@ export function FocusSummary({ session, onDismiss }) {
 
 const useStyles = makeStyles(({ color }) => ({
   note: { ...type.callout, color: color.textSecondary, marginBottom: spacing.xs },
-  title: { ...type.display, color: color.textPrimary },
+  // The padding here and on line keeps Android from cutting the tails of letters like g and y.
+  title: { ...type.display, color: color.textPrimary, paddingBottom: spacing.xs },
   task: { ...type.headline, color: color.textSecondary, marginTop: spacing.sm },
-  // The padding keeps Android from cutting the tails of letters like g and y.
   line: { ...type.largeTitle, color: color.textPrimary, marginTop: spacing.xl, paddingBottom: spacing.xs },
   row: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xxl },
   answer: { borderRadius: radius.lg, minHeight: 56 },

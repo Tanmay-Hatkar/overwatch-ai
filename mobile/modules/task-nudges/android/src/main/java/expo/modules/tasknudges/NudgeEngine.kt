@@ -4,12 +4,15 @@ import android.content.Context
 import android.content.Intent
 import android.text.format.DateFormat
 import android.util.Log
+import expo.modules.focusguard.FocusGuardService
+import expo.modules.focusguard.FocusGuardStore
 import java.time.LocalDate
 import java.time.ZoneId
 
 /**
  * Where everything that changes task nudges goes through (ADR-0044): a
- * re-plan, an alarm going off, a notification button.
+ * re-plan, an alarm going off, a notification button, and the Focus tab's
+ * session (ADR-0054), which is the task timer.
  *
  * Each entry point updates [NudgeStore], then re-plans with
  * [NudgePlanner] and reconciles alarms with [NudgeScheduler], so the
@@ -26,12 +29,18 @@ object NudgeEngine {
     /** Answers that count as the user engaging with a task's nudge. */
     private val ANSWERS = setOf(
         NudgeNotifier.START,
+        NudgeNotifier.SWITCH,
         NudgeNotifier.DONE,
         NudgeNotifier.LATER_1H,
         NudgeNotifier.TONIGHT,
         NudgeNotifier.DROP,
         NudgeNotifier.KEEP,
     )
+
+    private val TIMER_KEYS =
+        setOf(NudgeConstants.KEY_TIMER_END, NudgeConstants.KEY_TIMER_CHECK, NudgeConstants.KEY_TIMER_FORGOTTEN)
+
+    private const val OUTCOME_FORGOTTEN = "forgotten"
 
     /** Numbers every commitments fetch, the app's and the worker's, for [storeAndReplan]. */
     val fetches = FetchOrder()
@@ -62,10 +71,8 @@ object NudgeEngine {
         val zone = zone()
         val decoded = NudgeCodec.decodeItemsOrNull(NudgeStore.readItemsJson(context))
         val items = decoded.orEmpty()
-        val timer = NudgeStore.readTimer(context)
-        if (timer != null && decoded != null && !NudgePlanner.timerTaskOpen(timer, decoded)) {
-            stopTimer(context, now, "closed")
-        }
+        checkForgotten(context, now)
+        if (decoded != null) dropClosedSession(context, decoded, now)
         val state = loadState(context, items, now, zone, confirmed)
         val plan = NudgePlanner.plan(items, now, zone, NudgeStore.readSettings(context), state, DateFormat.is24HourFormat(context))
             .take(NudgeScheduler.MAX_ALARMS)
@@ -174,21 +181,10 @@ object NudgeEngine {
     fun onAlarm(context: Context, intent: Intent) {
         val key = intent.getStringExtra(NudgeConstants.EXTRA_KEY) ?: return
         val now = System.currentTimeMillis()
-        when (key) {
-            NudgeConstants.KEY_TIMER_END -> {
-                val timer = NudgeStore.readTimer(context) ?: return
-                if (timer.isRunning && timer.isCountdown) NudgeNotifier.postTimeUp(context, timer, now)
-                return
-            }
-            NudgeConstants.KEY_TIMER_CHECK -> {
-                val timer = NudgeStore.readTimer(context) ?: return
-                if (timer.isRunning && !timer.isCountdown) {
-                    NudgeStore.writeTimer(context, timer.stillOnIt(now))
-                    syncTimer(context, now)
-                    NudgeNotifier.postStillOnIt(context, timer, now)
-                }
-                return
-            }
+        if (key in TIMER_KEYS) {
+            onTimerAlarm(context, key, now)
+            notifyChanged(context)
+            return
         }
         val commitmentId = intent.getStringExtra(NudgeConstants.EXTRA_COMMITMENT_ID) ?: return
         val kind = intent.getStringExtra(NudgeConstants.EXTRA_KIND) ?: NudgeKind.TASK.wire
@@ -236,6 +232,20 @@ object NudgeEngine {
         notifyChanged(context)
     }
 
+    private fun onTimerAlarm(context: Context, key: String, now: Long) {
+        if (checkForgotten(context, now)) return
+        val timer = NudgeStore.readTimer(context)?.takeIf { it.isRunning } ?: return
+        if (key == NudgeConstants.KEY_TIMER_END && timer.isCountdown) {
+            NudgeNotifier.postTimeUp(context, timer, now)
+        } else if (key == NudgeConstants.KEY_TIMER_CHECK && !timer.isCountdown) {
+            NudgeStore.writeTimer(context, timer.asked(now))
+            syncTimer(context, now)
+            NudgeNotifier.postStillOnIt(context, timer, now)
+        } else if (key == NudgeConstants.KEY_TIMER_FORGOTTEN) {
+            syncTimer(context, now) // early, e.g. an inexact alarm: set it again
+        }
+    }
+
     // -- Buttons -----------------------------------------------------------------
 
     /** A notification (or full-screen alert) button was tapped. */
@@ -253,6 +263,8 @@ object NudgeEngine {
             return
         }
         if (action == NudgeNotifier.DROP && !canDrop(item(context, commitmentId))) return
+        checkForgotten(context, now)
+        if (action == NudgeNotifier.START && askBeforeSwitching(context, commitmentId, key, kind, postedAt)) return
         apply(context, action, commitmentId, now)
         if (action in ANSWERS) {
             NudgeStore.enqueueEvent(
@@ -281,7 +293,11 @@ object NudgeEngine {
         val zone = zone()
         if (action in ANSWERS && action != NudgeNotifier.KEEP) engage(context, commitmentId, now, zone)
         when (action) {
-            NudgeNotifier.START -> startTimer(context, commitmentId, now)
+            NudgeNotifier.START, NudgeNotifier.SWITCH ->
+                startTimer(context, commitmentId, now, item(context, commitmentId)?.durationMinutes, "nudge")
+            NudgeNotifier.FINISH -> finish(context, now)?.let { NudgeNotifier.postAsk(context, it, now) }
+            NudgeNotifier.YES, NudgeNotifier.NOT_YET ->
+                answer(context, commitmentId, action == NudgeNotifier.YES, now)?.let { NudgeNotifier.postSummary(context, it) }
             NudgeNotifier.DONE -> close(context, commitmentId, "done", now, zone)
             NudgeNotifier.DROP -> close(context, commitmentId, "abandoned", now, zone)
             NudgeNotifier.LATER_1H -> defer(context, commitmentId, now + NudgeConstants.LATER_MINUTES * MS_PER_MINUTE)
@@ -290,7 +306,6 @@ object NudgeEngine {
             NudgeNotifier.PAUSE -> updateTimer(context, now) { it.pause(now) }
             NudgeNotifier.RESUME -> updateTimer(context, now) { it.resume(now) }
             NudgeNotifier.EXTEND -> updateTimer(context, now) { it.extend(NudgeConstants.EXTEND_MINUTES, now) }
-            NudgeNotifier.MORE_SHORT -> updateTimer(context, now) { it.extend(NudgeConstants.MORE_TIME_SHORT_MINUTES, now) }
             NudgeNotifier.STILL_ON -> updateTimer(context, now) { it.stillOnIt(now) }
         }
     }
@@ -356,6 +371,7 @@ object NudgeEngine {
         NudgeStore.writeDeferred(context, NudgeStore.readDeferred(context) - commitmentId)
         NudgeStore.writeKept(context, NudgeStore.readKept(context) - commitmentId)
         if (NudgeStore.readTimer(context)?.commitmentId == commitmentId) stopTimer(context, now, outcome)
+        settleQuestion(context, commitmentId, done = outcome == "done", now)
         turnOffAlarm(context, commitmentId, outcome)
     }
 
@@ -386,38 +402,56 @@ object NudgeEngine {
 
     // -- Timer ---------------------------------------------------------------
 
-    /** Start the task's timer: a countdown when it has a length, else a count-up. */
-    @Synchronized
-    private fun startTimer(context: Context, commitmentId: String, now: Long) {
+    /**
+     * Start the task's timer, the focus session: a countdown of [minutes], or
+     * a count-up when null. A pause of this same task's timer ends instead.
+     */
+    private fun startTimer(context: Context, commitmentId: String, now: Long, minutes: Int?, source: String) {
         val existing = NudgeStore.readTimer(context)
         if (existing?.commitmentId == commitmentId) {
             updateTimer(context, now) { it.resume(now) }
             return
         }
         if (existing != null) stopTimer(context, now, "switched")
-        val item = item(context, commitmentId)
         val timer = TimerState(
             commitmentId = commitmentId,
-            text = item?.text ?: "Your task",
-            plannedMinutes = item?.durationMinutes,
+            text = item(context, commitmentId)?.text ?: "Your task",
+            plannedMinutes = minutes,
             startedAtMillis = now,
+            watched = FocusGuardService.isWatching(context),
         )
         NudgeStore.writeTimer(context, timer)
+        NudgeStore.writeEnded(context, null)
+        FocusGuardStore.beginSession(context, timer.guardKey)
         NudgeNotifier.cancel(context, NudgeNotifier.notificationId(commitmentId))
         NudgeNotifier.postTimer(context, timer, now)
         NudgeStore.enqueueEvent(
             context,
             "timer_started",
-            mapOf("commitment_id" to commitmentId, "planned_minutes" to timer.plannedMinutes, "source" to "nudge"),
+            mapOf("commitment_id" to commitmentId, "planned_minutes" to timer.plannedMinutes, "source" to source),
             now,
         )
         syncTimer(context, now)
     }
 
-    /** Stop the timer, recording actual against planned time. */
-    @Synchronized
-    private fun stopTimer(context: Context, now: Long, outcome: String) {
-        val timer = NudgeStore.readTimer(context) ?: return
+    /**
+     * Stop the clock, recording actual against planned time, and return what
+     * the session came to (null when no timer runs). Its task is left alone.
+     */
+    private fun endClock(context: Context, now: Long, outcome: String): EndedSession? {
+        val timer = NudgeStore.readTimer(context) ?: return null
+        val forgotten = outcome == OUTCOME_FORGOTTEN
+        val log = FocusGuardStore.sessionLog(context, timer.guardKey)
+        val session = EndedSession(
+            commitmentId = timer.commitmentId,
+            text = timer.text,
+            countedMillis = if (forgotten) timer.countedWhenForgotten() else timer.countedMillis(now),
+            drifts = log.drifts,
+            cameBack = log.cameBack,
+            watched = timer.watched && FocusGuardService.isWatching(context),
+            forgotten = forgotten,
+            endedAtMillis = timer.lastRanMillis(now),
+        )
         NudgeStore.writeTimer(context, null)
         NudgeNotifier.cancel(context, NudgeConstants.TIMER_NOTIFICATION_ID)
         NudgeStore.enqueueEvent(
@@ -426,12 +460,161 @@ object NudgeEngine {
             mapOf(
                 "commitment_id" to timer.commitmentId,
                 "planned_minutes" to timer.plannedMinutes,
-                "actual_minutes" to timer.actualMinutes(now),
+                "actual_minutes" to session.countedMillis?.let { ((it + MS_PER_MINUTE / 2) / MS_PER_MINUTE).toInt() },
                 "outcome" to outcome,
             ),
             now,
         )
+        quietPlannedTime(context, timer.commitmentId, NudgePlanner.settledAt(session.endedAtMillis, now, zone()), now)
         syncTimer(context, now)
+        return session
+    }
+
+    /** The task's planned time that began by [settledAt] was spent on the session: no popup and no late nudge for it. */
+    private fun quietPlannedTime(context: Context, commitmentId: String, settledAt: Long, now: Long) {
+        NudgeStore.shareEndedWithGuard(context, commitmentId, settledAt)
+        val item = item(context, commitmentId) ?: return
+        NudgePlanner.spentKey(item, settledAt, zone())?.let { NudgeStore.markFired(context, it, now) }
+    }
+
+    /** Stop the timer because its task was closed, or another one starts: there is nothing to ask. */
+    private fun stopTimer(context: Context, now: Long, outcome: String) {
+        val session = endClock(context, now, outcome) ?: return
+        NudgeStore.writeEnded(context, session.answered(done = true, now).takeIf { outcome == "done" })
+    }
+
+    // -- The focus session (ADR-0054) ----------------------------------------------
+
+    /**
+     * Start a session on a commitment the server just returned. It is guarded
+     * from this moment: nothing here waits for the network.
+     *
+     * Args:
+     *   itemJson: the commitment, which may not be in the stored list yet.
+     *   minutes: how long the user gave it.
+     *
+     * Returns:
+     *   Whether it started; false when the commitment isn't usable.
+     */
+    @Synchronized
+    fun startSession(context: Context, itemJson: String, minutes: Int, now: Long = System.currentTimeMillis()): Boolean {
+        val item = NudgeCodec.decodeOne(itemJson) ?: return false
+        fetches.apply(fetches.start()) // as in upsert: a list already on its way may lack it
+        NudgeStore.writeItemsJson(context, NudgeCodec.upsert(NudgeStore.readItemsJson(context), itemJson))
+        startTimer(context, item.id, now, minutes, "app")
+        replan(context, now)
+        return true
+    }
+
+    /**
+     * Done on the session: stop the clock. "Did you do it?" is still to be
+     * answered. One that was left running too long is stopped as forgotten.
+     */
+    @Synchronized
+    fun finish(context: Context, now: Long = System.currentTimeMillis()): EndedSession? {
+        if (checkForgotten(context, now, notify = false)) return NudgeStore.readEnded(context)
+        return endClock(context, now, "finished")?.also { NudgeStore.writeEnded(context, it) }
+    }
+
+    /**
+     * The answer to "Did you do it?". Yes closes the task; Not yet leaves it
+     * open. Given while the clock still runs (time's up, or Stop), it stops it.
+     *
+     * Returns:
+     *   The answered session, or null when there is none to answer for this task.
+     */
+    @Synchronized
+    fun answer(context: Context, commitmentId: String, done: Boolean, now: Long = System.currentTimeMillis()): EndedSession? {
+        val running = NudgeStore.readTimer(context)
+        if (running?.commitmentId == commitmentId) finish(context, now)
+        val session = NudgeStore.readEnded(context)?.takeIf { it.commitmentId == commitmentId && it.done == null } ?: return null
+        val answered = session.answered(done, now)
+        NudgeStore.writeEnded(context, answered)
+        NudgeNotifier.cancel(context, NudgeConstants.TIMER_NOTIFICATION_ID)
+        if (done) {
+            val answeredAt = NudgePlanner.answeredAt(item(context, commitmentId), session.endedAtMillis, now, zone())
+            close(context, commitmentId, "done", answeredAt, zone())
+        }
+        return answered
+    }
+
+    /** The app's answer: as [answer], then re-plan and send it to the server. */
+    fun answerInApp(context: Context, commitmentId: String, done: Boolean) {
+        val now = System.currentTimeMillis()
+        checkForgotten(context, now, notify = false)
+        answer(context, commitmentId, done, now)
+        replan(context, now)
+        NudgeSyncWorker.flushSoon(context)
+    }
+
+    /** The app's +15 min and Resume. */
+    @Synchronized
+    fun extendInApp(context: Context) = changeInApp(context) { timer, now -> timer.extend(NudgeConstants.EXTEND_MINUTES, now) }
+
+    @Synchronized
+    fun resumeInApp(context: Context) = changeInApp(context) { timer, now -> timer.resume(now) }
+
+    private fun changeInApp(context: Context, change: (TimerState, Long) -> TimerState) {
+        val now = System.currentTimeMillis()
+        if (!checkForgotten(context, now, notify = false)) updateTimer(context, now) { change(it, now) }
+    }
+
+    /** The user is done reading the summary. An unanswered question stays. */
+    @Synchronized
+    fun dismissSummary(context: Context) {
+        if (NudgeStore.readEnded(context)?.done == null) return
+        NudgeStore.writeEnded(context, null)
+        NudgeNotifier.cancel(context, NudgeConstants.TIMER_NOTIFICATION_ID)
+    }
+
+    /** What the Focus tab shows: the running timer, else the session that ended, else neither. */
+    @Synchronized
+    fun currentSession(context: Context, now: Long = System.currentTimeMillis()): Pair<TimerState?, EndedSession?> {
+        checkForgotten(context, now, notify = false)
+        val ended = NudgeStore.readEnded(context)
+        if (ended?.isStale(now) == true) NudgeStore.writeEnded(context, null)
+        return NudgeStore.readTimer(context) to ended?.takeUnless { it.isStale(now) }
+    }
+
+    /**
+     * Stop a timer that was left running (ADR-0054), so the hours nobody
+     * worked never count, and ask about it quietly. Checked when its alarm
+     * goes off and whenever anything else runs, as after a restart.
+     *
+     * Returns:
+     *   Whether it was forgotten; its question is then waiting.
+     */
+    @Synchronized
+    private fun checkForgotten(context: Context, now: Long, notify: Boolean = true): Boolean {
+        val at = NudgeStore.readTimer(context)?.forgottenAtMillis(now) ?: return false
+        if (now < at) return false
+        val session = endClock(context, now, OUTCOME_FORGOTTEN) ?: return false
+        NudgeStore.writeEnded(context, session)
+        if (notify) NudgeNotifier.postAsk(context, session, now)
+        return true
+    }
+
+    /** The timer's task, or the one being asked about, was closed or deleted elsewhere: stop, and don't ask. */
+    private fun dropClosedSession(context: Context, items: List<TaskItem>, now: Long) {
+        val timer = NudgeStore.readTimer(context)
+        if (timer != null && !NudgePlanner.isOpen(timer.commitmentId, items)) stopTimer(context, now, "closed")
+        val asking = NudgeStore.readEnded(context)?.takeIf { it.done == null } ?: return
+        if (!NudgePlanner.isOpen(asking.commitmentId, items)) settleQuestion(context, asking.commitmentId, done = false, now)
+    }
+
+    /** The task was closed some other way while it was being asked about: done answers it, anything else drops it. */
+    private fun settleQuestion(context: Context, commitmentId: String, done: Boolean, now: Long) {
+        val asking = NudgeStore.readEnded(context)?.takeIf { it.commitmentId == commitmentId && it.done == null } ?: return
+        NudgeStore.writeEnded(context, asking.answered(done = true, now).takeIf { done })
+        NudgeNotifier.cancel(context, NudgeConstants.TIMER_NOTIFICATION_ID)
+    }
+
+    /** Start on a nudge while another task's timer is going: ask, in the nudge's place. Returns whether it asked. */
+    private fun askBeforeSwitching(context: Context, commitmentId: String, key: String, kind: String, postedAt: Long): Boolean {
+        val running = NudgeStore.readTimer(context)?.takeIf { it.commitmentId != commitmentId } ?: return false
+        val text = item(context, commitmentId)?.text ?: "Your task"
+        NudgeNotifier.postSwitch(context, running, commitmentId, text, key, kind, postedAt)
+        return true
     }
 
     private fun updateTimer(context: Context, now: Long, change: (TimerState) -> TimerState) {
@@ -443,12 +626,13 @@ object NudgeEngine {
     }
 
     /**
-     * Put back a timer notification that was swiped away, or that the phone
-     * removed with the app's process: the timer goes on. Silent, and leaves
-     * one that is still showing alone.
+     * Stop a forgotten timer, or put back the notification of one that goes
+     * on, if it was swiped away or the phone removed it with the app's
+     * process. Silent, and leaves one that is still showing alone.
      */
     @Synchronized
     fun restoreTimer(context: Context) {
+        checkForgotten(context, System.currentTimeMillis())
         if (NudgeStore.readTimer(context) != null && !NudgeNotifier.isTimerShowing(context)) repostTimer(context)
     }
 
@@ -462,24 +646,26 @@ object NudgeEngine {
     private fun syncTimer(context: Context, now: Long) {
         NudgeScheduler.cancelAlarm(context, NudgeConstants.KEY_TIMER_END)
         NudgeScheduler.cancelAlarm(context, NudgeConstants.KEY_TIMER_CHECK)
+        NudgeScheduler.cancelAlarm(context, NudgeConstants.KEY_TIMER_FORGOTTEN)
         val timer = NudgeStore.readTimer(context)
         timer?.endAtMillis(now)?.takeIf { it > now }?.let {
             NudgeScheduler.setAlarm(context, NudgeConstants.KEY_TIMER_END, it, atChosenTime = true)
         }
         timer?.checkAtMillis(now)?.let { NudgeScheduler.setAlarm(context, NudgeConstants.KEY_TIMER_CHECK, it, atChosenTime = false) }
+        timer?.forgottenAtMillis(now)?.let { NudgeScheduler.setAlarm(context, NudgeConstants.KEY_TIMER_FORGOTTEN, it, atChosenTime = false) }
         writeGuardBlock(context, timer, now)
     }
 
-    /** The running timer as a guarded focus block for the distraction guard (see NudgeConstants). */
+    /** The running session as a guarded focus block for the distraction guard, or when it was paused (see NudgeConstants). */
     private fun writeGuardBlock(context: Context, timer: TimerState?, now: Long) {
         try {
             val prefs = context.getSharedPreferences(NudgeConstants.TIMER_BLOCK_PREFS, Context.MODE_PRIVATE)
             val window = timer?.guardWindow(now)
-            if (timer == null || window == null) {
-                prefs.edit().remove(NudgeConstants.TIMER_BLOCK_KEY).apply()
-            } else {
-                prefs.edit().putString(NudgeConstants.TIMER_BLOCK_KEY, NudgeCodec.encodeGuardBlock(timer, window.first, window.second)).apply()
-            }
+            val block = if (timer == null || window == null) null else NudgeCodec.encodeGuardBlock(timer, window.first, window.second)
+            prefs.edit()
+                .putString(NudgeConstants.TIMER_BLOCK_KEY, block)
+                .putString(NudgeConstants.GUARD_PAUSED_KEY, timer?.pausedAtMillis?.let { NudgeCodec.encodeLongMap(mapOf(timer.commitmentId to it)) })
+                .apply()
         } catch (e: Exception) {
             // best-effort: the guard just won't cover this timer
         }

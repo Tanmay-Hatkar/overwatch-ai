@@ -1,7 +1,7 @@
 /**
- * TodayScreen.alarm.test.js — an alarm on Today (ADR-0050): a notice while
- * this phone would keep it from ringing properly, and deleting it from its
- * sheet. One scenario per file; see TodayScreen.test.js.
+ * TodayScreen.alarm.test.js — an alarm saved before alarms were put away
+ * (ADR-0054) still shows on Today and can be deleted from its sheet, without
+ * the notice about ringing. One scenario per file; see TodayScreen.test.js.
  */
 import { afterAll, beforeAll, it, expect, jest } from '@jest/globals'
 import { Platform } from 'react-native'
@@ -47,7 +47,7 @@ afterAll(() => {
   Platform.OS = realOS
 })
 
-it('says what is off, and deletes the alarm for good', async () => {
+it('shows the alarm without a notice, and deletes it for good', async () => {
   RingAlarm.alarmReadiness.mockResolvedValue({ notifications: false, exact: true, fullScreen: true })
   const due = new Date()
   due.setHours(due.getHours() + 1)
@@ -58,7 +58,8 @@ it('says what is off, and deletes the alarm for good', async () => {
       <TodayScreen navigation={{ navigate: jest.fn() }} />
     </NavigationContainer>,
   )
-  await waitFor(() => screen.getByText('Allow notifications'))
+  await waitFor(() => screen.getByLabelText('Edit Tea'))
+  expect(screen.queryByText('Allow notifications')).toBeNull()
 
   await act(async () => {
     fireEvent.press(screen.getByLabelText('Edit Tea'))
@@ -71,5 +72,5 @@ it('says what is off, and deletes the alarm for good', async () => {
   })
   expect(deleteCommitment).toHaveBeenCalledWith('a1')
   expect(TaskNudges.stopTimer).toHaveBeenCalledWith('a1', 'deleted')
-  await waitFor(() => expect(screen.queryByText('Allow notifications')).toBeNull())
+  await waitFor(() => expect(screen.queryByLabelText('Edit Tea')).toBeNull())
 })

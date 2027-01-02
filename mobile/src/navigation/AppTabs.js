@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react'
-import { Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
+import { FEATURES } from '../lib/features'
+import { useKeyboardUp } from '../lib/useKeyboardUp'
+import FocusScreen from '../screens/FocusScreen'
 import TodayScreen from '../screens/TodayScreen'
 import UpcomingScreen from '../screens/UpcomingScreen'
 import ChatScreen from '../screens/ChatScreen'
@@ -15,31 +17,36 @@ import { contentMaxWidth, font, makeStyles, radius, spacing, useTheme, weight } 
 
 const Tab = createBottomTabNavigator()
 
-// [route name, outline icon, selected icon, screen]. The Reflect tab holds both the
-// morning brief and the evening reflection (ADR-0033).
-export const TABS = [
+// [route name, outline icon, selected icon, screen]. Focus comes first, so the
+// app opens on it (ADR-0054).
+const ALL_TABS = [
+  ['Focus', 'radio-button-off-outline', 'radio-button-on', FocusScreen],
   ['Today', 'today-outline', 'today', TodayScreen],
   ['Upcoming', 'calendar-outline', 'calendar', UpcomingScreen],
-  ['Chat', 'chatbubble-outline', 'chatbubble', ChatScreen],
   ['Goals', 'flag-outline', 'flag', GoalsScreen],
   ['Reflect', 'journal-outline', 'journal', ReflectScreen],
 ]
-// Routes reached from a screen rather than the bar: the distraction guard's
-// disclosure and app picker (ADR-0034), and Settings (ADR-0031). The bar hides while one is open, and
-// back returns to the first tab, Today, where they are opened from.
+const PUT_AWAY = { Goals: !FEATURES.goals, Reflect: !FEATURES.reflect }
+export const TABS = ALL_TABS.filter(([name]) => !PUT_AWAY[name])
+// Routes reached from a screen rather than the bar: Chat (ADR-0054), the
+// distraction guard's disclosure and app picker (ADR-0034), and Settings
+// (ADR-0031). The bar hides while one is open, and back returns to where it
+// was opened from.
 const HIDDEN = [
+  ['Chat', ChatScreen],
   ['FocusDisclosure', FocusDisclosureScreen],
   ['FocusGuard', FocusGuardScreen],
   ['Settings', SettingsScreen],
 ]
-// Five labels share a 360dp bar: past this, large system text would cut "Upcoming" short.
-const LABEL_MAX_SCALE = 1.05
+// The labels share a 360dp bar: past this, large system text would cut
+// "Upcoming" short, sooner when all five tabs are switched on.
+const LABEL_MAX_SCALE = TABS.length > 3 ? 1.05 : 1.3
 const ICONS = Object.fromEntries(TABS.map(([name, icon, iconFocused]) => [name, { icon, iconFocused }]))
 
 /**
- * The app's bottom tab bar (ADR-0033): Today, Upcoming (ADR-0051), Chat,
- * Goals and Reflect, so every part of the core loop is one tap away instead of hiding behind
- * small icons in the Today header. The same bar shows on every tab: the
+ * The app's bottom tab bar (ADR-0033): Focus, Today and Upcoming
+ * (ADR-0054), and Goals and Reflect when they are switched on
+ * (lib/features.js). The same bar shows on every tab: the
  * selected tab sits on an orange pill with a near-black icon and label,
  * and its icon fills in (Stitch "bold hero").
  *
@@ -52,9 +59,11 @@ export default function AppTabs() {
     <Tab.Navigator
       tabBar={(props) => <TabBar {...props} />}
       screenOptions={{ headerShown: false, sceneStyle: styles.scene }}
+      backBehavior="history"
     >
       {TABS.map(([name, , , component]) => (
-        <Tab.Screen key={name} name={name} component={component} />
+        // Today is ready from the start: "Move it" on the distraction popup opens it.
+        <Tab.Screen key={name} name={name} component={component} options={{ lazy: name !== 'Today' }} />
       ))}
       {HIDDEN.map(([name, component]) => (
         <Tab.Screen key={name} name={name} component={component} />
@@ -65,7 +74,7 @@ export default function AppTabs() {
 
 /**
  * The bar itself: one pill per tab. Hidden while the Android keyboard is
- * up, so the chat composer sits right on the keyboard.
+ * up, so what is being typed sits right on the keyboard.
  */
 function TabBar({ state, navigation }) {
   const styles = useStyles()
@@ -102,21 +111,6 @@ function TabBar({ state, navigation }) {
       </View>
     </View>
   )
-}
-
-/** Whether the on-screen keyboard is showing (Android only; false elsewhere). */
-function useKeyboardUp() {
-  const [up, setUp] = useState(false)
-  useEffect(() => {
-    if (Platform.OS !== 'android') return undefined
-    const show = Keyboard.addListener('keyboardDidShow', () => setUp(true))
-    const hide = Keyboard.addListener('keyboardDidHide', () => setUp(false))
-    return () => {
-      show.remove()
-      hide.remove()
-    }
-  }, [])
-  return up
 }
 
 const useStyles = makeStyles(({ color, scheme }) => ({

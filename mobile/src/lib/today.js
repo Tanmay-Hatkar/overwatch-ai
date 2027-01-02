@@ -253,25 +253,20 @@ function timelineRow(entry) {
 
 /**
  * The one-line summary over today's timeline: how many of today's blocks
- * are done, and the planned length of the guarded (focus) blocks among
- * them, which the Today screen shows as "focused" (ADR-0033). There is no
- * record of time actually spent, so a done guarded block counts its full
- * planned length. Calendar events on the timeline are not the user's own
- * blocks, so they don't count (ADR-0031).
+ * are done. It gives no minutes: planned lengths are not time spent, and the
+ * real minutes are shown on Focus (ADR-0054). Calendar events on the timeline
+ * are not the user's own blocks, so they don't count (ADR-0031).
  *
  * @param {ReturnType<typeof planToday>} plan
- * @returns {{ done: number, total: number, focusedMinutes: number } | null}
+ * @returns {{ done: number, total: number } | null}
  *   null when no block of the user's own is on today's timeline
  */
 export function daySummary(plan) {
   const blocks = plan.timeline.filter((entry) => entry.commitment)
   const total = blocks.length
   if (total === 0) return null
-  const doneBlocks = blocks.filter((b) => b.commitment.status === 'done')
-  const focusedMinutes = doneBlocks
-    .filter((b) => b.commitment.focus && b.commitment.duration_minutes > 0)
-    .reduce((sum, b) => sum + b.commitment.duration_minutes, 0)
-  return { done: doneBlocks.length, total, focusedMinutes }
+  const done = blocks.filter((b) => b.commitment.status === 'done').length
+  return { done, total }
 }
 
 /**

@@ -1,15 +1,8 @@
 /**
- * onboardingSteps.js — the words of the first-run walkthrough (ADR-0032).
- *
- * Four cards, one per step of the core loop: say it in chat, see it on
- * Today, keep weekly goals moving, get pulled back by reminders. The web
- * preview (ADR-0030) runs on sample data with no backend and no
- * notifications, so it gets its own wording rather than promises it can't
- * keep.
+ * onboardingSteps.js — the words of the first-run walkthrough (ADR-0032):
+ * three cards, one per moment of the app (ADR-0054): start, drift, finish.
+ * The web preview (ADR-0030) has no popup, so that card says where it lives.
  */
-
-/** The sample line the last card's button types into chat. */
-export const EXAMPLE_CHAT_MESSAGE = 'Call mom tomorrow at 3pm'
 
 /**
  * The walkthrough cards to show.
@@ -18,42 +11,26 @@ export const EXAMPLE_CHAT_MESSAGE = 'Call mom tomorrow at 3pm'
  *   preview: true while the web sample-data preview is running.
  *
  * Returns:
- *   An array of { key, icon, title, body } cards, in order. `icon` is an
- *   Ionicons name.
+ *   An array of { key, title, body } cards, in order.
  */
 export function onboardingSteps({ preview = false } = {}) {
   return [
     {
-      key: 'chat',
-      icon: 'chatbubble-ellipses-outline',
-      title: 'Say what you’ll do',
-      body: preview
-        ? 'In Hyperfocus you tell it your plans in plain words: “call mom tomorrow at 3pm”, “deep work 9 to 11”, “gym 4 times a week”. In the app it turns them into todos, timed blocks and weekly goals. This preview runs on sample data, so chat won’t save anything.'
-        : 'Tell Hyperfocus your plans in plain words: “call mom tomorrow at 3pm”, “deep work 9 to 11”, “gym 4 times a week”. It turns them into todos, timed blocks and weekly goals.',
+      key: 'start',
+      title: 'Say the one thing',
+      body: 'Type what you’re doing now, pick a time and press Start.',
     },
     {
-      key: 'today',
-      icon: 'today-outline',
-      title: 'See your day on Today',
+      key: 'drift',
+      title: 'Drift, and hear yourself',
       body: preview
-        ? 'Today is filled with a sample day: what’s on now and next, a timeline of timed blocks, and anything still open from earlier. Tap an item to edit it or tick it off. Changes last until you leave the preview.'
-        : 'Today shows what’s on now and next, a timeline of your timed blocks, and anything still open from earlier. Tap an item to edit it, or + to add one by hand.',
+        ? 'In the Android app, opening a distracting app brings your own words back. This preview can’t show that.'
+        : 'Open a distracting app and your own words come back. Go back, or take 5 minutes.',
     },
     {
-      key: 'goals',
-      icon: 'flag-outline',
-      title: 'Keep weekly goals moving',
-      body: preview
-        ? 'Goals like “read 3 times a week” live in the Goals tab. Try logging one of the sample goals with a single tap.'
-        : 'Goals like “read 3 times a week” live in the Goals tab. Log one by saying “went to the gym” in chat, or with a single tap.',
-    },
-    {
-      key: 'reminders',
-      icon: 'notifications-outline',
-      title: 'Get pulled back on time',
-      body: preview
-        ? 'In the Android app, Hyperfocus reminds you at the time you said, so plans don’t fade from neglect. The web preview can’t send reminders.'
-        : 'Hyperfocus reminds you at the time you said, so plans don’t fade from neglect. Reminders need notifications turned on. If you turned them off, switch them back on for Hyperfocus in your phone’s settings.',
+      key: 'finish',
+      title: 'Say if you did it',
+      body: 'When time is up, answer one question and see how it went in one line.',
     },
   ]
 }

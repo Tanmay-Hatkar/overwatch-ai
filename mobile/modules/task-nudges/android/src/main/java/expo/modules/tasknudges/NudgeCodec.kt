@@ -19,6 +19,9 @@ object NudgeCodec {
     /** Parse a GET /commitments body into tasks; bad rows are skipped. */
     fun decodeItems(json: String?): List<TaskItem> = decodeItemsOrNull(json).orEmpty()
 
+    /** One commitment as the server returned it; null when it isn't usable. */
+    fun decodeOne(json: String): TaskItem? = decodeItem(runCatching { JSONObject(json) }.getOrNull())
+
     /** As [decodeItems], but null when there is no list or it isn't a JSON array. */
     fun decodeItemsOrNull(json: String?): List<TaskItem>? {
         if (json.isNullOrBlank()) return null
@@ -197,8 +200,11 @@ object NudgeCodec {
         .put("startedAt", timer.startedAtMillis)
         .put("accumulated", timer.accumulatedMillis)
         .put("runningSince", timer.runningSinceMillis ?: JSONObject.NULL)
+        .put("pausedAt", timer.pausedAtMillis ?: JSONObject.NULL)
         .put("extraMinutes", timer.extraMinutes)
         .put("nextCheck", timer.nextCheckElapsedMillis)
+        .put("confirmed", timer.confirmedElapsedMillis)
+        .put("watched", timer.watched)
         .toString()
 
     fun decodeTimer(json: String?): TimerState? {
@@ -214,6 +220,41 @@ object NudgeCodec {
                 runningSinceMillis = if (obj.isNull("runningSince")) null else obj.getLong("runningSince"),
                 extraMinutes = obj.optInt("extraMinutes", 0),
                 nextCheckElapsedMillis = obj.optLong("nextCheck", NudgeConstants.STILL_ON_IT_MINUTES * 60_000L),
+                confirmedElapsedMillis = obj.optLong("confirmed", 0L),
+                watched = obj.optBoolean("watched", false),
+                pausedAtMillis = if (obj.isNull("runningSince")) obj.optLong("pausedAt", obj.getLong("startedAt")) else null,
+            )
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    fun encodeEnded(session: EndedSession): String = JSONObject()
+        .put("commitmentId", session.commitmentId)
+        .put("text", session.text)
+        .put("counted", session.countedMillis ?: JSONObject.NULL)
+        .put("drifts", session.drifts)
+        .put("cameBack", session.cameBack)
+        .put("watched", session.watched)
+        .put("forgotten", session.forgotten)
+        .put("endedAt", session.endedAtMillis)
+        .put("done", session.done ?: JSONObject.NULL)
+        .toString()
+
+    fun decodeEnded(json: String?): EndedSession? {
+        if (json.isNullOrBlank()) return null
+        return try {
+            val obj = JSONObject(json)
+            EndedSession(
+                commitmentId = obj.getString("commitmentId"),
+                text = obj.optString("text", ""),
+                countedMillis = if (obj.isNull("counted")) null else obj.getLong("counted"),
+                drifts = obj.optInt("drifts", 0),
+                cameBack = obj.optInt("cameBack", 0),
+                watched = obj.optBoolean("watched", false),
+                forgotten = obj.optBoolean("forgotten", false),
+                endedAtMillis = obj.getLong("endedAt"),
+                done = if (obj.isNull("done")) null else obj.getBoolean("done"),
             )
         } catch (e: Exception) {
             null
@@ -223,12 +264,13 @@ object NudgeCodec {
     /**
      * The running timer as the focus guard reads it (see
      * NudgeConstants.TIMER_BLOCK_PREFS): the same fields as a GET /focus/today
-     * block, in epoch millis.
+     * block, in epoch millis, and whether it counts up.
      */
     fun encodeGuardBlock(timer: TimerState, startMillis: Long, endMillis: Long): String = JSONObject()
         .put("id", timer.commitmentId)
         .put("text", timer.text)
         .put("startMillis", startMillis)
         .put("endMillis", endMillis)
+        .put("countUp", !timer.isCountdown)
         .toString()
 }

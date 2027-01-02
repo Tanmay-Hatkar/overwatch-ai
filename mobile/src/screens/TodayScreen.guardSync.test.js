@@ -56,7 +56,7 @@ import TodayScreen from './TodayScreen'
 
 const TARGETS = [{ id: 't1', kind: 'android_package', value: 'com.instagram.android' }]
 const ACTIVE = /The popup is active until/
-const NONE_LEFT = /No focus blocks left today/
+const NONE_LEFT = /once you start something on Focus/
 const originalOS = Platform.OS
 let server
 
@@ -147,7 +147,7 @@ describe('TodayScreen — guard plan', () => {
     await screen.findByText(ACTIVE)
     api.getFocusToday.mockRejectedValue(new TypeError('Network request failed'))
     await fireEvent.press(screen.getAllByLabelText('Mark Interview prep done')[0])
-    expect(await screen.findByText('The popup shows during your focus blocks.')).toBeTruthy()
+    expect(await screen.findByText('The popup shows while you focus: after Start, and during planned focus blocks.')).toBeTruthy()
     await waitFor(() => expect(screen.getAllByLabelText('Mark Interview prep not done').length).toBeGreaterThan(0))
     // Today's own list is loaded once; the guard sync asks for open commitments only.
     expect(api.listCommitments.mock.calls.filter(([status]) => !status)).toHaveLength(1)

@@ -2,7 +2,8 @@
 test_chat_service_alarms.py — Alarms asked for in chat (ADR-0050).
 
 The LLM is mocked at the chat_service import site; what is saved, the day an
-alarm lands on, and what the reply claims are real.
+alarm lands on, and what the reply claims are real. Alarms are switched on
+here; test_chat_service_alarms_off.py covers them put away (ADR-0054).
 """
 
 import json
@@ -13,6 +14,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from app.config import settings
 from app.database import Connection
 from app.models.chat import ChatRequest, ChatResponse
 from app.models.commitment import CommitmentKind, CommitmentStatus, CommitmentUpdate
@@ -57,7 +59,8 @@ class Harness:
 
 
 @pytest.fixture
-def h(db_connection: Connection) -> Harness:
+def h(db_connection: Connection, monkeypatch: pytest.MonkeyPatch) -> Harness:
+    monkeypatch.setattr(settings, "alarms_enabled", True)
     pg.insert_user(db_connection, UID)
     return Harness(db_connection)
 

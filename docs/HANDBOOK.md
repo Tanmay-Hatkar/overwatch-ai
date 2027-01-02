@@ -47,14 +47,16 @@ After that, you're not just "familiar" — you can confidently add a feature.
        │                 Mobile app (React Native + Expo, mobile/)              │
        │                                                                        │
        │   App.js ─┬─ AppTabs (bottom tab bar, ADR-0033):                       │
+       │           │   ├─ FocusScreen   (the first tab: start one thing,        │
+       │           │   │                 question, one-line summary; ADR-0054)  │
        │           │   ├─ TodayScreen   (Now/Next card, today's timeline of     │
        │           │   │                 timed blocks + calendar events,        │
        │           │   │                 untimed todos; ADR-0028, ADR-0031)     │
        │           │   ├─ UpcomingScreen (last, this and next week; ADR-0051)   │
-       │           │   ├─ ChatScreen    (the conversational surface: capture,   │
+       │           │   ├─ ChatScreen    (no tab, opened from Today: capture,    │
        │           │   │                 edit, clarify chips, stale check-ins)  │
-       │           │   ├─ GoalsScreen   (weekly rate goals)                     │
-       │           │   ├─ ReflectScreen (BriefingScreen / ReflectionScreen)     │
+       │           │   ├─ GoalsScreen, ReflectScreen (put away for now;         │
+       │           │   │                 lib/features.js, ADR-0054)             │
        │           │   └─ SettingsScreen (hidden route from Today: Google       │
        │           │                      Calendar connect, sign out; ADR-0031) │
        │           └─ LoginScreen      (Google sign-in via system browser)      │

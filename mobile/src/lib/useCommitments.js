@@ -4,10 +4,9 @@ import { useFocusEffect } from '@react-navigation/native'
 import { createCommitment, deleteCommitment, getTodayCalendarEvents, listCommitments, updateCommitment } from '../api'
 import { movesOnWhenDone, reopenChanges } from './dayTasks'
 import { syncFocusPlan } from './focusGuard'
-import { syncCommitmentReminders } from './notifications'
 import { logDelete, logEdit, logToggle } from './planLog'
 import { undoMove } from './moveDay'
-import { reconcileRingAlarms } from './ringAlarm'
+import { syncPhone } from './phoneSync'
 import { onTaskNudgesChanged, refreshTaskNudges, reopenTask, stopTaskTimer } from './taskNudges'
 import { startNudgeFetch } from './taskNudgesConfig'
 import { planProps } from './usageEvents'
@@ -63,11 +62,7 @@ export function useCommitments(screen) {
     try {
       const data = await listCommitments()
       setCommitments(data)
-      // Reconcile the OS notification schedule with whatever's actually
-      // in the list now -- best-effort, never blocks the UI on failure.
-      syncCommitmentReminders(data, order)
-      reconcileRingAlarms(data)
-      syncFocusPlan()
+      syncPhone(data, order)
     } catch (err) {
       Alert.alert('Could not load todos', err.message || 'Try again.')
     } finally {

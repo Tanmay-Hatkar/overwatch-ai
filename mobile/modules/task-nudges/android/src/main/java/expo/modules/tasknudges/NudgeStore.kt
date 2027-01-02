@@ -12,7 +12,7 @@ import java.util.UUID
  * Nudges fire, and their buttons are answered, while no JS runtime is
  * alive, so everything the planner and the action handler need is here:
  * the last commitments seen, settings, the planner's memory, the running
- * timer, what is scheduled, server writes waiting for the network, and
+ * timer, the session that last ended, what is scheduled, server writes waiting for the network, and
  * usage-log events waiting for JS.
  *
  * Persistence only, best-effort: no method throws. Synchronized because
@@ -29,6 +29,7 @@ object NudgeStore {
     private const val KEY_ANCHORS = "ladderAnchors"
     private const val KEY_KEPT = "keptMustDos"
     private const val KEY_TIMER = "timer"
+    private const val KEY_ENDED = "endedSession"
     private const val KEY_SCHEDULED = "scheduled"
     private const val KEY_OPS = "pendingOps"
     private const val KEY_EVENTS = "events"
@@ -109,6 +110,25 @@ object NudgeStore {
     @Synchronized fun writeTimer(context: Context, timer: TimerState?) =
         write(context, KEY_TIMER, timer?.let { NudgeCodec.encodeTimer(it) })
 
+    /** The last session to end: to be asked about, or answered and not yet dismissed (ADR-0054). */
+    @Synchronized fun readEnded(context: Context): EndedSession? = NudgeCodec.decodeEnded(read(context, KEY_ENDED))
+
+    @Synchronized fun writeEnded(context: Context, session: EndedSession?) =
+        write(context, KEY_ENDED, session?.let { NudgeCodec.encodeEnded(it) })
+
+    /** Tell the focus guard that this task's session is over, so its planned block stops guarding too. */
+    @Synchronized
+    fun shareEndedWithGuard(context: Context, commitmentId: String, atMillis: Long) {
+        try {
+            val prefs = context.getSharedPreferences(NudgeConstants.TIMER_BLOCK_PREFS, Context.MODE_PRIVATE)
+            val oldest = atMillis - NudgeConstants.ENDED_KEPT_HOURS * 60 * 60_000L
+            val ended = NudgeCodec.decodeLongMap(prefs.getString(NudgeConstants.GUARD_ENDED_KEY, null)).filterValues { it > oldest }
+            prefs.edit().putString(NudgeConstants.GUARD_ENDED_KEY, NudgeCodec.encodeLongMap(ended + (commitmentId to atMillis))).apply()
+        } catch (e: Exception) {
+            // best-effort: the guard then covers the rest of the planned block
+        }
+    }
+
     /** Scheduled alarm keys -> fire time, so a re-plan can cancel what dropped out. */
     @Synchronized fun readScheduled(context: Context): Map<String, Long> = NudgeCodec.decodeLongMap(read(context, KEY_SCHEDULED))
 
@@ -187,6 +207,8 @@ object NudgeStore {
         try {
             prefs(context).edit().clear().apply()
             shareClosedWithGuard(context, null)
+            context.getSharedPreferences(NudgeConstants.TIMER_BLOCK_PREFS, Context.MODE_PRIVATE)
+                .edit().remove(NudgeConstants.GUARD_ENDED_KEY).apply()
         } catch (e: Exception) {
             // best-effort
         }

@@ -90,10 +90,12 @@ class NudgeCopyAndCodecTest {
         val settings = NudgeSettings(Intensity.UNHINGED, 2)
         assertEquals(settings, NudgeCodec.decodeSettings(NudgeCodec.encodeSettings(settings)))
         assertEquals(NudgeSettings(), NudgeCodec.decodeSettings("garbage"))
-        val timer = TimerState("c1", "Build", 180, 1_000L, 500L, null, 30, 9_000L)
+        val timer = TimerState("c1", "Build", 180, 1_000L, 500L, null, 30, 9_000L, 400L, watched = true, pausedAtMillis = 1_500L)
         assertEquals(timer, NudgeCodec.decodeTimer(NudgeCodec.encodeTimer(timer)))
         val countUp = TimerState("c2", "Read", null, 1_000L)
         assertEquals(countUp, NudgeCodec.decodeTimer(NudgeCodec.encodeTimer(countUp)))
+        val oldPause = """{"commitmentId":"c1","text":"Build","plannedMinutes":25,"startedAt":1000,"runningSince":null}"""
+        assertEquals(1_000L, NudgeCodec.decodeTimer(oldPause)?.pausedAtMillis)
     }
 
     @Test

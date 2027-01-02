@@ -41,7 +41,9 @@ come from plain rules (follow_up_rules), never from the LLM.
 
 Alarms (ADR-0050): the LLM marks one with kind 'alarm'; one with no time is
 asked about, never saved. Once saved, the reply that it is set is written from
-the saved alarm (alarm_rules), and the alarms go back in `alarms`.
+the saved alarm (alarm_rules), and the alarms go back in `alarms`. While
+settings.alarms_enabled is off (ADR-0054), a new one is saved as a reminder
+for that time and the reply says so; an alarm saved before is still one.
 
 Failure handling: if the LLM returns invalid JSON or is unavailable,
 raise ChatError. The route turns this into a 503 with a user-readable
@@ -92,7 +94,7 @@ from app.prompts.stale_check_reply import (
     USER_TEMPLATE as STALE_CHECK_USER_TEMPLATE,
 )
 from app.repositories.conversation_repository import ConversationRepository
-from app.services.alarm_rules import alarm_confirmation
+from app.services.alarm_rules import alarm_confirmation, next_ring, reminder_confirmation
 from app.services.calendar_service import CalendarService
 from app.services.commitment_kinds import parse_kind
 from app.services.commitment_service import CommitmentService
@@ -122,6 +124,7 @@ PLAN_DAY_OUT_OF_RANGE_REPLY = (
 
 
 ALARM_TIME_QUESTION = "What time should the alarm ring?"
+REMINDER_TIME_QUESTION = "What time should I remind you?"
 
 
 def _utc_now() -> datetime:
@@ -216,6 +219,7 @@ class ChatService:
 
         result = self._parse_json(raw)
         self._ask_alarm_time(user_id, result, user_tz)
+        reminded = self._alarms_as_reminders(user_id, result, now_local, user_tz)
 
         commitment: CommitmentResponse | None = None
         touched: list[CommitmentResponse] = []  # added or finished, as they are now
@@ -232,7 +236,12 @@ class ChatService:
 
         saved = touched if commitment is None or commitment in touched else [commitment]
         alarms = [c for c in saved if c.kind is CommitmentKind.ALARM]
-        result.reply = self._with_alarms(result, saved, alarms, now_local, user_tz)
+        reminders = [c for c in saved if c.text in reminded]
+        if reminders:
+            others = [c for c in saved if c not in reminders]
+            result.reply = reminder_confirmation(reminders, others, now_local, user_tz)
+        else:
+            result.reply = self._with_alarms(result, saved, alarms, now_local, user_tz)
 
         # Before the plan step: a drop aimed at the pending plan becomes plan_day.
         closed: list[CommitmentResponse] | None = None
@@ -907,15 +916,82 @@ class ChatService:
         )
         if not timeless:
             return
-        result.intent, result.reply = "clarify", ALARM_TIME_QUESTION
+        question = ALARM_TIME_QUESTION if settings.alarms_enabled else REMINDER_TIME_QUESTION
+        result.intent, result.reply = "clarify", question
         result.clarify_kind, result.clarify_options = "time", None
+
+    def _alarms_as_reminders(
+        self, user_id: UUID, result: _ChatIntentResult, now_local: datetime, user_tz: ZoneInfo
+    ) -> set[str]:
+        """
+        While alarms are switched off, make each new one a plain reminder.
+
+        It keeps the alarm's rule for when: a time already past means the next
+        such time. Changing an alarm saved before is left alone.
+
+        Args:
+            user_id: The user.
+            result: The parsed LLM result; what it marked is rewritten.
+            now_local: When the message arrived.
+            user_tz: The user's timezone.
+
+        Returns:
+            The texts of what is now a reminder; empty when nothing was marked.
+        """
+        if settings.alarms_enabled:
+            return set()
+        if result.intent == "modify_commitment":
+            return self._edit_as_reminder(user_id, result, now_local, user_tz)
+        if result.intent != "add_commitment":
+            return set()
+        marked = [
+            d for d in (result.items or [result]) if parse_kind(d.kind) is CommitmentKind.ALARM
+        ]
+        for draft in marked:
+            self._as_reminder(draft, self._parse_recurrence(draft.recurrence), now_local, user_tz)
+        return {(draft.text or "").strip() for draft in marked}
+
+    def _edit_as_reminder(
+        self, user_id: UUID, result: _ChatIntentResult, now_local: datetime, user_tz: ZoneInfo
+    ) -> set[str]:
+        """_alarms_as_reminders for an edit that would turn something into an alarm."""
+        existing = self._target(user_id, result)
+        if parse_kind(result.kind) is not CommitmentKind.ALARM or existing is None:
+            return set()
+        if existing.kind is CommitmentKind.ALARM:
+            return set()
+        if result.due_at is None and result.due_on is None and existing.due_at is not None:
+            result.due_at = existing.due_at.isoformat()
+        recurrence = (
+            self._parse_recurrence(result.recurrence) if result.recurrence else existing.recurrence
+        )
+        self._as_reminder(result, recurrence, now_local, user_tz)
+        return {(result.text or existing.text).strip()}
+
+    def _as_reminder(
+        self,
+        draft: CommitmentDraft | _ChatIntentResult,
+        recurrence: Recurrence,
+        now_local: datetime,
+        user_tz: ZoneInfo,
+    ) -> None:
+        """Rewrite one marked draft as a reminder exactly at its time, or the next such time."""
+        draft.kind = CommitmentKind.REMINDER.value
+        draft.reminder_lead_minutes, draft.duration_minutes, draft.focus = 0, None, False
+        due_at = self._resolve_due_at(draft.due_at, user_tz)
+        if due_at is not None:
+            draft.due_at = next_ring(due_at, recurrence, now_local, user_tz).isoformat()
+
+    def _target(self, user_id: UUID, result: _ChatIntentResult) -> CommitmentResponse | None:
+        """The commitment a modify_commitment names, or None."""
+        try:
+            return self._service.get(user_id, UUID(result.target_commitment_id or ""))
+        except ValueError:
+            return None
 
     def _has_time(self, user_id: UUID, result: _ChatIntentResult) -> bool:
         """Whether the commitment a modify_commitment names already has a time."""
-        try:
-            existing = self._service.get(user_id, UUID(result.target_commitment_id or ""))
-        except ValueError:
-            return False
+        existing = self._target(user_id, result)
         return existing is not None and existing.due_at is not None
 
     @staticmethod

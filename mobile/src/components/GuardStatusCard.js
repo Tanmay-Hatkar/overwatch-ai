@@ -1,13 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, AppState, Pressable, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { useFocusEffect, useNavigation } from '@react-navigation/native'
 import { Ionicons } from '@react-native-vector-icons/ionicons'
 import { listFocusTargets } from '../api'
 import {
   addDefaultDistractions,
-  androidTargets,
-  hasConsent,
-  isFocusGuardSupported,
   openAccessibilitySettings,
   openAppSettings,
   startGuardTest,
@@ -18,6 +15,7 @@ import { BLOCKER, DEFAULT_APP_NAMES, TEST_BLOCK_MS, blockers, guardWindow } from
 import { accessibilityListName } from '../lib/phoneSettings'
 import { clockTime } from '../lib/today'
 import { GUARD_SERVICE, useGuardService } from '../lib/useGuardService'
+import { useGuardState } from '../lib/useGuardState'
 import { font, makeStyles, radius, spacing, useTheme, weight } from '../theme'
 import { BLOCKED_POPUP_TITLE, BlockedPopupSteps, LinkButton, StoppedGuardSteps, TurningOnHelp } from './PhoneHelp'
 
@@ -51,9 +49,9 @@ const SAVE_NOTE = {
 }
 
 const TEST_RESULT = {
-  went_back: 'You tapped Go now.',
+  went_back: 'You tapped Go back.',
   moved: 'You tapped Move it. On a real block that opens its time.',
-  snoozed: 'You tapped 5 more minutes.',
+  snoozed: 'You tapped Take 5 minutes.',
   dismissed: 'You closed it.',
 }
 
@@ -230,48 +228,10 @@ function windowText(window) {
     case 'next':
       return `The popup is active from ${clockTime(window.at)}, when your next focus block starts.`
     case 'none':
-      return "No focus blocks left today, so the popup won't show. Add a task with a time, a length and focus on."
+      return "The popup shows once you start something on Focus. No focus blocks are planned for the rest of today."
     default:
-      return 'The popup shows during your focus blocks.'
+      return 'The popup shows while you focus: after Start, and during planned focus blocks.'
   }
-}
-
-/**
- * The guard's setup state, re-read when Today gains focus and when the app
- * returns to the front (coming back from Android settings doesn't refocus).
- *
- * @returns {{state: object|null, refresh: () => Promise<void>}} state is
- *   {consent, appCount}, or null until loaded or if unsupported
- */
-function useGuardState() {
-  const [state, setState] = useState(null)
-
-  const refresh = useCallback(async () => {
-    if (!isFocusGuardSupported()) return
-    const [consent, appCount] = await Promise.all([
-      hasConsent(),
-      listFocusTargets().then(
-        (targets) => androidTargets(targets).length,
-        () => null, // offline: keep the last known count, never claim the list is empty
-      ),
-    ])
-    setState((prev) => ({ consent, appCount: appCount ?? prev?.appCount ?? null }))
-  }, [])
-
-  useFocusEffect(
-    useCallback(() => {
-      refresh()
-    }, [refresh]),
-  )
-
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', (s) => {
-      if (s === 'active') refresh()
-    })
-    return () => sub.remove()
-  }, [refresh])
-
-  return { state, refresh }
 }
 
 /**

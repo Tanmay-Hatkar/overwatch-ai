@@ -1,11 +1,11 @@
 /**
- * AppTabs.test.js — the bottom tab bar reaches Today, Upcoming, Chat,
- * Goals and Reflect (ADR-0033, ADR-0051). The screens are stubbed: each has its own tests.
- * One render per file; see screens/chatScreenTestUtils.js.
+ * AppTabs.test.js — the app opens on Focus, with Today and Upcoming beside
+ * it, and Chat opens over the bar and comes back (ADR-0054). The screens are stubbed: each has its own
+ * tests. One render per file; see screens/chatScreenTestUtils.js.
  */
 import { describe, it, expect, jest } from '@jest/globals'
 import { act, fireEvent, render } from '@testing-library/react-native'
-import { NavigationContainer } from '@react-navigation/native'
+import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native'
 
 function mockScreen(label) {
   const { Text } = require('react-native')
@@ -13,6 +13,7 @@ function mockScreen(label) {
     return <Text>{label}</Text>
   }
 }
+jest.mock('../screens/FocusScreen', () => mockScreen('focus screen'))
 jest.mock('../screens/TodayScreen', () => mockScreen('today screen'))
 jest.mock('../screens/UpcomingScreen', () => mockScreen('upcoming screen'))
 jest.mock('../screens/ChatScreen', () => mockScreen('chat screen'))
@@ -25,24 +26,26 @@ jest.mock('../screens/SettingsScreen', () => mockScreen('settings screen'))
 import AppTabs from './AppTabs'
 
 describe('AppTabs', () => {
-  it('opens on Today and switches between the five tabs', async () => {
+  it('opens on Focus, and keeps Chat and the put-away tabs off the bar', async () => {
+    const ref = createNavigationContainerRef()
     const screen = await render(
-      <NavigationContainer>
+      <NavigationContainer ref={ref}>
         <AppTabs />
       </NavigationContainer>,
     )
+    const go = (work) => act(async () => work())
+    const at = () => ref.getCurrentRoute().name
 
-    expect(screen.getByText('today screen')).toBeTruthy()
-    for (const [tab, body] of [
-      ['Upcoming', 'upcoming screen'],
-      ['Chat', 'chat screen'],
-      ['Goals', 'goals screen'],
-      ['Reflect', 'reflect screen'],
-    ]) {
-      await act(async () => {
-        fireEvent.press(screen.getByText(tab))
-      })
-      expect(screen.getByText(body)).toBeTruthy()
-    }
+    expect(screen.getByText('focus screen')).toBeTruthy()
+    expect(screen.getAllByRole('tab').map((t) => t.props.accessibilityLabel)).toEqual(['Focus', 'Today', 'Upcoming'])
+    await go(() => fireEvent.press(screen.getByText('Upcoming')))
+    expect(screen.getByText('upcoming screen')).toBeTruthy()
+
+    await go(() => fireEvent.press(screen.getByText('Today')))
+    await go(() => ref.navigate('Chat'))
+    expect(screen.getByText('chat screen')).toBeTruthy()
+    expect(screen.queryByRole('tab')).toBeNull()
+    await go(() => ref.goBack())
+    expect(at()).toBe('Today')
   })
 })

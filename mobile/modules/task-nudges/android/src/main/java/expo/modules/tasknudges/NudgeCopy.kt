@@ -144,9 +144,12 @@ object NudgeCopy {
 
     // -- Timer -----------------------------------------------------------------
 
-    fun timeUpTitle(text: String): String = "Time's up: $text"
+    fun timeUpBody(text: String): String = "Time's up: $text"
 
-    fun timeUpBody(): String = "Done, or more time?"
+    /** A nudge's Start while another timer runs (ADR-0054): one thing at a time. */
+    fun switchTitle(text: String): String = "Stop “$text” first?"
+
+    fun switchBody(next: String): String = "Its timer is still going. Switch to “$next”?"
 
     /**
      * A running countdown's line: the clock time it ends, which stays true

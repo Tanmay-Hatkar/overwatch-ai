@@ -66,6 +66,17 @@ class Settings(BaseSettings):
     )
 
     # =========================================================================
+    # Alarms (ADR-0050), put away for now (ADR-0054)
+    # =========================================================================
+    alarms_enabled: bool = Field(
+        default=False,
+        description=(
+            "Whether chat may make an alarm. Off: what would be one is saved as a "
+            "reminder for that time. Alarms already saved can still be changed."
+        ),
+    )
+
+    # =========================================================================
     # Stale-plan detection (ADR-0017)
     # =========================================================================
     stale_check_threshold_hours: int = Field(

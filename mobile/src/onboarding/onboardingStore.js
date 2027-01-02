@@ -1,28 +1,15 @@
 /**
  * onboardingStore.js — remembers, on this device, that the first-run
- * walkthrough has been seen (ADR-0032).
- *
- * The flag is a device preference, not account data, so it lives locally:
- * SecureStore on Android (already a dependency, no new native module) and
- * localStorage in the browser, where SecureStore has no implementation.
- * Storage failures never block the app: an unreadable flag counts as
- * "not seen", so the worst case is seeing the walkthrough again.
+ * walkthrough has been seen (ADR-0032). The flag is a device preference, not
+ * account data. An unreadable flag counts as "not seen", so the worst case is
+ * seeing the walkthrough again.
  */
+import { readDevice, writeDevice } from '../lib/deviceStore'
 
-import { Platform } from 'react-native'
-import * as SecureStore from 'expo-secure-store'
-
-export const ONBOARDING_SEEN_KEY = 'ow.onboarding.seen.v1'
+/** Bumped when the walkthrough is about a different app, so everyone sees the new one once (v2: ADR-0054). */
+export const ONBOARDING_SEEN_KEY = 'ow.onboarding.seen.v2'
 
 const SEEN_VALUE = '1'
-
-const store =
-  Platform.OS === 'web'
-    ? {
-        getItemAsync: async (k) => globalThis.localStorage?.getItem(k) ?? null,
-        setItemAsync: async (k, v) => globalThis.localStorage?.setItem(k, v),
-      }
-    : SecureStore
 
 /**
  * Whether this device has already finished or skipped the walkthrough.
@@ -32,21 +19,10 @@ const store =
  *   including when storage can't be read.
  */
 export async function hasSeenOnboarding() {
-  try {
-    return (await store.getItemAsync(ONBOARDING_SEEN_KEY)) === SEEN_VALUE
-  } catch {
-    return false
-  }
+  return (await readDevice(ONBOARDING_SEEN_KEY)) === SEEN_VALUE
 }
 
-/**
- * Remember that the walkthrough was finished or skipped on this device.
- * Best-effort: a write failure is swallowed, since the app works either way.
- */
+/** Remember that the walkthrough was finished or skipped on this device. Best-effort. */
 export async function markOnboardingSeen() {
-  try {
-    await store.setItemAsync(ONBOARDING_SEEN_KEY, SEEN_VALUE)
-  } catch {
-    // the walkthrough may show again next time; nothing else depends on it
-  }
+  await writeDevice(ONBOARDING_SEEN_KEY, SEEN_VALUE)
 }

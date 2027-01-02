@@ -14,7 +14,7 @@ The problem isn't *planning* — it's *re-engagement*. Plans don't die from bein
 
 ## What this is
 
-A system that captures commitments you make in everyday conversation ("I'll start prep at 2:30", "10 applications this week") and follows up at exactly the times you said. Not a calendar. Not a to-do app. A memory layer over your stated commitments.
+An app that holds you to one thing at a time: you say what you're doing now, and when you drift into a distracting app it brings your own words back. Around that sits a system that captures commitments you make in everyday conversation ("I'll start prep at 2:30", "10 applications this week") and follows up at exactly the times you said. Not a calendar. Not a to-do app. A memory layer over your stated commitments.
 
 See [`docs/PRD.md`](docs/PRD.md) for the full product vision.
 
@@ -41,13 +41,19 @@ pointed at the production backend) and publishes it here:
    then turn on the **Hyperfocus distraction guard** accessibility service.
    If Android blocks it as a *restricted setting*, tap the locked guard once, then open
    **Settings → Apps → Hyperfocus → ⋮ → Allow restricted settings** and try again.
-5. The guard card on the **Today** screen shows what the distraction popup still
+5. The guard card on the **Today** tab shows what the distraction popup still
    needs. Once it says **Guard ready**, tap **Test the guard**, then
    open an app from your list to see the popup.
 6. Optional: star one task a day as **Today's must-do** to get louder nudges
    for it. If Settings shows *Let the last call fill the screen*, tap
    **Allow** so its late-day last call can take over the screen (Android 14+).
-   The same switch lets an alarm asked for in chat fill the lock screen.
+
+To use it: the app opens on **Focus**. Type the one thing you're doing now, pick
+a time and press **Start**. If you open an app from your list, your own words
+come back; choose **Go back** or **Take 5 minutes**. You get one
+5-minute break per session. At the end it asks
+"Did you do it?" and says how it went in one line. Chat opens from the bar at
+the bottom of **Today**.
 
 Later builds install over the old one from the same link, no uninstall
 needed. The build is arm64 only and signed with a release key held in the

@@ -115,5 +115,6 @@ object NudgeScheduler {
         NudgeStore.writeScheduled(context, emptyMap())
         cancelAlarm(context, NudgeConstants.KEY_TIMER_END)
         cancelAlarm(context, NudgeConstants.KEY_TIMER_CHECK)
+        cancelAlarm(context, NudgeConstants.KEY_TIMER_FORGOTTEN)
     }
 }

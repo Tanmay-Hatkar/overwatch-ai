@@ -223,12 +223,34 @@ object NudgePlanner {
     }
 
     /**
-     * Whether the task [timer] runs for is still open in [items]: not done,
+     * Whether the task a timer runs for is still open in [items]: not done,
      * dropped or deleted. A routine stays open when done, so the app stops
      * its timer itself when the user closes it there.
      */
-    fun timerTaskOpen(timer: TimerState, items: List<TaskItem>): Boolean =
-        items.any { it.id == timer.commitmentId && it.isOpen }
+    fun isOpen(commitmentId: String, items: List<TaskItem>): Boolean =
+        items.any { it.id == commitmentId && it.isOpen }
+
+    /**
+     * The instant that stands for the day a session last ran, at [ranMillis],
+     * when it is ended or answered at [nowMillis] (ADR-0054): now if that is
+     * still the same day, else the end of that day. What the task had planned
+     * by then is settled; what came up on a later day is not.
+     */
+    fun settledAt(ranMillis: Long, nowMillis: Long, zone: ZoneId): Long {
+        val ranOn = localDate(ranMillis, zone)
+        if (ranOn == localDate(nowMillis, zone)) return nowMillis
+        return ranOn.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1
+    }
+
+    /** When a Yes at [nowMillis] closes [item]: a routine on the day its session last ran, any other task now. */
+    fun answeredAt(item: TaskItem?, ranMillis: Long, nowMillis: Long, zone: ZoneId): Long =
+        if (item?.isRecurring == true) settledAt(ranMillis, nowMillis, zone) else nowMillis
+
+    /** The key of [item]'s own-time nudge on the day of [settledAtMillis], if its time had come by then. */
+    fun spentKey(item: TaskItem, settledAtMillis: Long, zone: ZoneId): String? =
+        occurrence(item, localDate(settledAtMillis, zone), zone)?.atMillis
+            ?.takeIf { it <= settledAtMillis }
+            ?.let { timeKey(item.id, it) }
 
     /**
      * The local day whose occurrence a Done or Drop at [nowMillis] closes: today,

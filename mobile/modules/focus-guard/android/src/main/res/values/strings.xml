@@ -8,7 +8,14 @@
     <!-- Nudge screen. -->
     <string name="focus_guard_label">Focus block</string>
     <string name="focus_guard_until">You planned this until %1$s</string>
-    <string name="focus_guard_go_now">Go now</string>
+    <!-- Above the words the person typed when they pressed Start (ADR-0054). -->
+    <string name="focus_guard_you_said">You said:</string>
+    <plurals name="focus_guard_minutes_left">
+        <item quantity="one">%1$d minute left.</item>
+        <item quantity="other">%1$d minutes left.</item>
+    </plurals>
+    <string name="focus_guard_count_up">Your timer is still running.</string>
+    <string name="focus_guard_go_back">Go back</string>
     <string name="focus_guard_move">Move it</string>
-    <string name="focus_guard_snooze">5 more minutes</string>
+    <string name="focus_guard_snooze">Take 5 minutes</string>
 </resources>

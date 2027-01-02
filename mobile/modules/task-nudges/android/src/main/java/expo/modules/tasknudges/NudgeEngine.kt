@@ -465,17 +465,16 @@ object NudgeEngine {
             ),
             now,
         )
-        quietPlannedTime(context, timer.commitmentId, session.endedAtMillis, now)
+        quietPlannedTime(context, timer.commitmentId, NudgePlanner.settledAt(session.endedAtMillis, now, zone()), now)
         syncTimer(context, now)
         return session
     }
 
-    /** The task's planned time that began by [endedAt] was spent on the session: no popup and no late nudge for it. */
-    private fun quietPlannedTime(context: Context, commitmentId: String, endedAt: Long, now: Long) {
-        NudgeStore.shareEndedWithGuard(context, commitmentId, endedAt)
+    /** The task's planned time that began by [settledAt] was spent on the session: no popup and no late nudge for it. */
+    private fun quietPlannedTime(context: Context, commitmentId: String, settledAt: Long, now: Long) {
+        NudgeStore.shareEndedWithGuard(context, commitmentId, settledAt)
         val item = item(context, commitmentId) ?: return
-        val at = NudgePlanner.occurrence(item, NudgePlanner.localDate(endedAt, zone()), zone())?.atMillis ?: return
-        if (at <= endedAt) NudgeStore.markFired(context, NudgePlanner.timeKey(commitmentId, at), now)
+        NudgePlanner.spentKey(item, settledAt, zone())?.let { NudgeStore.markFired(context, it, now) }
     }
 
     /** Stop the timer because its task was closed, or another one starts: there is nothing to ask. */
@@ -533,8 +532,8 @@ object NudgeEngine {
         NudgeStore.writeEnded(context, answered)
         NudgeNotifier.cancel(context, NudgeConstants.TIMER_NOTIFICATION_ID)
         if (done) {
-            val settledAt = NudgePlanner.settledAt(item(context, commitmentId), session.endedAtMillis, now)
-            close(context, commitmentId, "done", settledAt, zone())
+            val answeredAt = NudgePlanner.answeredAt(item(context, commitmentId), session.endedAtMillis, now, zone())
+            close(context, commitmentId, "done", answeredAt, zone())
         }
         return answered
     }

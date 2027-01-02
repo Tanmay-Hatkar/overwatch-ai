@@ -363,26 +363,47 @@ class NudgePlannerTest {
         assertEquals(listOf("u" to at(9), "t" to at(23, 30)), nudges.map { it.commitmentId to it.fireAtMillis })
     }
 
+    private data class LateSession(val name: String, val timer: TimerState, val now: Long, val ranAt: Long, val day: LocalDate)
+
     @Test
     fun `a session settles the day it last ran, however late it is ended or answered`() {
-        val now = at(9, 10)
-        val routine = item("r", dueAt = at(9, 0, yesterday), recurrence = "daily")
-        val started = TimerState("r", "Write", 25, at(9, 0, yesterday))
+        val tomorrow = today.plusDays(1)
+        val nine = item("r", dueAt = at(9, 0, yesterday), recurrence = "daily")
+        val early = TimerState("r", "Write", 25, at(8, 40))
+        val fromYesterday = TimerState("r", "Write", 25, at(9, 0, yesterday))
         val cases = listOf(
-            Triple("paused yesterday", started.pause(at(9, 10, yesterday)), at(9, 10, yesterday)),
-            Triple("forgotten yesterday", started, at(9, 25 + NudgeConstants.FORGOTTEN_AFTER_END_MINUTES, yesterday)),
-            Triple("paused yesterday, resumed today", started.pause(at(9, 10, yesterday)).resume(at(9, 5)), now),
-            Triple("started today", TimerState("r", "Write", 25, at(9)), now),
+            LateSession("paused yesterday", fromYesterday.pause(at(9, 10, yesterday)), at(9, 10), at(9, 10, yesterday), yesterday),
+            LateSession("paused before its time yesterday", TimerState("r", "Write", 25, at(8, 40, yesterday)).pause(at(8, 55, yesterday)), at(9, 10), at(8, 55, yesterday), yesterday),
+            LateSession("forgotten yesterday", fromYesterday, at(9, 10), at(9, 25 + NudgeConstants.FORGOTTEN_AFTER_END_MINUTES, yesterday), yesterday),
+            LateSession("resumed today", fromYesterday.pause(at(9, 10, yesterday)).resume(at(9, 5)), at(9, 10), at(9, 10), today),
+            LateSession("started today", TimerState("r", "Write", 25, at(9)), at(9, 10), at(9, 10), today),
+            LateSession("paused before its time today", early.pause(at(8, 55)), at(9, 5), at(8, 55), today),
         )
-        for ((name, timer, ranAt) in cases) {
-            assertEquals(name, ranAt, timer.lastRanMillis(now))
-            val ranOn = NudgePlanner.localDate(ranAt, zone)
-            val day = NudgePlanner.closedDay(routine, NudgePlanner.settledAt(routine, timer.lastRanMillis(now), now), zone)
-            assertEquals(name, ranOn, day)
-            assertEquals(name, at(9, 0, ranOn), NudgePlanner.finishedOccurrence(routine, day, zone))
+        for (case in cases) {
+            val ranAt = case.timer.lastRanMillis(case.now)
+            assertEquals(case.name, case.ranAt, ranAt)
+
+            val day = NudgePlanner.closedDay(nine, NudgePlanner.answeredAt(nine, ranAt, case.now, zone), zone)
+            assertEquals(case.name, case.day, day)
+            assertEquals(case.name, at(9, 0, case.day), NudgePlanner.finishedOccurrence(nine, day, zone))
+
+            // The guard frees a block that began by this instant.
+            val settledAt = NudgePlanner.settledAt(ranAt, case.now, zone)
+            assertTrue(case.name, at(9, 0, case.day) <= settledAt)
+            assertTrue(case.name, at(9, 0, case.day.plusDays(1)) > settledAt)
+
+            val fired = setOfNotNull(NudgePlanner.spentKey(nine, settledAt, zone))
+            val nudges = plan(listOf(nine), now = case.now, state = PlannerState(firedKeys = fired))
+            assertEquals(case.name, if (case.day == today) 0 else 1, nudges.on(today).size)
+            assertEquals(case.name, 1, nudges.on(tomorrow).size)
         }
-        val once = item("o", dueAt = at(9, 0, yesterday))
-        assertEquals(today, NudgePlanner.closedDay(once, NudgePlanner.settledAt(once, at(9, 10, yesterday), now), zone))
+    }
+
+    @Test
+    fun `ending a session before the task's time leaves its nudge, and a late Yes closes a one-off now`() {
+        val once = item("o", dueAt = at(9))
+        assertEquals(null, NudgePlanner.spentKey(once, NudgePlanner.settledAt(at(8, 50), at(8, 55), zone), zone))
+        assertEquals(at(9, 10), NudgePlanner.answeredAt(once, at(9, 10, yesterday), at(9, 10), zone))
     }
 
     @Test

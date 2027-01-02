@@ -228,9 +228,9 @@ function windowText(window) {
     case 'next':
       return `The popup is active from ${clockTime(window.at)}, when your next focus block starts.`
     case 'none':
-      return "No focus blocks left today, so the popup won't show. Add a task with a time, a length and focus on."
+      return "The popup shows once you start something on Focus. No focus blocks are planned for the rest of today."
     default:
-      return 'The popup shows during your focus blocks.'
+      return 'The popup shows while you focus: after Start, and during planned focus blocks.'
   }
 }
 

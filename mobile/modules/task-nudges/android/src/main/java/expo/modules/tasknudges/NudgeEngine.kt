@@ -507,10 +507,15 @@ object NudgeEngine {
         return true
     }
 
-    /** Done on the session: stop the clock. "Did you do it?" is still to be answered. */
+    /**
+     * Done on the session: stop the clock. "Did you do it?" is still to be
+     * answered. One that was left running too long is stopped as forgotten.
+     */
     @Synchronized
-    fun finish(context: Context, now: Long = System.currentTimeMillis()): EndedSession? =
-        endClock(context, now, "finished")?.also { NudgeStore.writeEnded(context, it) }
+    fun finish(context: Context, now: Long = System.currentTimeMillis()): EndedSession? {
+        if (checkForgotten(context, now, notify = false)) return NudgeStore.readEnded(context)
+        return endClock(context, now, "finished")?.also { NudgeStore.writeEnded(context, it) }
+    }
 
     /**
      * The answer to "Did you do it?". Yes closes the task; Not yet leaves it
@@ -619,9 +624,9 @@ object NudgeEngine {
     }
 
     /**
-     * Stop a forgotten timer, or put back a timer notification that was swiped away, or that the phone
-     * removed with the app's process: the timer goes on. Silent, and leaves
-     * one that is still showing alone.
+     * Stop a forgotten timer, or put back the notification of one that goes
+     * on, if it was swiped away or the phone removed it with the app's
+     * process. Silent, and leaves one that is still showing alone.
      */
     @Synchronized
     fun restoreTimer(context: Context) {

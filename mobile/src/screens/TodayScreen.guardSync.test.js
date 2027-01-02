@@ -56,7 +56,7 @@ import TodayScreen from './TodayScreen'
 
 const TARGETS = [{ id: 't1', kind: 'android_package', value: 'com.instagram.android' }]
 const ACTIVE = /The popup is active until/
-const NONE_LEFT = /No focus blocks left today/
+const NONE_LEFT = /once you start something on Focus/
 const originalOS = Platform.OS
 let server
 

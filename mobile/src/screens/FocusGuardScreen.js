@@ -32,7 +32,7 @@ import { font, makeStyles, radius, spacing, useTheme, weight } from '../theme'
 const STATUS = {
   [GUARD_SERVICE.RUNNING]: {
     title: 'Guard is on',
-    body: 'During your focus blocks, opening an app below shows a reminder of your plan.',
+    body: 'While you focus, opening an app below brings back what you said you’d do.',
   },
   [GUARD_SERVICE.STARTING]: { title: 'Checking the guard…' },
   [GUARD_SERVICE.STOPPED]: { title: 'The guard has stopped' },

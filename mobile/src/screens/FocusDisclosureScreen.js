@@ -51,8 +51,8 @@ export function disclosurePoints(usageLogOn) {
       title: 'How it’s used',
       body:
         'On your phone, that name is compared with the apps you mark as distracting. If one opens ' +
-        'during a focus block you planned, Hyperfocus shows a reminder of what you said you’d do. ' +
-        'Outside your focus blocks nothing happens.',
+        'while you focus, after Start or in a focus block you planned, Hyperfocus shows a reminder of ' +
+        'what you said you’d do. At any other time nothing happens.',
     },
     {
       icon: 'lock-closed-outline',

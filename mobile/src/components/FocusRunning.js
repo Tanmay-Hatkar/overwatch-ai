@@ -58,11 +58,11 @@ export default function FocusRunning({ session, now, onDone, onExtend, onStop, o
       )}
       <View style={styles.row}>
         {paused ? (
-          <Button label="Done" variant="secondary" size="lg" block onPress={onDone} />
+          <Button label="Done" variant="secondary" size="lg" block onPress={onDone} style={styles.side} />
         ) : (
-          <Button label={`+${EXTEND_MINUTES} min`} variant="secondary" size="lg" block onPress={onExtend} />
+          <Button label={`+${EXTEND_MINUTES} min`} variant="secondary" size="lg" block onPress={onExtend} style={styles.side} />
         )}
-        <Button label="Stop" variant="secondary" size="lg" block onPress={onStop} />
+        <Button label="Stop" variant="secondary" size="lg" block onPress={onStop} style={styles.side} />
       </View>
     </View>
   )
@@ -77,4 +77,5 @@ const useStyles = makeStyles(({ color }) => ({
   caption: { fontSize: font.md, color: color.textSecondary, ...weight('600') },
   main: { borderRadius: radius.lg, minHeight: 56 },
   row: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
+  side: { borderRadius: radius.lg },
 }))

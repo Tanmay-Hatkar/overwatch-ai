@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Distraction guard nudge (ADR-0034): the person's own words, how long is
-     left, and Go back / Move it (planned blocks only) / Take 5 minutes. Everything scrolls, so they all stay
-     reachable at the largest font size and in landscape. -->
+     left, and Go back / Move it (planned blocks only) / Take 5 minutes.
+     Everything scrolls, so they all stay reachable at the largest font size
+     and in landscape. -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"

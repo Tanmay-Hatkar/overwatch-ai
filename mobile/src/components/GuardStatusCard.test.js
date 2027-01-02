@@ -168,8 +168,8 @@ describe('GuardStatusCard', () => {
   it.each([
     ['running', planWith([11, 13]), `The popup is active until ${clockTime(at(13))}.`],
     ['coming up', planWith([15, 16]), `The popup is active from ${clockTime(at(15))}, when your next focus block starts.`],
-    ['over', planWith([9, 10]), /^No focus blocks left today, so the popup won't show\. Add a task/],
-    ['unknown', null, 'The popup shows during your focus blocks.'],
+    ['over', planWith([9, 10]), /^The popup shows once you start something on Focus\./],
+    ['unknown', null, 'The popup shows while you focus: after Start, and during planned focus blocks.'],
   ])('ready, says when the popup is active: focus block %s', async (_, plan, text) => {
     setup({ plan })
     const { findByText } = await render(<GuardStatusCard now={NOW} />)
@@ -182,10 +182,10 @@ describe('GuardStatusCard', () => {
     const { findByText, findByLabelText, queryByText } = await render(<GuardStatusCard now={NOW} />)
     fireEvent.press(await findByLabelText('Test the guard'))
     expect(await findByText(/Now open one of your distracting apps/)).toBeTruthy()
-    expect(queryByText(/No focus blocks left today/)).toBeNull()
+    expect(queryByText(/once you start something on Focus/)).toBeNull()
     await act(async () => guard.subscribeGuardTestAnswers.mock.calls[0][0]('went_back'))
     expect(await findByText(/It works: the popup opened/)).toBeTruthy()
-    expect(await findByText(/No focus blocks left today/)).toBeTruthy()
+    expect(await findByText(/once you start something on Focus/)).toBeTruthy()
   })
 
   it('points at Accessibility settings and explains restricted settings', async () => {

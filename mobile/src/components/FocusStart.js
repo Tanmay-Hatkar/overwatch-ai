@@ -49,7 +49,7 @@ export default function FocusStart({ onStart, starting, problem, guardProblem, o
         style={styles.input}
         value={text}
         onChangeText={setText}
-        placeholder="Finish 3 job applications"
+        placeholder="e.g. finish 3 job applications"
         placeholderTextColor={color.textMuted}
         accessibilityLabel="The one thing you’re doing now"
         maxLength={MAX_TEXT}
@@ -170,7 +170,8 @@ function Chip({ label, active, onPress }) {
 }
 
 const useStyles = makeStyles(({ color }) => ({
-  question: { ...type.largeTitle, color: color.textPrimary },
+  // The padding keeps Android from cutting the tails of letters like g and y.
+  question: { ...type.largeTitle, color: color.textPrimary, paddingBottom: spacing.xs },
   input: {
     ...type.headline,
     color: color.textPrimary,

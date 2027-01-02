@@ -173,7 +173,7 @@ const useStyles = makeStyles(({ color, elevation, scheme }) => {
       padding: spacing.xl,
       marginBottom: spacing.xxl,
     },
-    title: { ...type.largeTitle, color: color.textPrimary },
+    title: { ...type.largeTitle, color: color.textPrimary, paddingBottom: spacing.xs },
     body: { ...type.body, color: color.textSecondary, marginTop: spacing.sm },
     dots: { flexDirection: 'row', justifyContent: 'center', gap: spacing.xs + 2, marginTop: spacing.lg },
     dot: { width: 8, height: 8, borderRadius: radius.pill, backgroundColor: color.borderStrong },

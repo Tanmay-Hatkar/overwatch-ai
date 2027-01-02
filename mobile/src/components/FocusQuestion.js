@@ -23,8 +23,8 @@ export function FocusQuestion({ session, timeUp, onAnswer, onExtend }) {
       </Text>
       <Text style={styles.task}>{session.text}</Text>
       <View style={styles.row}>
-        <Button label="Not yet" variant="secondary" size="lg" block onPress={() => onAnswer(false)} />
-        <Button label="Yes" size="lg" block onPress={() => onAnswer(true)} />
+        <Button label="Not yet" variant="secondary" size="lg" block onPress={() => onAnswer(false)} style={styles.answer} />
+        <Button label="Yes" size="lg" block onPress={() => onAnswer(true)} style={styles.answer} />
       </View>
       {timeUp && <Button label={`+${EXTEND_MINUTES} min`} variant="ghost" onPress={onExtend} style={styles.more} />}
     </View>
@@ -56,8 +56,10 @@ const useStyles = makeStyles(({ color }) => ({
   note: { ...type.callout, color: color.textSecondary, marginBottom: spacing.xs },
   title: { ...type.display, color: color.textPrimary },
   task: { ...type.headline, color: color.textSecondary, marginTop: spacing.sm },
-  line: { ...type.largeTitle, color: color.textPrimary, marginTop: spacing.xl },
+  // The padding keeps Android from cutting the tails of letters like g and y.
+  line: { ...type.largeTitle, color: color.textPrimary, marginTop: spacing.xl, paddingBottom: spacing.xs },
   row: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xxl },
+  answer: { borderRadius: radius.lg, minHeight: 56 },
   more: { marginTop: spacing.sm },
   next: { marginTop: spacing.xxl, borderRadius: radius.lg, minHeight: 56 },
 }))

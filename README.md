@@ -50,7 +50,8 @@ pointed at the production backend) and publishes it here:
 
 To use it: the app opens on **Focus**. Type the one thing you're doing now, pick
 a time and press **Start**. If you open an app from your list, your own words
-come back; choose **Go back** or **Take 5 minutes**. At the end it asks
+come back; choose **Go back** or **Take 5 minutes**. You get one
+5-minute break per session. At the end it asks
 "Did you do it?" and says how it went in one line. Chat opens from the bar at
 the bottom of **Today**.
 

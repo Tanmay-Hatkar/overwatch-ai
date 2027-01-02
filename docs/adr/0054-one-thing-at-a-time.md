@@ -29,13 +29,18 @@ ran for hours and recorded them as work.
    well. The phone keeps it, so it is guarded from that moment without a server
    round trip and survives the app being closed and the phone restarting.
 4. **Drift:** during a session the popup says "You said:", the exact words and
-   the minutes left, with Go back and Take 5 minutes. Move it stays on planned
-   blocks.
+   the minutes left, with Go back and Take 5 minutes. Take 5 minutes can be used
+   once per session. Move it stays on planned blocks. Pausing the session also
+   silences the popup for its task, planned block included; other planned blocks
+   stay guarded.
 5. **Finish** asks "Did you do it?". Yes closes the task, Not yet leaves it open,
    and both show one line. A drift is a popup that appeared; a return is Go back
    chosen on one. When the popup wasn't working, drifts are left out instead of
    claimed to be none.
-6. **A forgotten timer is stopped:** 30 minutes past its end, or after 3 hours of
+6. **Only time asked for counts:** at most the length picked plus any time
+   added. Minutes after the end, until the question is answered or time is
+   added, never count. A session ended early counts the minutes run.
+   **A forgotten timer is stopped:** 30 minutes past its end, or after 3 hours of
    counting up without an answer. Only the length asked for counts, or the time
    up to the last answer.
 7. **Goals, Reflect and making alarms are put away, not removed.** One switch on
@@ -68,7 +73,7 @@ was before this change.
 ### Negative
 
 - Drifts and the summary live on the phone only, and only for the last session.
-- Overtime counts until the question is answered, for up to 30 minutes.
+- Work done past the end isn't counted unless the user adds time.
 - Chat is one tap further away.
 - This supersedes ADR-0033's tab order, ADR-0032's four cards and its example
   button, and ADR-0028's Today as the home screen.

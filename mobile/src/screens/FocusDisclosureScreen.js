@@ -93,6 +93,7 @@ export default function FocusDisclosureScreen({ navigation, route }) {
     await grantConsent()
     setSaving(false)
     // The Today card walks through the rest of the setup itself.
+    navigation.goBack()
     navigation.navigate(route?.params?.returnTo ?? 'FocusGuard')
   }
 

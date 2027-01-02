@@ -40,6 +40,31 @@ class TaskTimerTest {
     }
 
     @Test
+    fun `unanswered minutes after the end are never counted`() {
+        assertEquals(25 * min, countdown(25).countedMillis(t0 + 54 * min))
+        assertEquals(25 * min, countdown(25).pause(t0 + 40 * min).countedMillis(t0 + 50 * min))
+    }
+
+    @Test
+    fun `a countdown ended early counts the minutes run`() {
+        assertEquals(10 * min, countdown(25).countedMillis(t0 + 10 * min))
+        assertEquals(20 * min, countdown(25).pause(t0 + 10 * min).resume(t0 + 30 * min).countedMillis(t0 + 40 * min))
+    }
+
+    @Test
+    fun `adding time in overtime counts the added time, not the overtime before it`() {
+        val extended = countdown(25).extend(15, t0 + 45 * min)
+        assertEquals(30 * min, extended.countedMillis(t0 + 50 * min))
+        assertEquals(40 * min, extended.countedMillis(t0 + 80 * min))
+        assertEquals(40 * min, extended.countedWhenForgotten())
+    }
+
+    @Test
+    fun `a count-up has no length to stop counting at`() {
+        assertEquals(100 * min, countUp().countedMillis(t0 + 100 * min))
+    }
+
+    @Test
     fun `plus thirty on a running countdown adds thirty`() {
         val extended = countdown(60).extend(30, t0 + 10 * min)
         assertEquals(t0 + 90 * min, extended.endAtMillis(t0 + 10 * min))

@@ -314,7 +314,8 @@ private usage log does, while it is switched on (ADR-0036).
   targets: distracting iff the package is a target and now is inside a
   guarded block `[start, end)`. JVM tests mirror the Python tables. A running
   session wins over a planned block, and a task whose session ended stops
-  being guarded by its planned block too (ADR-0054).
+  being guarded by its planned block too, as does one whose session is paused,
+  until it resumes (ADR-0054).
 - `SessionLog` — the session's drifts (popups that appeared) and returns (Go
   back chosen), counted where they happen and kept on the phone.
 - `NudgePolicy.kt` — pure quiet windows (debounce, re-arm, one
@@ -427,13 +428,14 @@ reminders natively, so they arrive and can be answered without the app.
   (`lib/phoneClock.js`).
 - `TaskTimer` (pure): the focus session (ADR-0054), started on the Focus tab
   (`startSession`) or by a nudge's Start. Countdown with planned length or
-  count-up; pause, +15 min, time-up and "Still on it?" alarms. It counts as
+  count-up; pause, +15 min, time-up and "Still on it?" alarms. Only the
+  planned length plus added time counts, never overtime. It is taken as
   forgotten 30 minutes past its end, or 3 hours after the last answer on a
   count-up (`NudgeConstants`): an alarm, or whatever runs first after a
   restart, then stops it, counts only the length asked for (or up to that
   answer), and asks quietly. While running it writes a
   guarded block to `hyperfocus_task_timer` prefs, which `FocusGuardStore`
-  merges into the focus plan. The same file lists tasks closed on a
+  merges into the focus plan; while paused, its task's id instead. The same file lists tasks closed on a
   notification, whose cached blocks the guard then skips, so the popup stops
   without the app running (ADR-0045). `timer_started` / `timer_stopped` carry
   planned and actual minutes.

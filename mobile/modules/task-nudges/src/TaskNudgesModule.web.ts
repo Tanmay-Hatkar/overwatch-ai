@@ -4,7 +4,7 @@ import type { FocusSession, NudgeSettings, TaskNudgesEvents } from './TaskNudges
 const MINUTE_MS = 60_000
 const EXTEND_MINUTES = 15
 
-type Clock = { commitmentId: string; text: string; startedAt: number; endsAt: number }
+type Clock = { commitmentId: string; text: string; startedAt: number; endsAt: number; unanswered: number }
 
 /**
  * Task nudges are Android-only (alarms, notification buttons): those calls do
@@ -18,14 +18,14 @@ class TaskNudgesModule extends NativeModule<TaskNudgesEvents> {
   async startSession(commitmentJson: string, minutes: number): Promise<FocusSession | null> {
     const { id, text } = JSON.parse(commitmentJson)
     const now = Date.now()
-    this.clock = { commitmentId: id, text, startedAt: now, endsAt: now + minutes * MINUTE_MS }
+    this.clock = { commitmentId: id, text, startedAt: now, endsAt: now + minutes * MINUTE_MS, unanswered: 0 }
     this.ended = null
     return this.getSession()
   }
   async finishSession(): Promise<FocusSession | null> {
     if (!this.clock) return this.ended
-    const { commitmentId, text, startedAt } = this.clock
-    const minutes = Math.round((Date.now() - startedAt) / MINUTE_MS)
+    const { commitmentId, text, startedAt, endsAt, unanswered } = this.clock
+    const minutes = Math.round((Math.min(Date.now(), endsAt) - startedAt - unanswered) / MINUTE_MS)
     const line = minutes < 1 ? 'Less than a minute.' : `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`
     this.ended = { phase: 'asking', commitmentId, text, forgotten: false, done: null, line }
     this.clock = null
@@ -37,7 +37,11 @@ class TaskNudgesModule extends NativeModule<TaskNudgesEvents> {
     return this.ended
   }
   async extendSession(): Promise<FocusSession | null> {
-    if (this.clock) this.clock.endsAt = Math.max(Date.now(), this.clock.endsAt) + EXTEND_MINUTES * MINUTE_MS
+    if (this.clock) {
+      const overtime = Math.max(0, Date.now() - this.clock.endsAt)
+      this.clock.unanswered += overtime
+      this.clock.endsAt += overtime + EXTEND_MINUTES * MINUTE_MS
+    }
     return this.getSession()
   }
   async resumeSession(): Promise<FocusSession | null> {
@@ -49,9 +53,9 @@ class TaskNudgesModule extends NativeModule<TaskNudgesEvents> {
   }
   async getSession(): Promise<FocusSession | null> {
     if (!this.clock) return this.ended
-    const { commitmentId, text, startedAt, endsAt } = this.clock
+    const { commitmentId, text, startedAt, endsAt, unanswered } = this.clock
     const at = Date.now()
-    return { phase: 'running', commitmentId, text, startedAt, elapsedMs: at - startedAt, remainingMs: endsAt - at, at }
+    return { phase: 'running', commitmentId, text, startedAt, elapsedMs: at - startedAt - unanswered, remainingMs: endsAt - at, at }
   }
   async configure(): Promise<void> {}
   async clear(): Promise<void> {}

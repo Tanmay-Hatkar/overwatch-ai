@@ -445,7 +445,7 @@ object NudgeEngine {
         val session = EndedSession(
             commitmentId = timer.commitmentId,
             text = timer.text,
-            countedMillis = if (forgotten) timer.countedWhenForgotten() else timer.elapsedMillis(now),
+            countedMillis = if (forgotten) timer.countedWhenForgotten() else timer.countedMillis(now),
             drifts = log.drifts,
             cameBack = log.cameBack,
             watched = timer.watched && FocusGuardService.isWatching(context),
@@ -654,16 +654,16 @@ object NudgeEngine {
         writeGuardBlock(context, timer, now)
     }
 
-    /** The running session as a guarded focus block for the distraction guard (see NudgeConstants). */
+    /** The running session as a guarded focus block for the distraction guard, or the task it is paused on (see NudgeConstants). */
     private fun writeGuardBlock(context: Context, timer: TimerState?, now: Long) {
         try {
             val prefs = context.getSharedPreferences(NudgeConstants.TIMER_BLOCK_PREFS, Context.MODE_PRIVATE)
             val window = timer?.guardWindow(now)
-            if (timer == null || window == null) {
-                prefs.edit().remove(NudgeConstants.TIMER_BLOCK_KEY).apply()
-            } else {
-                prefs.edit().putString(NudgeConstants.TIMER_BLOCK_KEY, NudgeCodec.encodeGuardBlock(timer, window.first, window.second)).apply()
-            }
+            val block = if (timer == null || window == null) null else NudgeCodec.encodeGuardBlock(timer, window.first, window.second)
+            prefs.edit()
+                .putString(NudgeConstants.TIMER_BLOCK_KEY, block)
+                .putString(NudgeConstants.GUARD_PAUSED_KEY, timer?.takeUnless { it.isRunning }?.commitmentId)
+                .apply()
         } catch (e: Exception) {
             // best-effort: the guard just won't cover this timer
         }

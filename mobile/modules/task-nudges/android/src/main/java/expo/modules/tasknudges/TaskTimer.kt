@@ -6,7 +6,7 @@ package expo.modules.tasknudges
  * draws it, the engine stores it.
  *
  * With a planned length it counts down to zero, then asks "Did you do it?"
- * and keeps counting into overtime. Without one it counts up until Done,
+ * and runs on into overtime, which is never counted. Without one it counts up until Done,
  * asking "Still on it?" every [NudgeConstants.STILL_ON_IT_MINUTES]. Pausing
  * stops the clock; time run so far is kept in [accumulatedMillis]. Left
  * unanswered for too long, it counts as forgotten ([forgottenAtMillis]).
@@ -40,6 +40,9 @@ data class TimerState(
     fun elapsedMillis(now: Long): Long =
         accumulatedMillis + (runningSinceMillis?.let { maxOf(0L, now - it) } ?: 0L)
 
+    /** The run time that counts: on a countdown never more than the length asked for, so no overtime. */
+    fun countedMillis(now: Long): Long = minOf(elapsedMillis(now), targetMillis() ?: Long.MAX_VALUE)
+
     /** Total length a countdown aims for, including added time; null for a count-up. */
     fun targetMillis(): Long? = plannedMinutes?.let { (it + extraMinutes) * MS_PER_MINUTE }
 
@@ -67,17 +70,13 @@ data class TimerState(
     fun resume(now: Long): TimerState = if (isRunning) this else copy(runningSinceMillis = now)
 
     /** Add [minutes]; a countdown gets longer, a count-up's next check moves out. Resumes if paused. */
-    fun extend(minutes: Int, now: Long): TimerState {
-        val running = resume(now).confirmed(now)
-        return if (isCountdown) {
-            // In overtime, more time counts from now, not from the old end.
-            val overtime = maxOf(0L, -(running.remainingMillis(now) ?: 0L))
-            val overtimeMinutes = ((overtime + MS_PER_MINUTE - 1) / MS_PER_MINUTE).toInt()
-            running.copy(extraMinutes = extraMinutes + overtimeMinutes + minutes)
+    fun extend(minutes: Int, now: Long): TimerState =
+        if (isCountdown) {
+            // In overtime, more time counts from now, and the overtime itself is dropped.
+            copy(accumulatedMillis = countedMillis(now), runningSinceMillis = now, extraMinutes = extraMinutes + minutes)
         } else {
-            running.copy(nextCheckElapsedMillis = elapsedMillis(now) + minutes * MS_PER_MINUTE)
+            resume(now).confirmed(now).copy(nextCheckElapsedMillis = elapsedMillis(now) + minutes * MS_PER_MINUTE)
         }
-    }
 
     private fun confirmed(now: Long): TimerState = copy(confirmedElapsedMillis = elapsedMillis(now))
 

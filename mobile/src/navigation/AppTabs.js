@@ -1,4 +1,3 @@
-import { useEffect } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -38,8 +37,6 @@ const HIDDEN = [
   ['FocusDisclosure', FocusDisclosureScreen],
   ['FocusGuard', FocusGuardScreen],
   ['Settings', SettingsScreen],
-  // A tab that is put away still answers to its name, so an old link lands on Today.
-  ...ALL_TABS.filter(([name]) => PUT_AWAY[name]).map(([name]) => [name, GoToToday]),
 ]
 // The labels share a 360dp bar: past this, large system text would cut
 // "Upcoming" short, sooner when all five tabs are switched on.
@@ -73,15 +70,6 @@ export default function AppTabs() {
       ))}
     </Tab.Navigator>
   )
-}
-
-/** Stands in for a tab that is put away: opens Today instead. */
-function GoToToday({ navigation }) {
-  useEffect(
-    () => navigation.addListener('focus', () => navigation.navigate('Today')),
-    [navigation],
-  )
-  return null
 }
 
 /**

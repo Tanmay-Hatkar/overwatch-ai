@@ -67,6 +67,7 @@ export default function FocusGuardScreen({ navigation }) {
 
   const load = useCallback(async () => {
     if (!(await hasConsent())) {
+      navigation.goBack()
       navigation.navigate('FocusDisclosure')
       return
     }

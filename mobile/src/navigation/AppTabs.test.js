@@ -1,7 +1,6 @@
 /**
  * AppTabs.test.js — the app opens on Focus, with Today and Upcoming beside
- * it; Chat opens over the bar and comes back, and a tab that is put away
- * lands on Today (ADR-0054). The screens are stubbed: each has its own
+ * it, and Chat opens over the bar and comes back (ADR-0054). The screens are stubbed: each has its own
  * tests. One render per file; see screens/chatScreenTestUtils.js.
  */
 import { describe, it, expect, jest } from '@jest/globals'
@@ -48,12 +47,5 @@ describe('AppTabs', () => {
     expect(screen.queryByRole('tab')).toBeNull()
     await go(() => ref.goBack())
     expect(at()).toBe('Today')
-
-    for (const putAway of ['Goals', 'Reflect']) {
-      await go(() => fireEvent.press(screen.getByText('Focus')))
-      await go(() => ref.navigate(putAway))
-      expect(at()).toBe('Today')
-      expect(screen.getAllByRole('tab')).toHaveLength(3)
-    }
   })
 })

@@ -57,7 +57,7 @@ object FocusGuardStore {
 
     /**
      * The cached plan without tasks since closed on a notification
-     * (ADR-0045) or whose session ended (ADR-0054), plus the running
+     * (ADR-0045) or whose session ended or is paused (ADR-0054), plus the running
      * session's block (ADR-0044) when one runs.
      */
     @Synchronized
@@ -66,6 +66,7 @@ object FocusGuardStore {
             FocusPlanCodec.decode(prefs(context).getString(FocusConstants.PREFS_KEY_PLAN, null))
                 .withoutClosed(readClosedOn(context), TimeZone.getDefault())
                 .withoutEnded(readEndedAt(context))
+                .withoutPaused(readPausedTask(context))
                 .withBlock(readTimerBlock(context))
         } catch (e: Exception) {
             FocusPlan.EMPTY
@@ -93,6 +94,13 @@ object FocusGuardStore {
             FocusPlanCodec.decodeEndedAt(timerPrefs(context).getString(FocusConstants.ENDED_AT_KEY, null))
         } catch (e: Exception) {
             emptyMap()
+        }
+
+    private fun readPausedTask(context: Context): String? =
+        try {
+            timerPrefs(context).getString(FocusConstants.PAUSED_TASK_KEY, null)
+        } catch (e: Exception) {
+            null
         }
 
     /** Store [plan] and drop nudge memory for occurrences neither in it nor on the current session, paused or not. */

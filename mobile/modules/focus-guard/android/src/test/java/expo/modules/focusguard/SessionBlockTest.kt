@@ -40,6 +40,21 @@ class SessionBlockTest {
     }
 
     @Test
+    fun `pausing a session also frees its planned block, and resuming guards the session again`() {
+        val saved = GuardedBlock("s", "Write", null, 1000L, 5000L)
+        val plan = FocusPlan(listOf(saved), setOf(youtube))
+        assertNull(FocusRules.distractingBlock(youtube, 2000L, plan.withoutPaused("s").withBlock(null)))
+        assertEquals(session, FocusRules.distractingBlock(youtube, 2000L, plan.withoutPaused(null).withBlock(session)))
+    }
+
+    @Test
+    fun `another task's planned block stays guarded while a session is paused`() {
+        val saved = GuardedBlock("s", "Write", null, 1000L, 5000L)
+        val plan = FocusPlan(listOf(saved, planned), setOf(youtube)).withoutPaused("s")
+        assertEquals(planned, FocusRules.distractingBlock(youtube, 2000L, plan))
+    }
+
+    @Test
     fun `a session with no length decodes as counting up`() {
         val json = """{"id":"s","text":"Write","startMillis":1000,"endMillis":5000,"countUp":true}"""
         assertEquals(session.copy(countUp = true), FocusPlanCodec.decodeTimerBlock(json))

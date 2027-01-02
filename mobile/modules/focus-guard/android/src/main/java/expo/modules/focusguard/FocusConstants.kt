@@ -63,6 +63,9 @@ object FocusConstants {
      * ended with the task still open, so its planned block stops guarding too.
      */
     const val ENDED_AT_KEY = "endedAt"
+
+    /** In the same file (ADR-0054): the id of the task whose session is paused; absent when none is. */
+    const val PAUSED_TASK_KEY = "pausedTask"
     const val PREFS_KEY_PLAN = "plan"
     const val PREFS_KEY_ENABLED = "enabled"
     const val PREFS_KEY_SESSION = "session"

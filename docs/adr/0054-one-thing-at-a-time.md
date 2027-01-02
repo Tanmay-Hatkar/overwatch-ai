@@ -62,6 +62,8 @@ was before this change.
 
 - One obvious thing to do on opening the app.
 - The minutes in the summary are never hours nobody worked.
+- Real minutes are shown in one place, Focus. Today's "min focused" figure
+  (ADR-0033) added up planned lengths, so it is gone; "2 of 4 done" stays.
 
 ### Negative
 

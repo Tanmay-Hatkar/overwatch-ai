@@ -6,7 +6,6 @@ import { hasRung, isAlarm } from '../lib/kinds'
 import { dailyNoteFor, firstNameOf, greetingFor } from '../lib/focus'
 import { FEATURES } from '../lib/features'
 import { daySummary, pickNowNext, planToday, todaySections } from '../lib/today'
-import { formatDuration } from '../lib/duration'
 import { useNow } from '../lib/useNow'
 import { useCommitments } from '../lib/useCommitments'
 import { useMoveTime } from '../lib/useMoveTime'
@@ -332,22 +331,16 @@ export default function TodayScreen({ navigation }) {
   )
 }
 
-/**
- * "2 of 5 done" for today's timeline, with an orange bar, and how long the
- * guarded blocks marked done ran for ("1 hr 30 min focused") when any did.
- */
+/** "2 of 5 done" for today's timeline, with an orange bar. */
 function DaySummary({ summary }) {
   const styles = useStyles()
-  const { done, total, focusedMinutes } = summary
+  const { done, total } = summary
   const fraction = total > 0 ? done / total : 0
   return (
     <View style={styles.summary} accessible accessibilityLabel={`${done} of ${total} done today`}>
-      <View style={styles.summaryRow}>
-        <Text style={styles.summaryText}>
-          {done} of {total} done
-        </Text>
-        {focusedMinutes > 0 && <Text style={styles.summaryFocus}>{formatDuration(focusedMinutes)} focused</Text>}
-      </View>
+      <Text style={styles.summaryText}>
+        {done} of {total} done
+      </Text>
       <View style={styles.summaryTrack}>
         <View style={[styles.summaryFill, { width: `${Math.round(fraction * 100)}%` }]} />
       </View>
@@ -404,9 +397,7 @@ const useStyles = makeStyles(({ color, elevation, scheme }) => ({
     ...(scheme === 'dark' ? { borderWidth: 1, borderColor: color.border } : {}),
     ...elevation.card,
   },
-  summaryRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   summaryText: { ...type.rowTitle, color: color.textPrimary, ...weight('700') },
-  summaryFocus: { ...type.label, color: color.accentText, ...weight('700') },
   summaryTrack: {
     height: 10,
     borderRadius: radius.pill,

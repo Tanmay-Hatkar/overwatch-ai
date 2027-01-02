@@ -270,7 +270,7 @@ describe('todaySections', () => {
 })
 
 describe('daySummary', () => {
-  it('counts done blocks on today\'s timeline and the planned length of the guarded ones', () => {
+  it('counts done blocks on today\'s timeline, and gives no minutes', () => {
     const plan = planToday(
       [
         c('run', { status: 'done', due_at: at(7), duration_minutes: 30 }),
@@ -282,8 +282,8 @@ describe('daySummary', () => {
       ],
       NOW,
     )
-    // 2 of the 3 timeline blocks are done; only 'deep' is guarded (90 min).
-    expect(daySummary(plan)).toEqual({ done: 2, total: 3, focusedMinutes: 90 })
+    // Planned lengths are not time spent, so they stay out of the summary.
+    expect(daySummary(plan)).toEqual({ done: 2, total: 3 })
   })
 
   it('is null when nothing is on today\'s timeline', () => {
@@ -296,7 +296,7 @@ describe('daySummary', () => {
       NOW,
       [ev('standup', at(10), at(10, 15)), ev('holiday', at(0), at(23, 59), { all_day: true })],
     )
-    expect(daySummary(plan)).toEqual({ done: 1, total: 1, focusedMinutes: 60 })
+    expect(daySummary(plan)).toEqual({ done: 1, total: 1 })
   })
 
   it('is null when only calendar events are on today\'s timeline', () => {

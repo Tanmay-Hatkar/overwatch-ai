@@ -6,9 +6,11 @@ Pure rules, no I/O, no clock and no LLM: the caller passes the current moment.
   next_ring()          the first time an alarm rings from now on
   ring_after_done()    where a repeating alarm moves once it was stopped
   alarm_confirmation() "Alarm set for 8:00 AM tomorrow."
+  reminder_confirmation()  "I'll remind you at 8:00 AM tomorrow.", for when
+                       alarms are switched off (ADR-0054)
 
-The confirmation is written here, from the saved alarm, and not by the LLM:
-it must never name a day or time the phone won't ring at.
+The confirmations are written here, from the saved alarm, and not by the LLM:
+they must never name a day or time the phone won't ring at.
 """
 
 from datetime import datetime, timedelta
@@ -86,7 +88,34 @@ def alarm_confirmation(alarms: list[CommitmentResponse], now: datetime, user_tz:
     times = [_when(alarm, now, user_tz) for alarm in alarms]
     if len(times) == 1:
         return f"Alarm set for {times[0]}."
-    return f"Alarms set for {', '.join(times[:-1])} and {times[-1]}."
+    return f"Alarms set for {_listed(times)}."
+
+
+def reminder_confirmation(
+    reminders: list[CommitmentResponse],
+    others: list[CommitmentResponse],
+    now: datetime,
+    user_tz: ZoneInfo,
+) -> str:
+    """
+    What chat says when alarms were asked for and saved as reminders (ADR-0054).
+
+    Args:
+        reminders: What was saved in place of the alarms, at least one.
+        others: Anything else the same message saved.
+        now: The current moment.
+        user_tz: The user's timezone.
+
+    Returns:
+        "I'll remind you at 8:00 AM tomorrow.", with what else was saved.
+    """
+    reply = f"I'll remind you at {_listed([_when(r, now, user_tz) for r in reminders])}."
+    return f"{reply} Also saved: {_listed([o.text for o in others])}." if others else reply
+
+
+def _listed(parts: list[str]) -> str:
+    """'a', 'a and b', 'a, b and c'."""
+    return " and ".join(filter(None, [", ".join(parts[:-1]), parts[-1]]))
 
 
 def _when(alarm: CommitmentResponse, now: datetime, user_tz: ZoneInfo) -> str:

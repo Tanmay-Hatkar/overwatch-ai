@@ -371,7 +371,7 @@ object NudgeEngine {
         NudgeStore.writeDeferred(context, NudgeStore.readDeferred(context) - commitmentId)
         NudgeStore.writeKept(context, NudgeStore.readKept(context) - commitmentId)
         if (NudgeStore.readTimer(context)?.commitmentId == commitmentId) stopTimer(context, now, outcome)
-        settleQuestion(context, commitmentId, done = outcome == "done")
+        settleQuestion(context, commitmentId, done = outcome == "done", now)
         turnOffAlarm(context, commitmentId, outcome)
     }
 
@@ -450,7 +450,7 @@ object NudgeEngine {
             cameBack = log.cameBack,
             watched = timer.watched && FocusGuardService.isWatching(context),
             forgotten = forgotten,
-            endedAtMillis = now,
+            endedAtMillis = timer.lastRanMillis(now),
         )
         NudgeStore.writeTimer(context, null)
         NudgeNotifier.cancel(context, NudgeConstants.TIMER_NOTIFICATION_ID)
@@ -465,23 +465,23 @@ object NudgeEngine {
             ),
             now,
         )
-        quietPlannedTime(context, timer.commitmentId, now)
+        quietPlannedTime(context, timer.commitmentId, session.endedAtMillis, now)
         syncTimer(context, now)
         return session
     }
 
-    /** The task's planned time that began by now was spent on the session: no popup and no late nudge for it. */
-    private fun quietPlannedTime(context: Context, commitmentId: String, now: Long) {
-        NudgeStore.shareEndedWithGuard(context, commitmentId, now)
+    /** The task's planned time that began by [endedAt] was spent on the session: no popup and no late nudge for it. */
+    private fun quietPlannedTime(context: Context, commitmentId: String, endedAt: Long, now: Long) {
+        NudgeStore.shareEndedWithGuard(context, commitmentId, endedAt)
         val item = item(context, commitmentId) ?: return
-        val at = NudgePlanner.occurrence(item, NudgePlanner.localDate(now, zone()), zone())?.atMillis ?: return
-        if (at <= now) NudgeStore.markFired(context, NudgePlanner.timeKey(commitmentId, at), now)
+        val at = NudgePlanner.occurrence(item, NudgePlanner.localDate(endedAt, zone()), zone())?.atMillis ?: return
+        if (at <= endedAt) NudgeStore.markFired(context, NudgePlanner.timeKey(commitmentId, at), now)
     }
 
     /** Stop the timer because its task was closed, or another one starts: there is nothing to ask. */
     private fun stopTimer(context: Context, now: Long, outcome: String) {
         val session = endClock(context, now, outcome) ?: return
-        NudgeStore.writeEnded(context, session.copy(done = true).takeIf { outcome == "done" })
+        NudgeStore.writeEnded(context, session.answered(done = true, now).takeIf { outcome == "done" })
     }
 
     // -- The focus session (ADR-0054) ----------------------------------------------
@@ -529,10 +529,13 @@ object NudgeEngine {
         val running = NudgeStore.readTimer(context)
         if (running?.commitmentId == commitmentId) finish(context, now)
         val session = NudgeStore.readEnded(context)?.takeIf { it.commitmentId == commitmentId && it.done == null } ?: return null
-        val answered = session.copy(done = done)
+        val answered = session.answered(done, now)
         NudgeStore.writeEnded(context, answered)
         NudgeNotifier.cancel(context, NudgeConstants.TIMER_NOTIFICATION_ID)
-        if (done) close(context, commitmentId, "done", now, zone())
+        if (done) {
+            val settledAt = NudgePlanner.settledAt(item(context, commitmentId), session.endedAtMillis, now)
+            close(context, commitmentId, "done", settledAt, zone())
+        }
         return answered
     }
 
@@ -597,13 +600,13 @@ object NudgeEngine {
         val timer = NudgeStore.readTimer(context)
         if (timer != null && !NudgePlanner.isOpen(timer.commitmentId, items)) stopTimer(context, now, "closed")
         val asking = NudgeStore.readEnded(context)?.takeIf { it.done == null } ?: return
-        if (!NudgePlanner.isOpen(asking.commitmentId, items)) settleQuestion(context, asking.commitmentId, done = false)
+        if (!NudgePlanner.isOpen(asking.commitmentId, items)) settleQuestion(context, asking.commitmentId, done = false, now)
     }
 
     /** The task was closed some other way while it was being asked about: done answers it, anything else drops it. */
-    private fun settleQuestion(context: Context, commitmentId: String, done: Boolean) {
+    private fun settleQuestion(context: Context, commitmentId: String, done: Boolean, now: Long) {
         val asking = NudgeStore.readEnded(context)?.takeIf { it.commitmentId == commitmentId && it.done == null } ?: return
-        NudgeStore.writeEnded(context, asking.copy(done = true).takeIf { done })
+        NudgeStore.writeEnded(context, asking.answered(done = true, now).takeIf { done })
         NudgeNotifier.cancel(context, NudgeConstants.TIMER_NOTIFICATION_ID)
     }
 

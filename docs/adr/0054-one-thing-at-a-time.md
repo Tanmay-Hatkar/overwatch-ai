@@ -42,7 +42,8 @@ ran for hours and recorded them as work.
    added, never count. A session ended early counts the minutes run.
    **A forgotten timer is stopped:** 30 minutes past its end, or after 3 hours of
    counting up without an answer. Only the length asked for counts, or the time
-   up to the last answer.
+   up to the last answer. A session ended or answered on a later day belongs to
+   the day it last ran: on the phone it leaves a routine's block today alone.
 7. **Goals, Reflect and making alarms are put away, not removed.** One switch on
    each side: `mobile/src/lib/features.js` and `alarms_enabled` in
    `backend/app/config.py`. Chat saves an alarm asked for as a reminder and says
@@ -74,6 +75,8 @@ was before this change.
 
 - Drifts and the summary live on the phone only, and only for the last session.
 - Work done past the end isn't counted unless the user adds time.
+- A late Yes on a repeating task still moves it past today's occurrence once the
+  server has it, because the server always rolls to the next future time.
 - Chat is one tap further away.
 - This supersedes ADR-0033's tab order, ADR-0032's four cards and its example
   button, and ADR-0028's Today as the home screen.

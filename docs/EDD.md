@@ -442,7 +442,8 @@ reminders natively, so they arrive and can be answered without the app.
   planned and actual minutes.
 - `EndedSession` / `SessionCopy` (pure): the stopped session waiting for "Did
   you do it?", and its one line. Yes closes the task through the same queued
-  write as Done; Not yet and Stop leave it open. "No drifts" is claimed only
+  write as Done; Not yet and Stop leave it open. Both settle the day the
+  session last ran, so a late one leaves today's occurrence on the phone alone. "No drifts" is claimed only
   when the popup was working at the start and at the end. JS reads it all with
   `getSession` (`lib/focusSession.js`, `lib/useFocusSession.js`).
 - `NudgeSyncWorker` (WorkManager): hourly fetch of

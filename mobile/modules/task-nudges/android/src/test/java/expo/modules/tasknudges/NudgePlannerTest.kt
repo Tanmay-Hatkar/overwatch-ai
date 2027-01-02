@@ -364,6 +364,28 @@ class NudgePlannerTest {
     }
 
     @Test
+    fun `a session settles the day it last ran, however late it is ended or answered`() {
+        val now = at(9, 10)
+        val routine = item("r", dueAt = at(9, 0, yesterday), recurrence = "daily")
+        val started = TimerState("r", "Write", 25, at(9, 0, yesterday))
+        val cases = listOf(
+            Triple("paused yesterday", started.pause(at(9, 10, yesterday)), at(9, 10, yesterday)),
+            Triple("forgotten yesterday", started, at(9, 25 + NudgeConstants.FORGOTTEN_AFTER_END_MINUTES, yesterday)),
+            Triple("paused yesterday, resumed today", started.pause(at(9, 10, yesterday)).resume(at(9, 5)), now),
+            Triple("started today", TimerState("r", "Write", 25, at(9)), now),
+        )
+        for ((name, timer, ranAt) in cases) {
+            assertEquals(name, ranAt, timer.lastRanMillis(now))
+            val ranOn = NudgePlanner.localDate(ranAt, zone)
+            val day = NudgePlanner.closedDay(routine, NudgePlanner.settledAt(routine, timer.lastRanMillis(now), now), zone)
+            assertEquals(name, ranOn, day)
+            assertEquals(name, at(9, 0, ranOn), NudgePlanner.finishedOccurrence(routine, day, zone))
+        }
+        val once = item("o", dueAt = at(9, 0, yesterday))
+        assertEquals(today, NudgePlanner.closedDay(once, NudgePlanner.settledAt(once, at(9, 10, yesterday), now), zone))
+    }
+
+    @Test
     fun `Done otherwise closes today`() {
         val overdue = item("a", dueAt = at(9, 0, yesterday), recurrence = "daily")
         assertEquals(today, NudgePlanner.closedDay(overdue, at(9, 10), zone))

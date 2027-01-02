@@ -12,6 +12,8 @@ package expo.modules.tasknudges
  * @property watched the popup was set up and working throughout, so no drifts
  *   really means none.
  * @property forgotten the clock was stopped for the user, see [TimerState.forgottenAtMillis].
+ * @property endedAtMillis when it last ran ([TimerState.lastRanMillis]); once
+ *   answered, when that was.
  * @property done the answer: true for Yes, false for Not yet or Stop, null
  *   while it is still to be asked.
  */
@@ -26,6 +28,8 @@ data class EndedSession(
     val endedAtMillis: Long,
     val done: Boolean? = null,
 ) {
+    fun answered(done: Boolean, now: Long): EndedSession = copy(done = done, endedAtMillis = now)
+
     /** Whether the summary is too old to still be worth opening the app on. */
     fun isStale(now: Long): Boolean =
         done != null && now - endedAtMillis > NudgeConstants.SUMMARY_KEPT_HOURS * 60 * 60_000L

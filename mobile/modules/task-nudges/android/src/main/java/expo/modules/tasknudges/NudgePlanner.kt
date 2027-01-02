@@ -231,6 +231,14 @@ object NudgePlanner {
         items.any { it.id == commitmentId && it.isOpen }
 
     /**
+     * The instant to close [item] at when its session, which last ran at
+     * [ranMillis], is answered at [nowMillis] (ADR-0054): a late Yes is about
+     * the routine's occurrence back then, not one that came up since.
+     */
+    fun settledAt(item: TaskItem?, ranMillis: Long, nowMillis: Long): Long =
+        if (item?.isRecurring == true) ranMillis else nowMillis
+
+    /**
      * The local day whose occurrence a Done or Drop at [nowMillis] closes: today,
      * except for a routine whose occurrence today is still ahead, where the
      * Done answers the one before (last night's, just after midnight). One the

@@ -71,6 +71,15 @@ class FocusSessionTest {
     }
 
     @Test
+    fun `a summary answered days late is still shown from the answer on`() {
+        val answeredAt = 1_000L + 72 * 60 * min
+        val answered = ended().answered(done = true, now = answeredAt)
+        assertEquals(true, answered.done)
+        assertFalse(answered.isStale(answeredAt))
+        assertTrue(answered.isStale(answeredAt + NudgeConstants.SUMMARY_KEPT_HOURS * 60 * min + 1))
+    }
+
+    @Test
     fun `the guard is told whether the session counts up`() {
         val countUp = NudgeCodec.encodeGuardBlock(TimerState("c", "Read", null, 1_000L), 1_000L, 2_000L)
         assertTrue(countUp.contains("\"countUp\":true"))

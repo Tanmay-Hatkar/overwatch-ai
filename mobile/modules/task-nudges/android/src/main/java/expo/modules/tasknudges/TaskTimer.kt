@@ -104,6 +104,9 @@ data class TimerState(
         return now + confirmedElapsedMillis + NudgeConstants.FORGOTTEN_COUNT_UP_MINUTES * MS_PER_MINUTE - elapsedMillis(now)
     }
 
+    /** When it last ran, up to [now]: the pause, or the moment it counted as forgotten. Ending it later settles that day. */
+    fun lastRanMillis(now: Long): Long = minOf(now, pausedAtMillis ?: forgottenAtMillis(now) ?: now)
+
     /**
      * The time that counts when it was forgotten: the length asked for, or on
      * a count-up what the user last confirmed (null when nothing was).

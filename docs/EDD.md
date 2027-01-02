@@ -32,14 +32,16 @@ request walkthrough. A browser build of the same app is deployed by Vercel
 as a read-only sample-data preview; it never calls the backend (ADR-0030,
 §7).
 
-On first launch on a device (app or preview), Today shows a short,
-skippable walkthrough of the core loop; a "How it works" button replays it.
+On first launch on a device (app or preview), Focus shows a short,
+skippable walkthrough of its three moments (ADR-0054); a "How it works" button replays it.
 Whether it was seen is a device-local flag (SecureStore on Android,
 `localStorage` on web) in `mobile/src/onboarding/` (ADR-0032).
 
-The app's screens sit in a bottom tab bar: Today, Upcoming, Chat, Goals and Reflect,
-where Reflect holds the morning brief and the evening reflection behind a
-Morning/Evening switch (`mobile/src/navigation/AppTabs.js`). Colours, type,
+The app's screens sit in a bottom tab bar: Focus, where it opens, Today and
+Upcoming (`mobile/src/navigation/AppTabs.js`, ADR-0054). Chat is a route
+without a tab, opened from Today. Goals, and Reflect with the morning brief and
+the evening reflection, are switched off in `mobile/src/lib/features.js`; their
+routes then open Today. Colours, type,
 spacing, radii and shadows come only from `mobile/src/theme.js`, which holds
 a light and a dark palette (black, orange and white) and follows the
 device's light/dark setting: components read colours with `useTheme()` and
@@ -215,7 +217,11 @@ past when the user asked becomes the next such time), `ring_after_done` (a
 finished daily or weekly alarm moves to its next time, and one already set for
 a later day stays) and `alarm_confirmation`, the
 "Alarm set for 8:00 AM tomorrow." that `ChatService` puts in the reply. An
-alarm with no time becomes a `clarify` question. The day planner sees an alarm
+alarm with no time becomes a `clarify` question. While
+`settings.alarms_enabled` is off, the default (ADR-0054), chat saves what the
+LLM marks as an alarm as a reminder at the time `next_ring` gives, and
+`reminder_confirmation` writes the reply; changing an alarm saved before works
+as it did. The day planner sees an alarm
 as a reminder. The app's edit sheet offers the kind only for an item that is
 already an alarm.
 
@@ -300,12 +306,17 @@ private usage log does, while it is switched on (ADR-0036).
 - `FocusGuardService` — an AccessibilityService subscribed only to
   `TYPE_WINDOW_STATE_CHANGED`, `canRetrieveWindowContent=false`. It reads
   only the foreground package name and its only action is opening
-  `NudgeActivity`, which shows the task and when it ends, not its
-  `reminder_phrase` (ADR-0046), in the app's light or dark colours
+  `NudgeActivity`. For a planned block it shows the task and when it ends, not
+  its `reminder_phrase` (ADR-0046), with Move it; for a running session, "You
+  said:", the words typed and the minutes left (ADR-0054). It is drawn in the app's light or dark colours
   (`res/values*/colors.xml`, copied from `theme.js`).
 - `FocusRules.kt` — a pure port of `focus_rules.py` for `android_package`
   targets: distracting iff the package is a target and now is inside a
-  guarded block `[start, end)`. JVM tests mirror the Python tables.
+  guarded block `[start, end)`. JVM tests mirror the Python tables. A running
+  session wins over a planned block, and a task whose session ended stops
+  being guarded by its planned block too (ADR-0054).
+- `SessionLog` — the session's drifts (popups that appeared) and returns (Go
+  back chosen), counted where they happen and kept on the phone.
 - `NudgePolicy.kt` — pure quiet windows (debounce, re-arm, one
   5-minute snooze, silence after *Move it*), keyed per block occurrence.
 - `NudgeLaunchTracker.kt` (pure, ADR-0047) — a popup is recorded as shown,
@@ -336,8 +347,8 @@ private usage log does, while it is switched on (ADR-0036).
   `FocusGuardScreen` picks distracting apps (`POST/DELETE /focus/targets`
   with `kind=android_package`). Both are hidden routes of the bottom
   tab navigator (no tab, bar hidden while open), opened from the shield
-  icon in Today's header or from `GuardStatusCard` on Android; back returns
-  to Today.
+  icon in Today's header, from `GuardStatusCard` or from the line on Focus that
+  says the popup isn't on; back returns to where they were opened.
 - `GuardStatusCard` (Today, Android only) lists what still stops the popup
   (`lib/guardReadiness.js`: consent, chosen apps, accessibility service),
   one action at a time, including Android's "Allow restricted settings"
@@ -414,13 +425,23 @@ reminders natively, so they arrive and can be answered without the app.
   untimed task uses its phrase unless it names a clock time. Clock times
   follow the phone's 12/24-hour setting, as `clockTime` does in the app
   (`lib/phoneClock.js`).
-- `TaskTimer` (pure): countdown with planned length or count-up; pause,
-  +30/+15 min, time-up and "Still on it?" alarms. While running it writes a
+- `TaskTimer` (pure): the focus session (ADR-0054), started on the Focus tab
+  (`startSession`) or by a nudge's Start. Countdown with planned length or
+  count-up; pause, +15 min, time-up and "Still on it?" alarms. It counts as
+  forgotten 30 minutes past its end, or 3 hours after the last answer on a
+  count-up (`NudgeConstants`): an alarm, or whatever runs first after a
+  restart, then stops it, counts only the length asked for (or up to that
+  answer), and asks quietly. While running it writes a
   guarded block to `hyperfocus_task_timer` prefs, which `FocusGuardStore`
   merges into the focus plan. The same file lists tasks closed on a
   notification, whose cached blocks the guard then skips, so the popup stops
   without the app running (ADR-0045). `timer_started` / `timer_stopped` carry
   planned and actual minutes.
+- `EndedSession` / `SessionCopy` (pure): the stopped session waiting for "Did
+  you do it?", and its one line. Yes closes the task through the same queued
+  write as Done; Not yet and Stop leave it open. "No drifts" is claimed only
+  when the popup was working at the start and at the end. JS reads it all with
+  `getSession` (`lib/focusSession.js`, `lib/useFocusSession.js`).
 - `NudgeSyncWorker` (WorkManager): hourly fetch of
   `GET /commitments?status_filter=open` + replan, and a one-off flush of
   queued `PATCH` status changes from notification buttons. Runs hold the

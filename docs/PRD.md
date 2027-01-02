@@ -1,7 +1,7 @@
 # Product Requirements Document — Hyperfocus
 
 **Status:** Draft (active development)
-**Last updated:** 2026-10-13 (weekly rate goals — see ADR-0026)
+**Last updated:** 2027-01-02 (one thing at a time — see ADR-0054)
 **Owner:** Tanmay Hatkar
 
 ---
@@ -119,12 +119,23 @@ where it's deliberately headed next, not the original MVP guess.
   exist in the codebase (ADR-0013) but are not exposed as a public product
   yet — see "Deferred," below.
 - Local + cloud LLM via fallback chain (OpenAI → Groq → Ollama)
-- Conversational input: text and voice, both first-class. Voice in the
+- Conversational input: text and voice, both first-class, opened from the bar
+  on Today (ADR-0054). Voice in the
   app's Chat uses the phone's own speech services (ADR-0039; Android's may
   send audio to Google, nothing goes to the Hyperfocus backend): speak a
   message, hear the reply read aloud, and keep talking hands-free.
+- **One thing at a time (ADR-0054), the first screen and what the app is
+  about.** Three moments:
+  1. *Start.* "What's the one thing you're doing now?" Type it, pick a time,
+     press Start. At most three suggestions from today's open items and the
+     calendar; nothing else competes for attention.
+  2. *Drift.* Opening a distracting app brings back the words typed and the
+     minutes left: Go back, or Take 5 minutes.
+  3. *Finish.* "Did you do it?", then one line: "45 minutes. Drifted twice,
+     came back twice." A timer left running is stopped and never counts the
+     hours nobody worked.
 - Commitment capture + surgical, exactly-timed follow-up
-- A "Today" home screen for planning the day (ADR-0028): a Now/Next card,
+- A "Today" tab for planning the day (ADR-0028): a Now/Next card,
   today's timeline of timed blocks (ADR-0027), and the untimed todos
 - "Upcoming", a page for looking around beyond today (ADR-0051): last week,
   this week and next week, only the days with something planned. It shows what
@@ -153,6 +164,8 @@ where it's deliberately headed next, not the original MVP guess.
   sets the next one; "Acme replied" ends it. It asks, and the user decides,
   when the next one lands on a Sunday or the third gets no reply. Not a job
   tracker, and mail isn't read: the user says when someone replies
+- *Put away for now (ADR-0054; the code stays, one switch each):* morning
+  brief and evening reflection, the Goals tab, and making new alarms
 - Morning brief, evening reflection — the daily bookending ritual
 - Rate-goal tracking with agency-preserving renegotiation — shipped as
   weekly goals (ADR-0026): chat or one-tap +1 logging, Monday reset, and a
@@ -165,7 +178,8 @@ where it's deliberately headed next, not the original MVP guess.
 - Alarms (ADR-0050): "set an alarm for 8", "wake me at 6:30 every day" rings
   the Android phone at that time, full screen, until Stop or Snooze. "Remind
   me" stays a reminder. Alarms are made in chat; the edit sheet changes or
-  deletes one
+  deletes one. While put away, one asked for is saved as a reminder for that
+  time; alarms already saved still ring
 - Ring alarm for ignored meetings and events (ADR-0019, ADR-0044)
 - Home-screen widget (ADR-0020)
 - **Usage-aware, plan-aware distraction intervention — in progress.**

@@ -50,10 +50,33 @@ object FocusPlanCodec {
         return JSONObject().put("blocks", blocks).put("packages", packages).toString()
     }
 
-    /** The running task timer's block (see FocusConstants.TIMER_BLOCK_PREFS), or null. */
+    /** The running session's block (see FocusConstants.TIMER_BLOCK_PREFS), or null. */
     fun decodeTimerBlock(json: String?): GuardedBlock? =
         if (json.isNullOrBlank()) null else try {
-            decodeBlock(JSONObject(json))
+            val obj = JSONObject(json)
+            decodeBlock(obj)?.copy(session = true, countUp = obj.optBoolean("countUp", false))
+        } catch (e: Exception) {
+            null
+        }
+
+    /** Ended sessions (see FocusConstants.ENDED_AT_KEY): task id -> epoch millis; unreadable ones are skipped. */
+    fun decodeEndedAt(json: String?): Map<String, Long> {
+        if (json.isNullOrBlank()) return emptyMap()
+        return try {
+            val obj = JSONObject(json)
+            obj.keys().asSequence().associateWith { obj.optLong(it, 0L) }.filterValues { it > 0L }
+        } catch (e: Exception) {
+            emptyMap()
+        }
+    }
+
+    fun encodeSessionLog(log: SessionLog): String =
+        JSONObject().put("key", log.key).put("drifts", log.drifts).put("cameBack", log.cameBack).toString()
+
+    fun decodeSessionLog(json: String?): SessionLog? =
+        if (json.isNullOrBlank()) null else try {
+            val obj = JSONObject(json)
+            SessionLog(obj.getString("key"), obj.optInt("drifts", 0), obj.optInt("cameBack", 0))
         } catch (e: Exception) {
             null
         }

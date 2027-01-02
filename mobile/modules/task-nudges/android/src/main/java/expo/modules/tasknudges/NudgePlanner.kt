@@ -223,12 +223,12 @@ object NudgePlanner {
     }
 
     /**
-     * Whether the task [timer] runs for is still open in [items]: not done,
+     * Whether the task a timer runs for is still open in [items]: not done,
      * dropped or deleted. A routine stays open when done, so the app stops
      * its timer itself when the user closes it there.
      */
-    fun timerTaskOpen(timer: TimerState, items: List<TaskItem>): Boolean =
-        items.any { it.id == timer.commitmentId && it.isOpen }
+    fun isOpen(commitmentId: String, items: List<TaskItem>): Boolean =
+        items.any { it.id == commitmentId && it.isOpen }
 
     /**
      * The local day whose occurrence a Done or Drop at [nowMillis] closes: today,

@@ -38,7 +38,14 @@ object NudgeNotifier {
     const val PAUSE = "PAUSE"
     const val RESUME = "RESUME"
     const val EXTEND = "EXTEND"
-    const val MORE_SHORT = "MORE_SHORT"
+
+    /** The timer's own Done: stop the clock, then ask (ADR-0054). */
+    const val FINISH = "FINISH"
+    const val YES = "YES"
+    const val NOT_YET = "NOT_YET"
+
+    /** Start this task although another one's timer is running. */
+    const val SWITCH = "SWITCH"
     const val STILL_ON = "STILL_ON"
 
     /** One notification per task, so each ladder step replaces the last instead of piling up. */
@@ -348,24 +355,24 @@ object NudgeNotifier {
             )
             add(RESUME, "Resume")
         }
-        add(DONE, "Done")
+        add(FINISH, "Done")
         notify(context, NudgeConstants.TIMER_NOTIFICATION_ID, builder)
     }
 
     /**
-     * "Time's up: X. Done, or more time?" when a countdown reaches zero. It
+     * "Did you do it? Time's up: X" when a countdown reaches zero. It
      * replaces the timer notification (one notification per running task),
      * counts the overtime up, and alerts once unless [alert] is false (a
      * repost after a reboot or a swipe).
      */
     fun postTimeUp(context: Context, timer: TimerState, now: Long, alert: Boolean = true) {
         ensureChannels(context)
-        val builder = askBuilder(context, NudgeCopy.timeUpTitle(timer.text), NudgeCopy.timeUpBody(), alert)
+        val builder = askBuilder(context, SessionCopy.question(), NudgeCopy.timeUpBody(timer.text), alert).asLiveTimer().setSilent(!alert)
         timer.endAtMillis(now)?.let { end ->
             builder.setUsesChronometer(true).setShowWhen(true).setWhen(end).setChronometerCountDown(false)
         }
-        builder.addAction(0, "Done", actionIntent(context, DONE, timer.commitmentId, "timer", "timer", now))
-        builder.addAction(0, "+${NudgeConstants.MORE_TIME_SHORT_MINUTES} min", actionIntent(context, MORE_SHORT, timer.commitmentId, "timer", "timer", now))
+        builder.addAction(0, "Yes", actionIntent(context, YES, timer.commitmentId, "timer", "timer", now))
+        builder.addAction(0, "Not yet", actionIntent(context, NOT_YET, timer.commitmentId, "timer", "timer", now))
         builder.addAction(0, "+${NudgeConstants.EXTEND_MINUTES} min", actionIntent(context, EXTEND, timer.commitmentId, "timer", "timer", now))
         notify(context, NudgeConstants.TIMER_NOTIFICATION_ID, builder)
     }
@@ -373,15 +380,56 @@ object NudgeNotifier {
     /** "Still on it?" on a long count-up; replaces the timer notification. */
     fun postStillOnIt(context: Context, timer: TimerState, now: Long) {
         ensureChannels(context)
-        val builder = askBuilder(context, NudgeCopy.stillOnItTitle(timer.text), NudgeCopy.stillOnItBody(timer.elapsedMillis(now) / 60_000L), true)
+        val builder = askBuilder(context, NudgeCopy.stillOnItTitle(timer.text), NudgeCopy.stillOnItBody(timer.elapsedMillis(now) / 60_000L), true).asLiveTimer()
         builder.setUsesChronometer(true).setShowWhen(true).setWhen(timer.chronometerBaseMillis(now)).setChronometerCountDown(false)
         builder.addAction(0, "Still on it", actionIntent(context, STILL_ON, timer.commitmentId, "timer", "timer", now))
         builder.addAction(0, "Pause", actionIntent(context, PAUSE, timer.commitmentId, "timer", "timer", now))
-        builder.addAction(0, "Done", actionIntent(context, DONE, timer.commitmentId, "timer", "timer", now))
+        builder.addAction(0, "Done", actionIntent(context, FINISH, timer.commitmentId, "timer", "timer", now))
         notify(context, NudgeConstants.TIMER_NOTIFICATION_ID, builder)
     }
 
-    /** A timer question: alerts on the nudge channel once. */
+    /**
+     * "Did you do it?" once the clock has stopped, in the timer's place and
+     * without a sound: the user just tapped Done, or left the timer running
+     * and is told so.
+     */
+    fun postAsk(context: Context, session: EndedSession, now: Long) {
+        ensureChannels(context)
+        val title = if (session.forgotten) SessionCopy.forgottenTitle(session.text) else SessionCopy.question()
+        val body = if (session.forgotten) SessionCopy.forgottenBody(session) else session.text
+        val builder = askBuilder(context, title, body, alert = false)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setSilent(true)
+        builder.addAction(0, "Yes", actionIntent(context, YES, session.commitmentId, "timer", "timer", now))
+        builder.addAction(0, "Not yet", actionIntent(context, NOT_YET, session.commitmentId, "timer", "timer", now))
+        notify(context, NudgeConstants.TIMER_NOTIFICATION_ID, builder)
+    }
+
+    /** The session's one line, after an answer given on a notification. */
+    fun postSummary(context: Context, session: EndedSession) {
+        ensureChannels(context)
+        val line = SessionCopy.line(session)
+        val builder = askBuilder(context, session.text, line, alert = false)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(line))
+            .setSilent(true)
+            .setAutoCancel(true)
+        notify(context, NudgeConstants.TIMER_NOTIFICATION_ID, builder)
+    }
+
+    /** A nudge's Start while [running] goes on: ask before stopping it, in the nudge's place. */
+    fun postSwitch(context: Context, running: TimerState, commitmentId: String, text: String, key: String, kind: String, postedAt: Long) {
+        ensureChannels(context)
+        val builder = askBuilder(context, NudgeCopy.switchTitle(running.text), NudgeCopy.switchBody(text), alert = false)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(NudgeCopy.switchBody(text)))
+            .setWhen(postedAt)
+            .setSilent(true)
+            .setAutoCancel(true)
+        builder.addAction(0, "Switch", actionIntent(context, SWITCH, commitmentId, key, kind, postedAt))
+        builder.addAction(0, "Later", actionIntent(context, LATER, commitmentId, key, kind, postedAt))
+        notify(context, notificationId(commitmentId), builder)
+    }
+
+    /** A question about a session: on the nudge channel when it may [alert], else on the timer's silent one. */
     private fun askBuilder(context: Context, title: String, body: String, alert: Boolean) =
         NotificationCompat.Builder(context, if (alert) NudgeConstants.CHANNEL_NUDGES else NudgeConstants.CHANNEL_TIMER)
             .setSmallIcon(smallIcon(context))
@@ -390,6 +438,4 @@ object NudgeNotifier {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(openApp(context))
-            .asLiveTimer()
-            .setSilent(!alert)
 }

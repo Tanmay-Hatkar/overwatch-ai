@@ -10,10 +10,10 @@ package expo.modules.focusguard
  */
 object FocusConstants {
 
-    /** How long "5 more minutes" keeps the nudge quiet. */
+    /** How long "Take 5 minutes" keeps the nudge quiet. */
     const val SNOOZE_MS: Long = 5 * 60 * 1000L
 
-    /** How long after "Go now" or a dismissal before the block can nudge again. */
+    /** How long after "Go back" or a dismissal before the block can nudge again. */
     const val REARM_MS: Long = 2 * 60 * 1000L
 
     /** Quiet window after launching a nudge, so one burst of window events opens one screen. */
@@ -31,6 +31,8 @@ object FocusConstants {
     const val EXTRA_BLOCK_END = "blockEnd"
     const val EXTRA_TEXT = "text"
     const val EXTRA_PHRASE = "reminderPhrase"
+    const val EXTRA_SESSION = "session"
+    const val EXTRA_COUNT_UP = "countUp"
     const val EXTRA_CAN_SNOOZE = "canSnooze"
     const val EXTRA_PACKAGE = "observedPackage"
     const val EXTRA_LAUNCH_TOKEN = "launchToken"
@@ -55,8 +57,15 @@ object FocusConstants {
      * runs and syncs a new plan.
      */
     const val CLOSED_ON_KEY = "closedOn"
+
+    /**
+     * In the same file (ADR-0054): {task id: epoch millis} for sessions that
+     * ended with the task still open, so its planned block stops guarding too.
+     */
+    const val ENDED_AT_KEY = "endedAt"
     const val PREFS_KEY_PLAN = "plan"
     const val PREFS_KEY_ENABLED = "enabled"
+    const val PREFS_KEY_SESSION = "session"
     const val PREFS_KEY_NUDGE_STATE = "nudgeState"
     const val PREFS_KEY_OUTCOME_QUEUE = "outcomeQueue"
     const val PREFS_KEY_USAGE_ENABLED = "usageLogEnabled"

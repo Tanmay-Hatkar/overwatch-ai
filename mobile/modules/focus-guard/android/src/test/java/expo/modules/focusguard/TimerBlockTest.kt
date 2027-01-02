@@ -17,7 +17,7 @@ class TimerBlockTest {
     @Test
     fun `the timer's block decodes like a plan block`() {
         val block = FocusPlanCodec.decodeTimerBlock(json)!!
-        assertEquals(GuardedBlock("c1", "Build", null, 1000L, 5000L), block)
+        assertEquals(GuardedBlock("c1", "Build", null, 1000L, 5000L, session = true), block)
         assertNull(FocusPlanCodec.decodeTimerBlock(null))
         assertNull(FocusPlanCodec.decodeTimerBlock("nope"))
     }

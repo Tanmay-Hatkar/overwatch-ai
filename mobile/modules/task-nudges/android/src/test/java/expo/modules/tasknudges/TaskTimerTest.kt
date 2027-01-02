@@ -60,14 +60,8 @@ class TaskTimerTest {
         val askedAt = t0 + NudgeConstants.STILL_ON_IT_MINUTES * min
         val unanswered = countUp()
         assertEquals(askedAt + 30 * min, unanswered.checkAtMillis(askedAt + 30 * min))
-        val asked = unanswered.stillOnIt(askedAt)
+        val asked = unanswered.asked(askedAt)
         assertEquals(askedAt + NudgeConstants.STILL_ON_IT_MINUTES * min, asked.checkAtMillis(askedAt + 30 * min))
-    }
-
-    @Test
-    fun `actual minutes exclude pauses`() {
-        val timer = countUp().pause(t0 + 25 * min).resume(t0 + 60 * min)
-        assertEquals(40, timer.actualMinutes(t0 + 75 * min))
     }
 
     @Test
@@ -77,5 +71,55 @@ class TaskTimerTest {
         assertNull(countdown(60).guardWindow(t0 + 61 * min))
         val upWindow = countUp().guardWindow(t0 + min)!!
         assertTrue(upWindow.second > t0 + 60 * min)
+    }
+
+    @Test
+    fun `pausing and adding time keep the same guarded block, so Take 5 minutes stays used`() {
+        val resumed = countdown(60).pause(t0 + 10 * min).resume(t0 + 20 * min)
+        assertEquals(t0 to t0 + 70 * min, resumed.guardWindow(t0 + 21 * min))
+        assertEquals(countdown(60).guardKey, resumed.extend(15, t0 + 30 * min).guardKey)
+    }
+
+    private val afterEnd = NudgeConstants.FORGOTTEN_AFTER_END_MINUTES
+    private val countUpLimit = NudgeConstants.FORGOTTEN_COUNT_UP_MINUTES
+
+    @Test
+    fun `a countdown is forgotten a while after its end, and only its length counts`() {
+        val timer = countdown(25)
+        assertEquals(t0 + (25 + afterEnd) * min, timer.forgottenAtMillis(t0 + min))
+        // The same answer hours later, as after a restart: it is in the past.
+        assertEquals(t0 + (25 + afterEnd) * min, timer.forgottenAtMillis(t0 + 600 * min))
+        assertEquals(25 * min, timer.countedWhenForgotten())
+    }
+
+    @Test
+    fun `more time moves the forgotten limit and counts`() {
+        val extended = countdown(25).extend(15, t0 + 10 * min)
+        assertEquals(t0 + (40 + afterEnd) * min, extended.forgottenAtMillis(t0 + 11 * min))
+        assertEquals(40 * min, extended.countedWhenForgotten())
+    }
+
+    @Test
+    fun `a count-up is forgotten a long stretch after the last answer, and counts up to that answer`() {
+        assertEquals(t0 + countUpLimit * min, countUp().forgottenAtMillis(t0 + min))
+        assertNull(countUp().countedWhenForgotten())
+        // Being asked is not an answer.
+        assertEquals(t0 + countUpLimit * min, countUp().asked(t0 + 90 * min).forgottenAtMillis(t0 + 91 * min))
+        val answered = countUp().stillOnIt(t0 + 95 * min)
+        assertEquals(t0 + (95 + countUpLimit) * min, answered.forgottenAtMillis(t0 + 100 * min))
+        assertEquals(95 * min, answered.countedWhenForgotten())
+    }
+
+    @Test
+    fun `a paused timer is never forgotten, and the pause doesn't count against it`() {
+        val paused = countUp().pause(t0 + 20 * min)
+        assertNull(paused.forgottenAtMillis(t0 + 999 * min))
+        assertEquals(t0 + (300 + countUpLimit) * min, paused.resume(t0 + 300 * min).forgottenAtMillis(t0 + 301 * min))
+    }
+
+    @Test
+    fun `time run leaves out pauses`() {
+        val timer = countUp().pause(t0 + 25 * min).resume(t0 + 60 * min)
+        assertEquals(40 * min, timer.elapsedMillis(t0 + 75 * min))
     }
 }

@@ -111,6 +111,18 @@ class FocusGuardService : AccessibilityService() {
             private set
 
         /**
+         * Whether a distracting app opened now would bring up the popup: the
+         * guard is on and running, the user has listed apps, and the phone let
+         * the latest popup through. Only then does "no popup" mean "no drift"
+         * (ADR-0054).
+         */
+        fun isWatching(context: Context): Boolean =
+            isRunning &&
+                FocusGuardStore.isEnabled(context) &&
+                FocusGuardStore.popupBlockedAt(context) == 0L &&
+                FocusGuardStore.readPlan(context).packages.isNotEmpty()
+
+        /**
          * Hyperfocus itself came to the front, so a nudge still pending was
          * blocked: the phone would now open it in here, over nothing.
          */

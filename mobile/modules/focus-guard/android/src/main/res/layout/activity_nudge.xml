@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Distraction guard nudge (ADR-0034): the planned task, until when, and
-     Go now / Move it / 5 more minutes. Everything scrolls, so all three stay
+<!-- Distraction guard nudge (ADR-0034): the person's own words, how long is
+     left, and Go back / Move it (planned blocks only) / Take 5 minutes. Everything scrolls, so they all stay
      reachable at the largest font size and in landscape. -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
@@ -23,6 +23,15 @@
             android:orientation="vertical"
             android:gravity="center_vertical"
             android:paddingBottom="32dp">
+
+            <TextView
+                android:id="@+id/nudgeEyebrow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="8dp"
+                android:textSize="18sp"
+                android:textColor="@color/focus_nudge_text_secondary"
+                android:text="@string/focus_guard_you_said" />
 
             <TextView
                 android:id="@+id/nudgeTitle"
@@ -48,12 +57,12 @@
         </LinearLayout>
 
         <Button
-            android:id="@+id/nudgeGoNow"
+            android:id="@+id/nudgeGoBack"
             style="@style/FocusNudgeButton"
             android:background="@drawable/focus_nudge_button_primary"
             android:textColor="@color/focus_nudge_on_accent"
             android:textSize="18sp"
-            android:text="@string/focus_guard_go_now" />
+            android:text="@string/focus_guard_go_back" />
 
         <Button
             android:id="@+id/nudgeMove"

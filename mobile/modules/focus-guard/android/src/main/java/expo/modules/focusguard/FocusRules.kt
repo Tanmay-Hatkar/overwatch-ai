@@ -12,6 +12,10 @@ import java.util.TimeZone
  * a clock or a time zone. The same commitment id can appear twice (a daily
  * block spilling over from yesterday plus today's own occurrence), so an
  * occurrence is identified by [key] = (id, start), as ADR-0029 requires.
+ *
+ * [session]: this is the focus session running now (ADR-0054), not a planned
+ * block. [countUp]: that session has no length, so [endMillis] is only when
+ * it stops being guarded, not something to tell the user.
  */
 data class GuardedBlock(
     val id: String,
@@ -19,6 +23,8 @@ data class GuardedBlock(
     val reminderPhrase: String?,
     val startMillis: Long,
     val endMillis: Long,
+    val session: Boolean = false,
+    val countUp: Boolean = false,
 ) {
     /** Stable identity of this occurrence: "<id>@<startMillis>". */
     val key: String get() = "$id@$startMillis"
@@ -54,6 +60,15 @@ data class FocusPlan(
         )
     }
 
+    /**
+     * This plan without the blocks of tasks whose session ended after the
+     * block began (ADR-0054): stopping a session also stops the guard, though
+     * its task is still open. [endedAt] is task id -> when that was; a later
+     * block of the same task stays.
+     */
+    fun withoutEnded(endedAt: Map<String, Long>): FocusPlan =
+        if (endedAt.isEmpty()) this else copy(blocks = blocks.filter { it.startMillis > (endedAt[it.id] ?: Long.MIN_VALUE) })
+
     companion object {
         val EMPTY = FocusPlan(emptyList(), emptySet())
     }
@@ -75,12 +90,20 @@ object FocusRules {
      *
      * A block covers [start, end): its first instant is guarded and the
      * instant it ends is free. With overlapping blocks the earliest start
-     * wins, ties broken by id (same ordering as the Python reference).
+     * wins, ties broken by id (same ordering as the Python reference). On
+     * this phone a running guard test comes before any of them, then the
+     * running session (ADR-0054): it is what the user said they are doing.
      */
     fun activeBlock(atMillis: Long, blocks: List<GuardedBlock>): GuardedBlock? =
         blocks
             .filter { it.startMillis <= atMillis && atMillis < it.endMillis }
-            .minWithOrNull(compareBy<GuardedBlock>({ it.startMillis }, { it.id }))
+            .minWithOrNull(compareBy<GuardedBlock>({ rank(it) }, { it.startMillis }, { it.id }))
+
+    private fun rank(block: GuardedBlock): Int = when {
+        UsageEvents.isGuardTestId(block.id) -> 0
+        block.session -> 1
+        else -> 2
+    }
 
     /**
      * Whether an observed package is covered by an `android_package` target:

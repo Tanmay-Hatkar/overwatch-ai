@@ -16,12 +16,13 @@ import java.util.Date
  * RingActivity but quiet: no sound, no vibration, no lock-screen wake. It
  * only ever opens over a distracting app the user just brought up.
  *
- * Shows the planned task and until when ([NudgeContent]), in the app's
- * colours for light and dark, and three choices:
- *  - Go now  -> outcome went_back; leaves for the home screen.
- *  - Move it -> outcome moved; opens Hyperfocus, where JS opens the block's
+ * Shows the person's own words and how long is left ([NudgeContent]), in the
+ * app's colours for light and dark, and these choices:
+ *  - Go back -> outcome went_back; leaves for the home screen.
+ *  - Move it -> planned blocks only, never a running session (ADR-0054);
+ *               outcome moved; opens Hyperfocus, where JS opens the block's
  *               edit sheet so the user can pick a new time.
- *  - 5 more minutes -> outcome snoozed; quiet for five minutes, offered
+ *  - Take 5 minutes -> outcome snoozed; quiet for five minutes, offered
  *               once per block occurrence.
  * Back, Home, or leaving the screen any other way counts as dismissed.
  * The usage log (ADR-0036) tells those apart: Back is "dismissed", leaving
@@ -32,7 +33,8 @@ import java.util.Date
  *
  * Each answer goes through [record]: update the nudge memory, queue the
  * outcome for JS to POST /focus/events, queue the usage-log answer with
- * its time to respond, and signal a live JS bridge.
+ * its time to respond, and signal a live JS bridge. During a session, the
+ * popup appearing counts as a drift and Go back as coming back (ADR-0054).
  */
 class NudgeActivity : AppCompatActivity() {
 
@@ -95,6 +97,7 @@ class NudgeActivity : AppCompatActivity() {
         val state = FocusGuardStore.readState(this, block.key)
         FocusGuardStore.writeState(this, block.key, NudgePolicy.afterShown(state, shownAtMillis))
         FocusGuardStore.setPopupBlockedAt(this, 0L)
+        if (block.session) FocusGuardStore.countSession(this, block.key) { it.drifted() }
         FocusGuardStore.enqueueUsage(
             this,
             UsageEvents.nudgeShown(
@@ -115,29 +118,43 @@ class NudgeActivity : AppCompatActivity() {
             reminderPhrase = intent.getStringExtra(FocusConstants.EXTRA_PHRASE),
             startMillis = intent.getLongExtra(FocusConstants.EXTRA_BLOCK_START, 0L),
             endMillis = intent.getLongExtra(FocusConstants.EXTRA_BLOCK_END, 0L),
+            session = intent.getBooleanExtra(FocusConstants.EXTRA_SESSION, false),
+            countUp = intent.getBooleanExtra(FocusConstants.EXTRA_COUNT_UP, false),
         )
     }
 
     private fun bind(intent: Intent) {
-        val end = intent.getLongExtra(FocusConstants.EXTRA_BLOCK_END, 0L)
-        val until = DateFormat.getTimeFormat(this).format(Date(end))
-        val content = NudgeContent.of(
-            blockId = intent.getStringExtra(FocusConstants.EXTRA_BLOCK_ID).orEmpty(),
-            text = intent.getStringExtra(FocusConstants.EXTRA_TEXT).orEmpty(),
-            phrase = intent.getStringExtra(FocusConstants.EXTRA_PHRASE),
-            untilLine = getString(R.string.focus_guard_until, until),
-            fallbackTitle = getString(R.string.focus_guard_label),
-        )
+        val block = blockOf(intent) ?: return
+        val content = contentFor(block)
 
-        findViewById<TextView>(R.id.nudgeTitle).text = content.title
+        findViewById<TextView>(R.id.nudgeEyebrow).visibility = if (content.saidByUser) View.VISIBLE else View.GONE
+        findViewById<TextView>(R.id.nudgeTitle).apply {
+            text = content.title
+            // What the person typed is shown in full; the screen scrolls.
+            if (content.saidByUser) maxLines = Int.MAX_VALUE
+        }
         findViewById<TextView>(R.id.nudgeDetail).text = content.detail
-        findViewById<Button>(R.id.nudgeGoNow).setOnClickListener { answer(FocusOutcome.WENT_BACK) }
-        findViewById<Button>(R.id.nudgeMove).setOnClickListener { answer(FocusOutcome.MOVED) }
+        findViewById<Button>(R.id.nudgeGoBack).setOnClickListener { answer(FocusOutcome.WENT_BACK) }
+        findViewById<Button>(R.id.nudgeMove).apply {
+            visibility = if (block.session) View.GONE else View.VISIBLE
+            setOnClickListener { answer(FocusOutcome.MOVED) }
+        }
         findViewById<Button>(R.id.nudgeSnooze).apply {
             val canSnooze = intent.getBooleanExtra(FocusConstants.EXTRA_CAN_SNOOZE, false)
             visibility = if (canSnooze) View.VISIBLE else View.GONE
             setOnClickListener { answer(FocusOutcome.SNOOZED) }
         }
+    }
+
+    private fun contentFor(block: GuardedBlock): NudgeContent {
+        val fallback = getString(R.string.focus_guard_label)
+        if (!block.session) {
+            val until = DateFormat.getTimeFormat(this).format(Date(block.endMillis))
+            return NudgeContent.planned(block, getString(R.string.focus_guard_until, until), fallback)
+        }
+        if (block.countUp) return NudgeContent.session(block, getString(R.string.focus_guard_count_up), fallback)
+        val left = NudgeContent.minutesLeft(block, System.currentTimeMillis())
+        return NudgeContent.session(block, resources.getQuantityString(R.plurals.focus_guard_minutes_left, left, left), fallback)
     }
 
     private fun answer(outcome: FocusOutcome, response: String = outcome.wire) {
@@ -207,6 +224,8 @@ class NudgeActivity : AppCompatActivity() {
                 putExtra(FocusConstants.EXTRA_BLOCK_END, block.endMillis)
                 putExtra(FocusConstants.EXTRA_TEXT, block.text)
                 putExtra(FocusConstants.EXTRA_PHRASE, block.reminderPhrase)
+                putExtra(FocusConstants.EXTRA_SESSION, block.session)
+                putExtra(FocusConstants.EXTRA_COUNT_UP, block.countUp)
                 putExtra(FocusConstants.EXTRA_CAN_SNOOZE, canSnooze)
                 putExtra(FocusConstants.EXTRA_PACKAGE, observedPackage)
                 putExtra(FocusConstants.EXTRA_LAUNCH_TOKEN, launchToken)
@@ -226,6 +245,9 @@ class NudgeActivity : AppCompatActivity() {
             answer: NudgeAnswer,
         ) {
             try {
+                if (block.session && outcome == FocusOutcome.WENT_BACK) {
+                    FocusGuardStore.countSession(context, block.key) { it.returned() }
+                }
                 val state = FocusGuardStore.readState(context, block.key)
                 FocusGuardStore.writeState(
                     context,

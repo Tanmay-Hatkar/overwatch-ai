@@ -63,14 +63,20 @@ object NudgeConstants {
     /** Count-up timers ask "Still on it?" after this long, then again each time. */
     const val STILL_ON_IT_MINUTES = 90
 
-    /** "+30 min" on a running timer. */
-    const val EXTEND_MINUTES = 30
+    /** "+15 min" on a running timer, and when a countdown ends. */
+    const val EXTEND_MINUTES = 15
 
-    /** The smaller "more time" choice when a countdown ends. */
-    const val MORE_TIME_SHORT_MINUTES = 15
+    /** A countdown this far past its end with no answer was forgotten: its clock is stopped (ADR-0054). */
+    const val FORGOTTEN_AFTER_END_MINUTES = 30
 
-    /** A count-up guards distractions for at most this long without a check-in. */
-    const val COUNT_UP_GUARD_HOURS = 12
+    /** A count-up that has run this long since the user last answered was forgotten too. */
+    const val FORGOTTEN_COUNT_UP_MINUTES = 3 * 60
+
+    /** How long a finished session's summary still greets the user on the Focus tab. */
+    const val SUMMARY_KEPT_HOURS = 12
+
+    /** How long the guard remembers that a session ended; its planned block is over by then. */
+    const val ENDED_KEPT_HOURS = 48
 
     // -- Notifications ---------------------------------------------------------
 
@@ -104,6 +110,7 @@ object NudgeConstants {
     /** Alarm keys for the timer's own alarms (not planner nudges). */
     const val KEY_TIMER_END = "timer:end"
     const val KEY_TIMER_CHECK = "timer:check"
+    const val KEY_TIMER_FORGOTTEN = "timer:forgotten"
 
     // -- Storage ---------------------------------------------------------------
 
@@ -119,6 +126,9 @@ object NudgeConstants {
 
     /** In the same file: the closed-from-a-notification days, so the guard drops those tasks' blocks (ADR-0045). */
     const val GUARD_CLOSED_KEY = "closedOn"
+
+    /** In the same file: when each task's session ended, so its planned block stops guarding too (ADR-0054). */
+    const val GUARD_ENDED_KEY = "endedAt"
 
     /** WorkManager unique names. */
     const val WORK_PERIODIC = "task_nudges_refresh"

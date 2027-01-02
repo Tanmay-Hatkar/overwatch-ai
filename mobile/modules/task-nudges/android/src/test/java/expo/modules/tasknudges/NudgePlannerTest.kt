@@ -768,9 +768,7 @@ class NudgePlannerTest {
 
     @Test
     fun `a timer's task stays open through edits and stops only once closed or gone from the list`() {
-        val started = at(9)
-        val timer = TimerState("t", "Task t", plannedMinutes = null, startedAtMillis = started)
-        fun open(vararg items: TaskItem) = NudgePlanner.timerTaskOpen(timer, items.toList())
+        fun open(vararg items: TaskItem) = NudgePlanner.isOpen("t", items.toList())
 
         assertTrue(open(item("t")))
         assertTrue(open(item("t", duration = 180, updated = at(9, 30))))

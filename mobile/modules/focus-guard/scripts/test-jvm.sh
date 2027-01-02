@@ -20,10 +20,11 @@ trap 'rm -rf "$OUT"' EXIT
 CP="$LIBS/junit.jar:$LIBS/hamcrest.jar:$LIBS/json.jar"
 
 # Only the Android-free sources: the evaluator, the nudge policy and content,
-# the codec, and the usage-log entries (ADR-0036).
+# the codec, the usage-log entries (ADR-0036) and the drift count (ADR-0054).
 kotlinc \
   "$MAIN/FocusRules.kt" "$MAIN/NudgePolicy.kt" "$MAIN/FocusConstants.kt" "$MAIN/FocusPlanCodec.kt" \
   "$MAIN/UsageEvents.kt" "$MAIN/NudgeContent.kt" "$MAIN/NudgeLaunchTracker.kt" \
+  "$MAIN/SessionLog.kt" \
   "$TEST"/*.kt \
   -cp "$CP" -d "$OUT/classes" -nowarn
 
@@ -35,4 +36,5 @@ java -cp "$OUT/classes:$CP:$(dirname "$(command -v kotlinc)")/../lib/kotlin-stdl
   expo.modules.focusguard.NudgeLaunchTrackerTest \
   expo.modules.focusguard.FocusPlanCodecTest \
   expo.modules.focusguard.UsageEventsTest \
-  expo.modules.focusguard.TimerBlockTest
+  expo.modules.focusguard.TimerBlockTest \
+  expo.modules.focusguard.SessionBlockTest

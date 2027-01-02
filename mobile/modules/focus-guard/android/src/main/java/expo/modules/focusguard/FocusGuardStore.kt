@@ -17,7 +17,8 @@ import java.util.TimeZone
  *  - per-occurrence nudge memory (snooze used, quiet-until);
  *  - a queue of answered nudges waiting for JS to post them;
  *  - the private usage log's switch and queue (ADR-0036);
- *  - when the phone last blocked a nudge, until one appears again (ADR-0047).
+ *  - when the phone last blocked a nudge, until one appears again (ADR-0047);
+ *  - how often the running session was drifted from and come back to (ADR-0054).
  *
  * The answered-nudge queue holds only the block id, the outcome and when it
  * was chosen — the same three fields POST /focus/events accepts (ADR-0029).
@@ -56,13 +57,15 @@ object FocusGuardStore {
 
     /**
      * The cached plan without tasks since closed on a notification
-     * (ADR-0045), plus the running task timer's block (ADR-0044) when one runs.
+     * (ADR-0045) or whose session ended (ADR-0054), plus the running
+     * session's block (ADR-0044) when one runs.
      */
     @Synchronized
     fun readPlan(context: Context): FocusPlan =
         try {
             FocusPlanCodec.decode(prefs(context).getString(FocusConstants.PREFS_KEY_PLAN, null))
                 .withoutClosed(readClosedOn(context), TimeZone.getDefault())
+                .withoutEnded(readEndedAt(context))
                 .withBlock(readTimerBlock(context))
         } catch (e: Exception) {
             FocusPlan.EMPTY
@@ -85,11 +88,18 @@ object FocusGuardStore {
             emptyMap()
         }
 
-    /** Store [plan] and drop nudge memory for occurrences neither in it nor on the running timer. */
+    private fun readEndedAt(context: Context): Map<String, Long> =
+        try {
+            FocusPlanCodec.decodeEndedAt(timerPrefs(context).getString(FocusConstants.ENDED_AT_KEY, null))
+        } catch (e: Exception) {
+            emptyMap()
+        }
+
+    /** Store [plan] and drop nudge memory for occurrences neither in it nor on the current session, paused or not. */
     @Synchronized
     fun writePlan(context: Context, plan: FocusPlan) {
         try {
-            val keep = plan.withBlock(readTimerBlock(context)).blocks.map { it.key }.toSet()
+            val keep = plan.blocks.map { it.key }.toSet() + listOfNotNull(readSession(context)?.key)
             val states = readStates(context).filterKeys { it in keep }
             prefs(context).edit()
                 .putString(FocusConstants.PREFS_KEY_PLAN, FocusPlanCodec.encode(plan))
@@ -106,9 +116,43 @@ object FocusGuardStore {
             prefs(context).edit()
                 .remove(FocusConstants.PREFS_KEY_PLAN)
                 .remove(FocusConstants.PREFS_KEY_NUDGE_STATE)
+                .remove(FocusConstants.PREFS_KEY_SESSION)
                 .apply()
         } catch (e: Exception) {
             // best-effort
+        }
+    }
+
+    // -- the session's drifts (ADR-0054) ----------------------------------------
+
+    /** Count drifts for the session with this block [key] from zero. */
+    @Synchronized
+    fun beginSession(context: Context, key: String) = writeSession(context, SessionLog(key))
+
+    /** The drifts counted for the session with this block [key], or none. */
+    @Synchronized
+    fun sessionLog(context: Context, key: String): SessionLog =
+        readSession(context)?.takeIf { it.key == key } ?: SessionLog(key)
+
+    /** Update the session's count, if [key] is still the session being counted. */
+    @Synchronized
+    fun countSession(context: Context, key: String, change: (SessionLog) -> SessionLog) {
+        val log = readSession(context)?.takeIf { it.key == key } ?: return
+        writeSession(context, change(log))
+    }
+
+    private fun readSession(context: Context): SessionLog? =
+        try {
+            FocusPlanCodec.decodeSessionLog(prefs(context).getString(FocusConstants.PREFS_KEY_SESSION, null))
+        } catch (e: Exception) {
+            null
+        }
+
+    private fun writeSession(context: Context, log: SessionLog) {
+        try {
+            prefs(context).edit().putString(FocusConstants.PREFS_KEY_SESSION, FocusPlanCodec.encodeSessionLog(log)).apply()
+        } catch (e: Exception) {
+            // best-effort: the summary then counts one drift fewer
         }
     }
 

@@ -1,18 +1,22 @@
 package expo.modules.tasknudges
 
 /**
- * The task timer started from a nudge's Start (ADR-0044). Pure state; the
- * notifier draws it, the engine stores it.
+ * The task timer: the running focus session, started on the Focus tab
+ * (ADR-0054) or from a nudge's Start (ADR-0044). Pure state; the notifier
+ * draws it, the engine stores it.
  *
- * With a planned length it counts down to zero, then asks "Done, or more
- * time?" and keeps counting into overtime. Without one it counts up until
- * Done, asking "Still on it?" every [NudgeConstants.STILL_ON_IT_MINUTES].
- * Pausing stops the clock; time run so far is kept in [accumulatedMillis].
+ * With a planned length it counts down to zero, then asks "Did you do it?"
+ * and keeps counting into overtime. Without one it counts up until Done,
+ * asking "Still on it?" every [NudgeConstants.STILL_ON_IT_MINUTES]. Pausing
+ * stops the clock; time run so far is kept in [accumulatedMillis]. Left
+ * unanswered for too long, it counts as forgotten ([forgottenAtMillis]).
  *
  * @property plannedMinutes the task's length, or null for a count-up.
  * @property runningSinceMillis start of the current running stretch; null while paused.
- * @property extraMinutes time added with "+30 min" or "more time".
+ * @property extraMinutes time added with "+15 min".
  * @property nextCheckElapsedMillis count-up only: run time at which to ask "Still on it?".
+ * @property confirmedElapsedMillis run time when the user last said they were at it.
+ * @property watched whether the distraction popup was working when it started.
  */
 data class TimerState(
     val commitmentId: String,
@@ -23,7 +27,12 @@ data class TimerState(
     val runningSinceMillis: Long? = startedAtMillis,
     val extraMinutes: Int = 0,
     val nextCheckElapsedMillis: Long = NudgeConstants.STILL_ON_IT_MINUTES * 60_000L,
+    val confirmedElapsedMillis: Long = 0L,
+    val watched: Boolean = false,
 ) {
+    /** This session's identity for the distraction guard; pausing or extending doesn't change it. */
+    val guardKey: String get() = "$commitmentId@$startedAtMillis"
+
     val isRunning: Boolean get() = runningSinceMillis != null
     val isCountdown: Boolean get() = plannedMinutes != null
 
@@ -53,13 +62,13 @@ data class TimerState(
     fun chronometerBaseMillis(now: Long): Long = endAtMillis(now) ?: (now - elapsedMillis(now))
 
     fun pause(now: Long): TimerState =
-        if (!isRunning) this else copy(accumulatedMillis = elapsedMillis(now), runningSinceMillis = null)
+        if (!isRunning) this else confirmed(now).copy(accumulatedMillis = elapsedMillis(now), runningSinceMillis = null)
 
     fun resume(now: Long): TimerState = if (isRunning) this else copy(runningSinceMillis = now)
 
     /** Add [minutes]; a countdown gets longer, a count-up's next check moves out. Resumes if paused. */
     fun extend(minutes: Int, now: Long): TimerState {
-        val running = resume(now)
+        val running = resume(now).confirmed(now)
         return if (isCountdown) {
             // In overtime, more time counts from now, not from the old end.
             val overtime = maxOf(0L, -(running.remainingMillis(now) ?: 0L))
@@ -70,23 +79,41 @@ data class TimerState(
         }
     }
 
-    /** "Still on it" on a count-up: ask again after another stretch. */
-    fun stillOnIt(now: Long): TimerState =
+    private fun confirmed(now: Long): TimerState = copy(confirmedElapsedMillis = elapsedMillis(now))
+
+    /** The user said "Still on it" on a count-up: ask again after another stretch. */
+    fun stillOnIt(now: Long): TimerState = confirmed(now).asked(now)
+
+    /** "Still on it?" was asked, not answered: the next one comes after another stretch. */
+    fun asked(now: Long): TimerState =
         copy(nextCheckElapsedMillis = elapsedMillis(now) + NudgeConstants.STILL_ON_IT_MINUTES * MS_PER_MINUTE)
 
-    /** Whole minutes actually run, rounded to the nearest minute. */
-    fun actualMinutes(now: Long): Int = ((elapsedMillis(now) + MS_PER_MINUTE / 2) / MS_PER_MINUTE).toInt()
+    /**
+     * When a running timer counts as forgotten (ADR-0054), possibly in the
+     * past: a while after a countdown's end, or a long stretch of counting up
+     * since the user last answered. Null while paused: that clock is stopped.
+     */
+    fun forgottenAtMillis(now: Long): Long? {
+        if (!isRunning) return null
+        endAtMillis(now)?.let { return it + NudgeConstants.FORGOTTEN_AFTER_END_MINUTES * MS_PER_MINUTE }
+        return now + confirmedElapsedMillis + NudgeConstants.FORGOTTEN_COUNT_UP_MINUTES * MS_PER_MINUTE - elapsedMillis(now)
+    }
+
+    /**
+     * The time that counts when it was forgotten: the length asked for, or on
+     * a count-up what the user last confirmed (null when nothing was).
+     */
+    fun countedWhenForgotten(): Long? = targetMillis() ?: confirmedElapsedMillis.takeIf { it > 0L }
 
     /**
      * The guarded block this timer stands for while it runs, so the
-     * distraction guard nudges on the user's distraction apps: from the
-     * current running stretch to the countdown's end (count-up: a long
-     * window, closed by Done or Pause). Null while paused or in overtime.
+     * distraction guard nudges on the user's distraction apps: from its start,
+     * which pausing doesn't move, to the countdown's end (count-up: until it
+     * counts as forgotten). Null while paused or in overtime.
      */
     fun guardWindow(now: Long): Pair<Long, Long>? {
-        val since = runningSinceMillis ?: return null
-        val end = endAtMillis(now) ?: (now + NudgeConstants.COUNT_UP_GUARD_HOURS * 60 * MS_PER_MINUTE)
-        return if (end > now) since to end else null
+        val end = endAtMillis(now) ?: forgottenAtMillis(now) ?: return null
+        return if (end > now) startedAtMillis to end else null
     }
 
     private companion object {

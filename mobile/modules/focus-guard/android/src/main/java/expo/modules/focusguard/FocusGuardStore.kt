@@ -65,8 +65,8 @@ object FocusGuardStore {
         try {
             FocusPlanCodec.decode(prefs(context).getString(FocusConstants.PREFS_KEY_PLAN, null))
                 .withoutClosed(readClosedOn(context), TimeZone.getDefault())
-                .withoutEnded(readEndedAt(context))
-                .withoutPaused(readPausedTask(context))
+                .withoutEnded(readTimes(context, FocusConstants.ENDED_AT_KEY))
+                .withoutEnded(readTimes(context, FocusConstants.PAUSED_AT_KEY))
                 .withBlock(readTimerBlock(context))
         } catch (e: Exception) {
             FocusPlan.EMPTY
@@ -89,18 +89,11 @@ object FocusGuardStore {
             emptyMap()
         }
 
-    private fun readEndedAt(context: Context): Map<String, Long> =
+    private fun readTimes(context: Context, key: String): Map<String, Long> =
         try {
-            FocusPlanCodec.decodeEndedAt(timerPrefs(context).getString(FocusConstants.ENDED_AT_KEY, null))
+            FocusPlanCodec.decodeEndedAt(timerPrefs(context).getString(key, null))
         } catch (e: Exception) {
             emptyMap()
-        }
-
-    private fun readPausedTask(context: Context): String? =
-        try {
-            timerPrefs(context).getString(FocusConstants.PAUSED_TASK_KEY, null)
-        } catch (e: Exception) {
-            null
         }
 
     /** Store [plan] and drop nudge memory for occurrences neither in it nor on the current session, paused or not. */

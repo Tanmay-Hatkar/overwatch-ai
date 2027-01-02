@@ -59,7 +59,7 @@ object FocusPlanCodec {
             null
         }
 
-    /** Ended sessions (see FocusConstants.ENDED_AT_KEY): task id -> epoch millis; unreadable ones are skipped. */
+    /** Ended or paused sessions (see FocusConstants.ENDED_AT_KEY and PAUSED_AT_KEY): task id -> epoch millis; unreadable ones are skipped. */
     fun decodeEndedAt(json: String?): Map<String, Long> {
         if (json.isNullOrBlank()) return emptyMap()
         return try {

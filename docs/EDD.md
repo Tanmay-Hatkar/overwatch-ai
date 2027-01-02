@@ -41,7 +41,7 @@ The app's screens sit in a bottom tab bar: Focus, where it opens, Today and
 Upcoming (`mobile/src/navigation/AppTabs.js`, ADR-0054). Chat is a route
 without a tab, opened from Today. Goals, and Reflect with the morning brief and
 the evening reflection, are switched off in `mobile/src/lib/features.js`; their
-routes then open Today. Colours, type,
+routes don't exist while they are off. Colours, type,
 spacing, radii and shadows come only from `mobile/src/theme.js`, which holds
 a light and a dark palette (black, orange and white) and follows the
 device's light/dark setting: components read colours with `useTheme()` and
@@ -315,7 +315,8 @@ private usage log does, while it is switched on (ADR-0036).
   guarded block `[start, end)`. JVM tests mirror the Python tables. A running
   session wins over a planned block, and a task whose session ended stops
   being guarded by its planned block too, as does one whose session is paused,
-  until it resumes (ADR-0054).
+  until it resumes. Blocks that begin after that, such as a routine's next day,
+  stay guarded (ADR-0054).
 - `SessionLog` — the session's drifts (popups that appeared) and returns (Go
   back chosen), counted where they happen and kept on the phone.
 - `NudgePolicy.kt` — pure quiet windows (debounce, re-arm, one
@@ -435,7 +436,7 @@ reminders natively, so they arrive and can be answered without the app.
   restart, then stops it, counts only the length asked for (or up to that
   answer), and asks quietly. While running it writes a
   guarded block to `hyperfocus_task_timer` prefs, which `FocusGuardStore`
-  merges into the focus plan; while paused, its task's id instead. The same file lists tasks closed on a
+  merges into the focus plan; while paused, its task's id and when it was paused instead. The same file lists tasks closed on a
   notification, whose cached blocks the guard then skips, so the popup stops
   without the app running (ADR-0045). `timer_started` / `timer_stopped` carry
   planned and actual minutes.

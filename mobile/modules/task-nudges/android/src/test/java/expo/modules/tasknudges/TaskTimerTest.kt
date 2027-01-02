@@ -33,6 +33,16 @@ class TaskTimerTest {
     }
 
     @Test
+    fun `a pause keeps the time it began until the timer runs again`() {
+        val paused = countdown(60).pause(t0 + 20 * min)
+        assertEquals(t0 + 20 * min, paused.pause(t0 + 30 * min).pausedAtMillis)
+        assertNull(countdown(60).pausedAtMillis)
+        assertNull(paused.resume(t0 + 50 * min).pausedAtMillis)
+        assertNull(paused.extend(15, t0 + 50 * min).pausedAtMillis)
+        assertNull(countUp().pause(t0 + min).extend(15, t0 + 2 * min).pausedAtMillis)
+    }
+
+    @Test
     fun `more time in overtime counts from now`() {
         val over = countdown(30)
         val extended = over.extend(15, t0 + 40 * min)

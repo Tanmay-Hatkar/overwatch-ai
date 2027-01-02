@@ -43,15 +43,28 @@ class SessionBlockTest {
     fun `pausing a session also frees its planned block, and resuming guards the session again`() {
         val saved = GuardedBlock("s", "Write", null, 1000L, 5000L)
         val plan = FocusPlan(listOf(saved), setOf(youtube))
-        assertNull(FocusRules.distractingBlock(youtube, 2000L, plan.withoutPaused("s").withBlock(null)))
-        assertEquals(session, FocusRules.distractingBlock(youtube, 2000L, plan.withoutPaused(null).withBlock(session)))
+        assertNull(FocusRules.distractingBlock(youtube, 2000L, plan.withoutEnded(FocusPlanCodec.decodeEndedAt("""{"s":1500}""")).withBlock(null)))
+        assertEquals(session, FocusRules.distractingBlock(youtube, 2000L, plan.withoutEnded(FocusPlanCodec.decodeEndedAt(null)).withBlock(session)))
     }
 
     @Test
     fun `another task's planned block stays guarded while a session is paused`() {
         val saved = GuardedBlock("s", "Write", null, 1000L, 5000L)
-        val plan = FocusPlan(listOf(saved, planned), setOf(youtube)).withoutPaused("s")
+        val plan = FocusPlan(listOf(saved, planned), setOf(youtube))
+            .withoutEnded(FocusPlanCodec.decodeEndedAt("""{"s":1500}"""))
         assertEquals(planned, FocusRules.distractingBlock(youtube, 2000L, plan))
+    }
+
+    @Test
+    fun `a daily task paused today and left is guarded again tomorrow`() {
+        val day = 24 * 60 * 60_000L
+        val nine = 9 * 60 * 60_000L
+        val today = GuardedBlock("s", "Write", null, nine, nine + 3_600_000L)
+        val tomorrow = today.copy(startMillis = today.startMillis + day, endMillis = today.endMillis + day)
+        val plan = FocusPlan(listOf(today, tomorrow), setOf(youtube))
+            .withoutEnded(FocusPlanCodec.decodeEndedAt("""{"s":${nine + 600_000L}}"""))
+        assertNull(FocusRules.distractingBlock(youtube, nine + 1_200_000L, plan))
+        assertEquals(tomorrow, FocusRules.distractingBlock(youtube, nine + day, plan))
     }
 
     @Test

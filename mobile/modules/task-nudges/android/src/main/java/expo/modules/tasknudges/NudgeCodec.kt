@@ -200,6 +200,7 @@ object NudgeCodec {
         .put("startedAt", timer.startedAtMillis)
         .put("accumulated", timer.accumulatedMillis)
         .put("runningSince", timer.runningSinceMillis ?: JSONObject.NULL)
+        .put("pausedAt", timer.pausedAtMillis ?: JSONObject.NULL)
         .put("extraMinutes", timer.extraMinutes)
         .put("nextCheck", timer.nextCheckElapsedMillis)
         .put("confirmed", timer.confirmedElapsedMillis)
@@ -221,6 +222,7 @@ object NudgeCodec {
                 nextCheckElapsedMillis = obj.optLong("nextCheck", NudgeConstants.STILL_ON_IT_MINUTES * 60_000L),
                 confirmedElapsedMillis = obj.optLong("confirmed", 0L),
                 watched = obj.optBoolean("watched", false),
+                pausedAtMillis = if (obj.isNull("runningSince")) obj.optLong("pausedAt", obj.getLong("startedAt")) else null,
             )
         } catch (e: Exception) {
             null

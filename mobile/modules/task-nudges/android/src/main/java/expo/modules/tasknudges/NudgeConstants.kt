@@ -130,8 +130,8 @@ object NudgeConstants {
     /** In the same file: when each task's session ended, so its planned block stops guarding too (ADR-0054). */
     const val GUARD_ENDED_KEY = "endedAt"
 
-    /** In the same file: the task whose session is paused, so its planned block is paused too (ADR-0054). */
-    const val GUARD_PAUSED_KEY = "pausedTask"
+    /** In the same file: when the paused session was paused, by task, so its planned block is paused too (ADR-0054). */
+    const val GUARD_PAUSED_KEY = "pausedAt"
 
     /** WorkManager unique names. */
     const val WORK_PERIODIC = "task_nudges_refresh"

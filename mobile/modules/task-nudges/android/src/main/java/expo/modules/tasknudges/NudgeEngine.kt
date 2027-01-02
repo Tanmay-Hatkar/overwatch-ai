@@ -654,7 +654,7 @@ object NudgeEngine {
         writeGuardBlock(context, timer, now)
     }
 
-    /** The running session as a guarded focus block for the distraction guard, or the task it is paused on (see NudgeConstants). */
+    /** The running session as a guarded focus block for the distraction guard, or when it was paused (see NudgeConstants). */
     private fun writeGuardBlock(context: Context, timer: TimerState?, now: Long) {
         try {
             val prefs = context.getSharedPreferences(NudgeConstants.TIMER_BLOCK_PREFS, Context.MODE_PRIVATE)
@@ -662,7 +662,7 @@ object NudgeEngine {
             val block = if (timer == null || window == null) null else NudgeCodec.encodeGuardBlock(timer, window.first, window.second)
             prefs.edit()
                 .putString(NudgeConstants.TIMER_BLOCK_KEY, block)
-                .putString(NudgeConstants.GUARD_PAUSED_KEY, timer?.takeUnless { it.isRunning }?.commitmentId)
+                .putString(NudgeConstants.GUARD_PAUSED_KEY, timer?.pausedAtMillis?.let { NudgeCodec.encodeLongMap(mapOf(timer.commitmentId to it)) })
                 .apply()
         } catch (e: Exception) {
             // best-effort: the guard just won't cover this timer

@@ -61,17 +61,13 @@ data class FocusPlan(
     }
 
     /**
-     * This plan without the blocks of tasks whose session ended after the
-     * block began (ADR-0054): stopping a session also stops the guard, though
-     * its task is still open. [endedAt] is task id -> when that was; a later
+     * This plan without the blocks of tasks whose session ended, or was
+     * paused, after the block began (ADR-0054): that also stops the guard,
+     * though the task is still open. [endedAt] is task id -> when that was; a later
      * block of the same task stays.
      */
     fun withoutEnded(endedAt: Map<String, Long>): FocusPlan =
         if (endedAt.isEmpty()) this else copy(blocks = blocks.filter { it.startMillis > (endedAt[it.id] ?: Long.MIN_VALUE) })
-
-    /** This plan without the blocks of the task whose session is paused (ADR-0054), if any: Pause stops its guard too. */
-    fun withoutPaused(taskId: String?): FocusPlan =
-        if (taskId == null) this else copy(blocks = blocks.filter { it.id != taskId })
 
     companion object {
         val EMPTY = FocusPlan(emptyList(), emptySet())

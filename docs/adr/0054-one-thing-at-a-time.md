@@ -31,8 +31,8 @@ ran for hours and recorded them as work.
 4. **Drift:** during a session the popup says "You said:", the exact words and
    the minutes left, with Go back and Take 5 minutes. Take 5 minutes can be used
    once per session. Move it stays on planned blocks. Pausing the session also
-   silences the popup for its task, planned block included; other planned blocks
-   stay guarded.
+   silences the popup for its task, including a planned block that had begun by
+   then; later blocks and other tasks' blocks stay guarded.
 5. **Finish** asks "Did you do it?". Yes closes the task, Not yet leaves it open,
    and both show one line. A drift is a popup that appeared; a return is Go back
    chosen on one. When the popup wasn't working, drifts are left out instead of

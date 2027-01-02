@@ -17,6 +17,7 @@ package expo.modules.tasknudges
  * @property nextCheckElapsedMillis count-up only: run time at which to ask "Still on it?".
  * @property confirmedElapsedMillis run time when the user last said they were at it.
  * @property watched whether the distraction popup was working when it started.
+ * @property pausedAtMillis when the user paused it; null while running.
  */
 data class TimerState(
     val commitmentId: String,
@@ -29,6 +30,7 @@ data class TimerState(
     val nextCheckElapsedMillis: Long = NudgeConstants.STILL_ON_IT_MINUTES * 60_000L,
     val confirmedElapsedMillis: Long = 0L,
     val watched: Boolean = false,
+    val pausedAtMillis: Long? = null,
 ) {
     /** This session's identity for the distraction guard; pausing or extending doesn't change it. */
     val guardKey: String get() = "$commitmentId@$startedAtMillis"
@@ -65,15 +67,19 @@ data class TimerState(
     fun chronometerBaseMillis(now: Long): Long = endAtMillis(now) ?: (now - elapsedMillis(now))
 
     fun pause(now: Long): TimerState =
-        if (!isRunning) this else confirmed(now).copy(accumulatedMillis = elapsedMillis(now), runningSinceMillis = null)
+        if (!isRunning) {
+            this
+        } else {
+            confirmed(now).copy(accumulatedMillis = elapsedMillis(now), runningSinceMillis = null, pausedAtMillis = now)
+        }
 
-    fun resume(now: Long): TimerState = if (isRunning) this else copy(runningSinceMillis = now)
+    fun resume(now: Long): TimerState = if (isRunning) this else copy(runningSinceMillis = now, pausedAtMillis = null)
 
     /** Add [minutes]; a countdown gets longer, a count-up's next check moves out. Resumes if paused. */
     fun extend(minutes: Int, now: Long): TimerState =
         if (isCountdown) {
             // In overtime, more time counts from now, and the overtime itself is dropped.
-            copy(accumulatedMillis = countedMillis(now), runningSinceMillis = now, extraMinutes = extraMinutes + minutes)
+            resume(now).copy(accumulatedMillis = countedMillis(now), runningSinceMillis = now, extraMinutes = extraMinutes + minutes)
         } else {
             resume(now).confirmed(now).copy(nextCheckElapsedMillis = elapsedMillis(now) + minutes * MS_PER_MINUTE)
         }
